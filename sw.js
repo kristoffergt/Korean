@@ -1,11 +1,10 @@
-// App-shell caching for offline resilience / fast repeat loads. This is
-// NOT full offline data support -- the app's actual data all lives behind
-// authenticated Supabase calls with nothing static to fall back to, so
-// there's no meaningful "offline mode" to build the way a static dataset
-// would allow. What this buys instead: the shell (this HTML file, its
-// icons, and the pinned-version CDN scripts/fonts it loads) survives a
-// flaky connection or a fully offline app-switcher relaunch, while data
-// calls still go live over the network exactly as before.
+// App-shell caching for offline resilience / fast repeat loads: the shell
+// (this HTML file, its icons, and the pinned-version CDN scripts/fonts it
+// loads) survives a flaky connection or a fully offline relaunch. Data is
+// never cached here (see isSupabase below). The one part of the app that works
+// offline, the to-do list, keeps its own copy and its queue of changes in the
+// page (index.html, TO-DOS WITHOUT A CONNECTION); this worker only makes sure
+// the page itself can open.
 const CACHE = 'productivity-tracker-shell-v5';
 const SHELL_URLS = [
   './',

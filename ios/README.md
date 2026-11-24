@@ -73,6 +73,14 @@ A Debug build on a phone, and every Release build, loads
 `-TRBaseURL` argument in the scheme (Product > Scheme > Edit Scheme > Run >
 Arguments) and change its address.
 
+Those builds also list the site as the app's bound domains
+(`TR_APP_BOUND_DOMAINS`), which lets the site's service worker run in the
+app: once the app has been opened online, it opens without a connection from
+the stored copy of the page, and the to-do list works there (changes wait on
+the phone and are sent when the connection is back). A phone build pointed at
+another address with `-TRBaseURL` needs that address in the list as well, or
+the bridge does not run on it.
+
 In a Debug build, the argument `-TRDrawLockPictures YES` draws every layout
 of the lock screen picture from the widgets' sample day, dark and light, into
 the app's `Documents/LockPictures` folder (on a simulator:

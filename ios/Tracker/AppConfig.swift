@@ -24,9 +24,10 @@ enum AppConfig {
 
     static let liveHosts: Set<String> = ["kristoffergt.com", "www.kristoffergt.com"]
 
-    /// Release builds list the live site as the app's bound domains (the
-    /// "Info.plist from build settings" phase), which is what lets the site's
-    /// service worker run in the app. Such a web view can only navigate to
+    /// Release builds, and Debug builds on a phone, list the live site as the
+    /// app's bound domains (the "Info.plist from build settings" phase), which
+    /// is what lets the site's service worker run in the app: it serves the
+    /// page offline, and the page keeps the to-do list working there. Such a web view can only navigate to
     /// those domains, so it has to be told.
     static let appBound: Bool = {
         guard let domains = Bundle.main.object(forInfoDictionaryKey: "WKAppBoundDomains") as? [String] else { return false }

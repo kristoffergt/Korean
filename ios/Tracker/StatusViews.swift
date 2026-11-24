@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The first load found no connection (once the site's offline copy is in
-/// place, a Release build opens from it instead).
+/// place, a build on a phone opens from it instead).
 struct OfflineView: View {
     let lang: String
     let retry: () -> Void
