@@ -43,6 +43,12 @@ self.addEventListener('activate', (e) => {
 function isSupabase(url) {
   return url.hostname.endsWith('.supabase.co');
 }
+// Google Maps hosts (Google Fonts is not one of them: it stays cached).
+function isGoogleMaps(url) {
+  const h = url.hostname;
+  if (h === 'fonts.googleapis.com' || h === 'fonts.gstatic.com') return false;
+  return h.endsWith('.googleapis.com') || h.endsWith('.gstatic.com') || h === 'google.com' || h.endsWith('.google.com') || h.endsWith('.ggpht.com');
+}
 
 // The app is the document at the worker's scope ('/' or '/index.html').
 function isAppDocument(url) {
@@ -77,6 +83,10 @@ self.addEventListener('fetch', (e) => {
   // is not versioned per URL, and a stored copy of one of its status answers
   // would be replayed to the next sign-in.
   if (url.hostname === 'accounts.google.com') return;
+  // Google Maps (the map script, its tiles, place search and details) is
+  // never kept: Google's terms forbid storing its content, and it changes
+  // under the same addresses. Google Fonts stays cached as before.
+  if (isGoogleMaps(url)) return;
 
   // Navigations (the HTML document itself). This file is 2.3 MB, 640 KB of it
   // over the wire, so network-first meant every single open -- including an
