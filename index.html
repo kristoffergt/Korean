@@ -33103,7 +33103,7 @@ function loadTodoOutbox(){
 function persistTodoOutbox(){ writeStored('Outbox', todoOutbox.length ? todoOutbox : null); }
 // What a deliberate sign-out leaves behind: nothing of the account's.
 function clearTodoOfflineCopy(uid){
-  ['Todos', 'Profiles', 'Courses', 'Outbox'].forEach(kind=>{ try { localStorage.removeItem(todoStoreKey(kind, uid)); } catch(e){} });
+  ['Todos', 'Profiles', 'Courses', 'Outbox', 'Trips'].forEach(kind=>{ try { localStorage.removeItem(todoStoreKey(kind, uid)); } catch(e){} });
   todoOutbox = [];
 }
 // The outbox laid over rows read from the server, for a read that got
@@ -63998,21 +63998,28 @@ let expInitialLoadDone = false;
 // changes (create, invite response, switch).
 async function loadExpenditureVacations(){
   if(!currentUser) return;
+  // Known to be offline: the device copy at once, rather than after the read
+  // gives up (with an expired session that takes 25 s).
+  if(offlineNow() && !expVacations.length && tripUseCopyList()){ expInitialLoadDone = true; renderExpenditure(); }
   try {
-    const { data: memRows, error: memErr } = await supabaseClient.from('vacation_members').select('*').eq('user_id', currentUser.id);
+    const memRes = await supabaseClient.from('vacation_members').select('*').eq('user_id', currentUser.id);
+    const { data: memRows, error: memErr } = memRes;
     if(memErr){
       // A real fetch failure -- leave whatever was already loaded alone
       // (better a stale list than a false "you have none") and let the caller
-      // decide whether/when to retry.
+      // decide whether/when to retry. With no network and nothing loaded,
+      // the device copy stands in.
       expLoadFailed = true;
+      if(netFailed(memRes) || offlineNow()) tripUseCopyList();
       return;
     }
     const myMemberships = memRows || [];
     const ids = myMemberships.map(m=>m.vacation_id);
     let vacRows = [];
     if(ids.length){
-      const { data, error } = await supabaseClient.from('vacations').select('*').in('id', ids);
-      if(error){ expLoadFailed = true; return; }
+      const vacRes = await supabaseClient.from('vacations').select('*').in('id', ids);
+      const { data, error } = vacRes;
+      if(error){ expLoadFailed = true; if(netFailed(vacRes) || offlineNow()) tripUseCopyList(); return; }
       vacRows = data || [];
     }
     expLoadFailed = false;
@@ -64050,19 +64057,30 @@ async function loadActiveVacationDetails(){
   tripStops = [];
   tripBookings = [];
   tripBookReset();
-  if(!expActiveVacationId){ tripWatch(null); return; }
+  tripDetailsReady = false;
+  if(!expActiveVacationId){ tripWatch(null); tripSaveCopySoon(); return; }
   // Together: neither needs the other, and this whole loader is the longest
   // chain of round trips in opening the app (it runs beside loadAllData).
-  const [{ data: memRows }, { data: expRows }] = await Promise.all([
-    supabaseClient.from('vacation_members').select('*').eq('vacation_id', expActiveVacationId),
-    supabaseClient.from('expenses').select('*').eq('vacation_id', expActiveVacationId).order('date', {ascending:true}),
-    loadTripStops(expActiveVacationId),
-    loadTripBookings(expActiveVacationId),
+  const vid = expActiveVacationId;
+  const [memRes, expRes, stopsOk, booksOk] = await Promise.all([
+    supabaseClient.from('vacation_members').select('*').eq('vacation_id', vid),
+    supabaseClient.from('expenses').select('*').eq('vacation_id', vid).order('date', {ascending:true}),
+    loadTripStops(vid),
+    loadTripBookings(vid),
   ]);
-  tripWatch(expActiveVacationId);
-  expActiveMembers = memRows || [];
-  expExpenses = expRows || [];
+  if(vid !== expActiveVacationId) return;   // another trip was opened meanwhile
+  tripWatch(vid);
+  const whole = !memRes.error && !expRes.error && stopsOk !== false && booksOk !== false;
+  // No network: the copy of this trip, if this device has one, and the
+  // 'online' event reads it all again.
+  if(!whole && !guestMode && (netFailed(memRes) || netFailed(expRes) || offlineNow())){
+    expLoadFailed = true;
+    if(tripUseCopyDetails(vid)) return;
+  }
+  expActiveMembers = memRes.data || [];
+  expExpenses = expRes.data || [];
   undoReapplyPending();
+  if(whole){ tripDetailsReady = true; tripSaveCopySoon(); }
 }
 function activeVacation(){ return expVacations.find(v=>v.id===expActiveVacationId) || null; }
 function acceptedMemberIds(){ return expActiveMembers.filter(m=>m.status==='accepted').map(m=>m.user_id); }
@@ -64123,6 +64141,7 @@ function renderExpenditure(){
   renderExpenditureCards();
   renderTripPlan();
   renderTripBookings();
+  tripSaveCopySoon();
 }
 function renderExpenditureCards(){
   // Still checking is a THIRD state, not a variant of "no vacations" --
@@ -65763,6 +65782,7 @@ function tripRenderSoon(){
     tripRenderQueued = false;
     if(tripDrag){ tripRenderSoon(); return; }
     renderTripPlan();
+    tripSaveCopySoon();
   }, 80);
 }
 function tripCoverUrl(vac){
@@ -66133,10 +66153,11 @@ document.getElementById('tripAddBtn').addEventListener('click', async ()=>{
 async function loadTripStops(vid){
   if(!vid){ tripStops = []; return; }
   const { data, error } = await Promise.resolve(supabaseClient.from('trip_stops').select('*').eq('vacation_id', vid).order('sort_order', { ascending: true }));
-  if(error){ console.error('Stops did not load:', error); return; }
-  if(vid !== expActiveVacationId) return;
+  if(error){ console.error('Stops did not load:', error); return false; }
+  if(vid !== expActiveVacationId) return true;
   tripStops = data || [];
   undoReapplyPending();
+  return true;
 }
 // Changes the other people on the trip make arrive as they are made.
 function tripWatch(vid){
@@ -66419,7 +66440,9 @@ function tripMapsLoad(){
   if(tripMaps.loading) return tripMaps.loading;
   tripMaps.loading = (async ()=>{
     const cfg = await tripMapsConfig();
-    if(!cfg) return null;
+    // No key, or no network: let the next draw ask again (the config call
+    // itself remembers a real "no key").
+    if(!cfg){ tripMaps.loading = null; return null; }
     if(!(window.google && google.maps && google.maps.importLibrary)){
       await new Promise((res, rej)=>{
         window.__tripMapsReady = res;
@@ -66700,6 +66723,67 @@ function tripClosedText(s){
   return '';
 }
 
+/* ---- The trip on this device ----
+   The trip list and the details of the last few trips opened (members,
+   expenses, stops, bookings), so the plan, today's card and the bookings
+   open without a connection. Written only after a whole read from the server
+   (or a change made since), read only when a read finds no network, and
+   removed on sign-out with the to-do copy. Changes still need the network.
+   (State in var: start-up code may reach it before its line runs.) */
+var tripCopyTimer = 0;
+var tripDetailsReady = false;   // the details in memory are whole (server or copy)
+var TRIP_COPY_KEEP = 4;
+function tripCopy(){ const c = readStored('Trips'); return c && Array.isArray(c.vacations) ? c : null; }
+function tripSaveCopySoon(){
+  if(!currentUser || guestMode) return;
+  clearTimeout(tripCopyTimer);
+  tripCopyTimer = setTimeout(tripSaveCopyNow, 400);
+}
+function tripSaveCopyNow(){
+  clearTimeout(tripCopyTimer);
+  tripCopyTimer = 0;
+  if(!currentUser || guestMode || !expInitialLoadDone) return;
+  const c = tripCopy() || { vacations: [], details: {} };
+  if(!expLoadFailed) c.vacations = expVacations;
+  c.details = c.details || {};
+  if(expActiveVacationId && tripDetailsReady){
+    c.details[expActiveVacationId] = { members: expActiveMembers, expenses: expExpenses, stops: tripStops, bookings: tripBookings, at: Date.now() };
+  }
+  // Only trips that still exist, the most recently opened few.
+  const ids = new Set(c.vacations.map(v=> v.id));
+  c.details = Object.fromEntries(Object.entries(c.details).filter(([id])=> ids.has(id)).sort((a, b)=> (b[1].at || 0) - (a[1].at || 0)).slice(0, TRIP_COPY_KEEP));
+  writeStored('Trips', c);
+}
+window.addEventListener('pagehide', ()=>{ if(tripCopyTimer) tripSaveCopyNow(); });
+// A read found no network and nothing is loaded yet: the list and the
+// chosen trip from the copy. True when the copy was used.
+function tripUseCopyList(){
+  if(guestMode || expVacations.length) return false;
+  const c = tripCopy();
+  if(!c || !c.vacations.length) return false;
+  expVacations = c.vacations;
+  const accepted = expVacations.filter(v=> v.myStatus === 'accepted' && !v.archived);
+  const stored = localStorage.getItem('expActiveVacationId');
+  if(!expActiveVacationId || !accepted.some(v=> v.id === expActiveVacationId)){
+    expActiveVacationId = (stored && accepted.some(v=> v.id === stored)) ? stored : (accepted[0] ? accepted[0].id : null);
+  }
+  if(typeof expLoadMuted === 'function') expLoadMuted();
+  tripUseCopyDetails(expActiveVacationId);
+  return true;
+}
+function tripUseCopyDetails(vid){
+  const c = tripCopy();
+  const d = c && c.details && vid && c.details[vid];
+  if(!d) return false;
+  expActiveMembers = d.members || [];
+  expExpenses = d.expenses || [];
+  tripStops = d.stops || [];
+  tripBookings = d.bookings || [];
+  tripDetailsReady = true;
+  undoReapplyPending();
+  return true;
+}
+
 /* ---- TRIP BOOKINGS ----
    (State in var: start-up code may reach it before its line runs.)
    Flights, stays, trains, buses, rental cars and anything else with a time
@@ -66821,6 +66905,7 @@ function tripBookRenderSoon(){
   setTimeout(()=>{
     tripBookRenderQueued = false;
     renderTripBookings();
+    tripSaveCopySoon();
     const vac = activeVacation();
     if(vac && !document.getElementById('tripPlanWrap').classList.contains('hidden')) tripPaintDayBookings(tripDaySel === 'ideas' ? null : tripDaySel);
   }, 80);
@@ -67005,10 +67090,11 @@ function tripBookDelete(id){
 async function loadTripBookings(vid){
   if(!vid){ tripBookings = []; return; }
   const { data, error } = await Promise.resolve(supabaseClient.from('trip_bookings').select('*').eq('vacation_id', vid));
-  if(error){ console.error('Bookings did not load:', error); return; }
-  if(vid !== expActiveVacationId) return;
+  if(error){ console.error('Bookings did not load:', error); return false; }
+  if(vid !== expActiveVacationId) return true;
   tripBookings = data || [];
   undoReapplyPending();
+  return true;
 }
 
 // ---- Adding, by hand or from a pasted email ----
