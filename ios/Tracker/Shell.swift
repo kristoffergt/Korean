@@ -172,6 +172,7 @@ final class Shell: NSObject {
             flush()
             sendSettings()
             sendInsets()
+            sendTripTicks()
             #if DEBUG
             // `-TRRunJS "<script>"` after the launch runs a line of the page's
             // script once the page is up (e.g. `enterGuestMode()`), for trying
@@ -202,6 +203,8 @@ final class Shell: NSObject {
             Reminders.shared.sync(data["items"] as? [[String: Any]] ?? [], ask: data["ask"] as? Bool ?? false)
         case "today":
             saveSnapshot(data)
+        case "tripTicksDone":
+            tripTicksDone(data["items"] as? [[String: Any]] ?? [])
         case "badge":
             let count = max(0, (data["n"] as? NSNumber)?.intValue ?? 0)
             UNUserNotificationCenter.current().setBadgeCount(count, withCompletionHandler: nil)
@@ -426,8 +429,15 @@ final class Shell: NSObject {
     func open(_ url: URL) {
         let scheme = url.scheme?.lowercased() ?? ""
         if scheme == AppConfig.scheme {
-            if url.host?.lowercased() == "go" {
+            switch url.host?.lowercased() {
+            case "go":
                 go(URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? "")
+            case "directions":
+                // A trip widget's Directions: Google Maps (its app when the
+                // phone has it), built here from the place alone.
+                if let maps = Directions.mapsURL(from: url) { UIApplication.shared.open(maps) }
+            default:
+                break
             }
             return
         }
@@ -448,6 +458,7 @@ final class Shell: NSObject {
     func becameActive() {
         send("resume")
         sendSettings()
+        sendTripTicks()
     }
 
     // MARK: Widgets
@@ -460,6 +471,31 @@ final class Shell: NSObject {
         if SharedStore.save(snapshot) {
             WidgetCenter.shared.reloadAllTimelines()
         }
+        let cover = snapshot.trip?.cover
+        Task {
+            if await TripCover.sync(cover) {
+                WidgetCenter.shared.reloadTimelines(ofKind: TripKinds.countdown)
+            }
+        }
+    }
+
+    /// Stops ticked on the Today's plan widget, for the page to send.
+    private func sendTripTicks() {
+        let ticks = TripTicks.load()
+        guard !ticks.isEmpty else { return }
+        send("tripTicks", ["items": ticks.map { ["id": $0.id, "v": $0.v, "at": $0.at] }])
+    }
+
+    /// The page sent them (or the server refused them): they stop waiting,
+    /// and the widget draws from the page's data again.
+    private func tripTicksDone(_ items: [[String: Any]]) {
+        let sent = items.compactMap { item -> TripTicks.Tick? in
+            guard let id = item["id"] as? String, let at = (item["at"] as? NSNumber)?.doubleValue else { return nil }
+            return TripTicks.Tick(id: id, v: item["v"] as? Bool ?? false, at: at)
+        }
+        guard !sent.isEmpty else { return }
+        TripTicks.remove(sent)
+        WidgetCenter.shared.reloadTimelines(ofKind: TripKinds.today)
     }
 
     // MARK: The page's "iPhone app" settings

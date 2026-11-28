@@ -255,6 +255,26 @@ struct EmptyNote: View {
     }
 }
 
+/// Every widget on the site's card; the small Lock Screen ones on nothing
+/// (iOS draws their ground).
+struct Card<Content: View>: View {
+    @Environment(\.widgetFamily) private var family
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        switch family {
+        case .accessoryCircular:
+            content().containerBackground(for: .widget) { AccessoryWidgetBackground() }
+        case .accessoryRectangular, .accessoryInline:
+            content().containerBackground(for: .widget) { Color.clear }
+        default:
+            content()
+                .padding(13)
+                .containerBackground(for: .widget) { Palette.paperDim }
+        }
+    }
+}
+
 extension View {
     /// Every widget sits on a card (.card: --paper-dim).
     func cardBackground() -> some View {

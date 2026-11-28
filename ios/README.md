@@ -36,6 +36,17 @@ only a native app can:
   - Week and Five weeks: the to-dos on or off (off = events only).
   - Overview: the study time, the month, Up next and the week each on or off,
     and two lists (any of the above, or none).
+- **Trip widgets**, for the trip running now (or else the next one):
+  - Today's plan: today's stops in the plan's order with the day's bookings
+    (check-out, a train). Pressing a stop's circle ticks it as visited, for
+    anyone allowed to change the plan. The widget cannot reach the server, so
+    the tick waits in the app group until the app is next open, when the page
+    sends it. The next stop has Directions, which opens Google Maps through
+    the app (`kristoffergt://directions`). The small and lock screen sizes
+    show the next stop alone, and pressing them opens its directions.
+  - Trip countdown: the days until the trip on its cover picture (the app
+    keeps a small copy of the cover in the app group), then which day of the
+    trip it is. Pressing it opens the trip's plan (`go=trip&trip=<id>`).
 - **A lock screen picture** (the Shortcuts action **Make Lock Screen
   Picture**). The lock screen only takes small widgets, so a bigger calendar
   goes on as the wallpaper: the action draws the calendar and to-dos over a

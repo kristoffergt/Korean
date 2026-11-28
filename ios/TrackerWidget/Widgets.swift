@@ -12,6 +12,7 @@ struct TrackerWidgets: WidgetBundle {
         TodoListWidget()
         StudyWidget()
         YearWidget()
+        TripWidgets().body
         if #available(iOS 27.0, *) {
             OverviewWidget()
         }
@@ -21,26 +22,6 @@ struct TrackerWidgets: WidgetBundle {
 /// The page's language for the gallery's names (what the app last stored).
 private func name(_ key: String) -> String {
     L10n.t(key, SharedStore.load()?.lang ?? L10n.lang(nil))
-}
-
-/// Every widget on the site's card; the small Lock Screen ones on nothing
-/// (iOS draws their ground).
-struct Card<Content: View>: View {
-    @Environment(\.widgetFamily) private var family
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        switch family {
-        case .accessoryCircular:
-            content().containerBackground(for: .widget) { AccessoryWidgetBackground() }
-        case .accessoryRectangular, .accessoryInline:
-            content().containerBackground(for: .widget) { Color.clear }
-        default:
-            content()
-                .padding(13)
-                .containerBackground(for: .widget) { Palette.paperDim }
-        }
-    }
 }
 
 struct DayWidget: Widget {
@@ -112,6 +93,71 @@ struct YearWidget: Widget {
         .description(name("wYearDesc"))
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
+    }
+}
+
+// MARK: - The trip
+
+/// The two trip widgets, as one entry in the bundle (a bundle lists ten at most).
+struct TripWidgets: WidgetBundle {
+    var body: some Widget {
+        TripTodayWidget()
+        TripCountdownWidget()
+    }
+}
+
+struct TripTodayWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: TripKinds.today, provider: TripProvider()) { entry in
+            Card { TripTodayView(entry: entry) }
+        }
+        .configurationDisplayName(name("wTripName"))
+        .description(name("wTripDesc"))
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline])
+        .contentMarginsDisabled()
+    }
+}
+
+struct TripCountdownWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: TripKinds.countdown, provider: TripProvider()) { entry in
+            // Its own ground: the cover picture when there is one.
+            TripCountdownView(entry: entry)
+        }
+        .configurationDisplayName(name("wCountName"))
+        .description(name("wCountDesc"))
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        .contentMarginsDisabled()
+    }
+}
+
+/// The day timeline (now and each of the next week's midnights), plus each
+/// midnight at the destination and each moment today when a stop ends, so
+/// "next" moves on by itself.
+struct TripProvider: TimelineProvider {
+    func placeholder(in context: Context) -> DayEntry {
+        DayEntry(date: Date(), snapshot: .sample)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping @Sendable (DayEntry) -> Void) {
+        let stored = SharedStore.load()
+        completion(DayEntry(date: Date(), snapshot: context.isPreview && stored == nil ? .sample : stored))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<DayEntry>) -> Void) {
+        let snapshot = SharedStore.load()
+        let now = Date()
+        var dates = DayProvider.moments(from: now, snapshot: nil)
+        if let trip = snapshot?.trip {
+            let calendar = trip.calendar
+            let midnight = calendar.startOfDay(for: now)
+            for days in 1...7 {
+                if let next = calendar.date(byAdding: .day, value: days, to: midnight) { dates.append(next) }
+            }
+            dates += trip.moments(after: now)
+        }
+        let entries = Array(Set(dates)).sorted().prefix(48).map { DayEntry(date: $0, snapshot: snapshot) }
+        completion(Timeline(entries: entries, policy: .atEnd))
     }
 }
 

@@ -378,6 +378,15 @@ extension Snapshot {
             Todo(id: "j", t: "Clean the desk", d: DayKey.add(today, days: -2), sc: "day", s: nil, x: true, xd: DayKey.add(today, days: -2), c: nil),
             Todo(id: "k", t: "Book the train", d: Clock.weekStart(of: today, first: 0), sc: "week", s: nil, x: true, xd: today, c: nil),
         ]
+        s.trip = Trip(id: "t", t: "Busan weekend", dest: "Busan", d0: DayKey.add(today, days: -1), d1: DayKey.add(today, days: 2),
+                      tz: nil, cover: nil, edit: true,
+                      stops: [
+                          Stop(id: "s1", t: "Haeundae Beach", d: today, s: "09:30", m: 90, v: true, la: nil, lo: nil, p: nil),
+                          Stop(id: "s2", t: "Gamcheon Culture Village", d: today, s: "13:00", m: 120, v: false, la: nil, lo: nil, p: nil),
+                          Stop(id: "s3", t: "Jagalchi Fish Market", d: today, s: "17:30", m: nil, v: false, la: nil, lo: nil, p: nil),
+                          Stop(id: "s4", t: "Gwangalli Bridge at night", d: today, s: nil, m: nil, v: false, la: nil, lo: nil, p: nil),
+                      ],
+                      books: [Book(id: "b1:end", l: "Check-out", t: "Haeundae hotel", d: DayKey.add(today, days: 2), s: "11:00")])
         return s
     }
 }

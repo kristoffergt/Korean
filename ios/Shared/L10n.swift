@@ -103,5 +103,25 @@ enum L10n {
         "openApp": ("Open the app to load your day", "앱을 열어 오늘을 불러오세요", "Mở ứng dụng để tải dữ liệu hôm nay"),
         "signIn": ("Sign in in the app", "앱에서 로그인하세요", "Đăng nhập trong ứng dụng"),
         "chooseList": ("List", "목록", "Danh sách"),
+
+        // Widgets: the trip (the page's own wording where it has one).
+        "wTripName": ("Today's plan", "오늘의 여행 일정", "Lịch trình hôm nay"),
+        "wTripDesc": ("Today's stops on your trip, ticked off as you visit them.", "여행 중 오늘 갈 곳. 다녀온 곳은 바로 체크해요.", "Các điểm dừng hôm nay của chuyến đi, đánh dấu khi đã ghé."),
+        "wCountName": ("Trip countdown", "여행 카운트다운", "Đếm ngược chuyến đi"),
+        "wCountDesc": ("The days until your next trip, on its cover picture.", "다음 여행까지 남은 날을 표지 사진 위에.", "Số ngày đến chuyến đi tiếp theo, trên ảnh bìa."),
+        "tripNone": ("No trip planned", "계획된 여행이 없어요", "Chưa có chuyến đi nào"),
+        "tripStartsIn": ("Starts in {n} days", "{n}일 후 시작", "Bắt đầu sau {n} ngày"),
+        "tripStartsInOne": ("Starts tomorrow", "내일 시작", "Bắt đầu ngày mai"),
+        "tripDayOf": ("Day {n} of {total}", "{total}일 중 {n}일차", "Ngày {n}/{total}"),
+        "tripEnded": ("This trip is over", "끝난 여행입니다", "Chuyến đi đã kết thúc"),
+        "tripNext": ("Next", "다음", "Tiếp theo"),
+        "tripDirections": ("Directions", "길찾기", "Chỉ đường"),
+        "tripAllVisited": ("Everything planned for today is visited.", "오늘 계획한 곳을 모두 방문했습니다.", "Bạn đã ghé hết những nơi đã định cho hôm nay."),
+        "tripNothingToday": ("Nothing is planned for today.", "오늘은 계획된 일정이 없습니다.", "Hôm nay chưa có kế hoạch nào."),
+        "tripMarkVisited": ("Mark as visited", "방문함으로 표시", "Đánh dấu đã ghé"),
+        "tripVisited": ("Visited", "방문함", "Đã ghé"),
+        // Under the number on the round Lock Screen countdown.
+        "tripDays": ("days", "일", "ngày"),
+        "tripDaysOne": ("day", "일", "ngày"),
     ]
 }

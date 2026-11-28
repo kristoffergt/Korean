@@ -17721,6 +17721,7 @@ async function onAuthed(user, known){
   reorderMobileTabs();
   handleDeepLinkParam();
   appTakePendingGo();
+  appTripTicksSend();
   appSendTabs();
   appSyncSoon();
   syncPushOnSignIn();
@@ -17765,12 +17766,25 @@ function handleDeepLinkParam(given){
     calViewMode = params.get('view') === 'week' ? 'week' : 'day';
     setActiveCalViewBtn();
     renderCalendarTab();
+  } else if(go === 'trip'){
+    if(tabsShown('travel.plan')){
+      const id = params.get('trip');
+      if(id){
+        const vac = expVacations.find(v=> v.id === id && v.myStatus === 'accepted');
+        if(vac && vac.id !== expActiveVacationId) switchActiveVacation(vac.id);
+        // Still loading: the loader takes the remembered trip.
+        else if(!vac && !expInitialLoadDone){ try { localStorage.setItem('expActiveVacationId', id); } catch(e){} }
+      }
+      switchTopLevelTab('travel');
+      switchTravelSubTab('plan');
+    }
   }
   if(given) return;
   const url = new URL(window.location.href);
   url.searchParams.delete('go');
   url.searchParams.delete('date');
   url.searchParams.delete('view');
+  url.searchParams.delete('trip');
   window.history.replaceState({}, '', url);
 }
 
@@ -18754,6 +18768,8 @@ function appReceive(type, data){
     if(isFinite(bar) && bar >= 0) document.documentElement.style.setProperty('--app-bar', Math.round(bar) + 'px');
   } else if(type === 'printed'){
     noteExportPrintCleanup();
+  } else if(type === 'tripTicks'){
+    appTripTicks(data.items);
   } else if(type === 'resume' || type === 'resync'){
     appSyncSoon(type === 'resync' ? 0 : 800);
   }
@@ -18956,8 +18972,128 @@ function appTodaySnapshot(){
     snap.study[key] = Math.round(dayTotal(currentUser.id, key) * 1000) / 1000;
   }
   snap.goal = goalFor(currentUser.id);
+  const trip = appTripSnapshot();
+  if(trip) snap.trip = trip;
   return snap;
 }
+// The trip the widgets show: the one running now (at its destination), the
+// open one first, or else the next to start.
+function appTripPick(){
+  const ok = v=> v && v.myStatus === 'accepted' && !v.archived && v.date_start && v.date_end;
+  const running = v=>{ const d = tripTodayKey(v); return d >= v.date_start && d <= v.date_end; };
+  const active = activeVacation();
+  if(ok(active) && running(active)) return active;
+  let next = null;
+  for(const v of expVacations){
+    if(!ok(v)) continue;
+    if(running(v)) return v;
+    if(v.date_start > tripTodayKey(v) && (!next || v.date_start < next.date_start)) next = v;
+  }
+  return next;
+}
+// A running trip's stops and bookings: the open trip's from memory, another
+// one's read once (and again after ten minutes), the device copy meanwhile.
+var appTripCache = { vid: null, stops: null, books: null, at: 0, busy: false };
+function appTripDetails(vac){
+  if(vac.id === expActiveVacationId && tripDetailsReady) return { stops: tripStops, books: tripBookings };
+  if(appTripCache.vid === vac.id && appTripCache.stops && Date.now() - appTripCache.at < 600000){
+    return { stops: appTripCache.stops, books: appTripCache.books };
+  }
+  if(!appTripCache.busy && currentUser && !guestMode && !offlineNow()){
+    const vid = vac.id;
+    appTripCache.busy = true;
+    Promise.all([
+      Promise.resolve(supabaseClient.from('trip_stops').select('*').eq('vacation_id', vid).order('sort_order', { ascending: true })),
+      Promise.resolve(supabaseClient.from('trip_bookings').select('*').eq('vacation_id', vid)),
+    ]).then(([st, bk])=>{
+      appTripCache.busy = false;
+      if(st.error || bk.error) return;
+      appTripCache = { vid, stops: st.data || [], books: bk.data || [], at: Date.now(), busy: false };
+      appSyncSoon(0);
+    }, ()=>{ appTripCache.busy = false; });
+  }
+  const c = tripCopy();
+  const d = c && c.details && c.details[vac.id];
+  return { stops: (d && d.stops) || [], books: (d && d.bookings) || [] };
+}
+// Short keys, as the rest of the snapshot (ios/Shared/Trip.swift reads it).
+function appTripSnapshot(){
+  const vac = appTripPick();
+  if(!vac) return null;
+  const trip = { id: String(vac.id), t: vac.name || '', d0: vac.date_start, d1: vac.date_end, edit: tripCanEdit(vac), stops: [], books: [] };
+  if(vac.destination) trip.dest = vac.destination;
+  if(vac.time_zone) trip.tz = vac.time_zone;
+  const cover = tripCoverUrl(vac);
+  if(cover && cover.startsWith('https://')) trip.cover = cover;
+  const today = tripTodayKey(vac);
+  if(today < vac.date_start || today > vac.date_end) return trip;
+  const det = appTripDetails(vac);
+  det.stops.filter(x=> x.day && x.day >= today && x.day <= vac.date_end)
+    .sort((a, b)=> (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || (a.sort_order - b.sort_order))
+    .slice(0, 80)
+    .forEach(x=>{
+      const row = { id: String(x.id), t: x.title || '', d: x.day, v: !!x.visited_at };
+      if(x.start_time) row.s = String(x.start_time).slice(0, 5);
+      if(x.duration_min) row.m = Number(x.duration_min);
+      if(tripHasCoords(x)){ row.la = Number(x.lat); row.lo = Number(x.lng); }
+      if(x.place_id) row.p = String(x.place_id);
+      trip.stops.push(row);
+    });
+  det.books.forEach(b=>{
+    const L = tripBookLabels(b.kind);
+    const sd = tripBkDate(b.starts_at), ed = tripBkDate(b.ends_at);
+    const add = (d, time, label, end)=>{
+      if(!d || d < today || d > vac.date_end || trip.books.length >= 40) return;
+      const row = { id: String(b.id) + (end ? ':end' : ':start'), l: t(label), t: b.title || '', d };
+      if(time) row.s = time;
+      trip.books.push(row);
+    };
+    add(sd, tripBkTime(b.starts_at), L.start, false);
+    if(ed && ed !== sd) add(ed, tripBkTime(b.ends_at), L.end, true);
+  });
+  return trip;
+}
+// Stops ticked on the Today's plan widget wait in the app until the page is
+// open; the app hands them over ('tripTicks') and drops them once the page
+// says they went ('tripTicksDone'). A tick with no network waits for the
+// next time; one the server refuses (the stop is gone, or editing was
+// switched off) is dropped, and the next snapshot puts the widget right.
+var appTripTicksWaiting = [], appTripTicksBusy = false;
+function appTripTicks(items){
+  (Array.isArray(items) ? items : []).forEach(x=>{
+    if(!x || typeof x.id !== 'string' || !x.id) return;
+    const at = Number(x.at) || 0;
+    if(appTripTicksWaiting.some(y=> y.id === x.id && y.at === at)) return;
+    appTripTicksWaiting.push({ id: x.id, v: !!x.v, at });
+  });
+  appTripTicksSend();
+}
+async function appTripTicksSend(){
+  if(appTripTicksBusy || !appTripTicksWaiting.length || !currentUser || guestMode) return;
+  appTripTicksBusy = true;
+  const sent = [];
+  try {
+    for(const tk of appTripTicksWaiting.slice().sort((a, b)=> a.at - b.at)){
+      const res = await Promise.resolve(supabaseClient.rpc('trip_set_visited', { p_stop_id: tk.id, p_visited: tk.v }));
+      if(res.error && netFailed(res)) break;
+      if(res.error) console.error('Widget tick refused:', res.error);
+      sent.push(tk);
+      if(res.error) continue;
+      const when = tk.v ? new Date(tk.at || Date.now()).toISOString() : null;
+      [tripStops, appTripCache.stops || []].forEach(list=>{
+        const st = list.find(x=> String(x.id) === tk.id);
+        if(st) st.visited_at = when;
+      });
+    }
+  } finally { appTripTicksBusy = false; }
+  if(!sent.length) return;
+  appTripTicksWaiting = appTripTicksWaiting.filter(x=> !sent.includes(x));
+  tripRenderSoon();
+  // The new snapshot first, so the widget never shows the old state between.
+  appSyncNow();
+  appPost('tripTicksDone', { items: sent });
+}
+window.addEventListener('online', ()=> appTripTicksSend());
 // The red number on the app's icon: unread notifications and messages.
 function appSendBadge(){
   const n = (appBadgeParts.notif || 0) + (appBadgeParts.chat || 0);
@@ -64142,6 +64278,7 @@ function renderExpenditure(){
   renderTripPlan();
   renderTripBookings();
   tripSaveCopySoon();
+  appSyncSoon();
 }
 function renderExpenditureCards(){
   // Still checking is a THIRD state, not a variant of "no vacations" --

@@ -26,6 +26,8 @@ struct Snapshot: Codable, Equatable {
     var goal: Double = 0
     /// False for a guest or a signed-out page: the widgets say to sign in.
     var signedIn: Bool = false
+    /// The trip running now or the next one (Trip.swift); nil with none.
+    var trip: Trip?
 
     struct Event: Codable, Equatable, Hashable, Identifiable {
         /// The event's id plus the day the occurrence starts: one per occurrence.
@@ -76,6 +78,8 @@ extension Snapshot {
         study = try c.decodeIfPresent([String: Double].self, forKey: .study) ?? [:]
         goal = try c.decodeIfPresent(Double.self, forKey: .goal) ?? 0
         signedIn = try c.decodeIfPresent(Bool.self, forKey: .signedIn) ?? false
+        // A trip the widget cannot read is left out, not the whole snapshot.
+        trip = try? c.decodeIfPresent(Trip.self, forKey: .trip)
     }
 }
 
