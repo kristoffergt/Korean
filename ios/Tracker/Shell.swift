@@ -67,6 +67,7 @@ final class Shell: NSObject {
     @ObservationIgnored var downloads: [ObjectIdentifier: URL] = [:]
     @ObservationIgnored private var icons: [String: UIImage] = [:]
     @ObservationIgnored private let auth = AuthSession()
+    @ObservationIgnored private let apple = AppleSignIn()
     @ObservationIgnored private var revealTask: Task<Void, Never>?
     /// How much of the screen's bottom the bar takes, bar and home indicator
     /// together (-1 until measured).
@@ -199,6 +200,8 @@ final class Shell: NSObject {
             Haptics.play(data["style"] as? String ?? "light")
         case "oauth":
             startSignIn(data)
+        case "appleSignIn":
+            startAppleSignIn(data)
         case "reminders":
             Reminders.shared.sync(data["items"] as? [[String: Any]] ?? [], ask: data["ask"] as? Bool ?? false)
         case "today":
@@ -399,6 +402,19 @@ final class Shell: NSObject {
             } else {
                 self.send("oauthCancel")
             }
+        }
+    }
+
+    /// Sign in with Apple: the system's own sheet, and its identity token back
+    /// to the page with the state the page sent (the page holds the raw nonce
+    /// that goes with it).
+    private func startAppleSignIn(_ data: [String: Any]) {
+        guard let nonce = data["nonce"] as? String, !nonce.isEmpty else { return }
+        let state = data["state"] as? String ?? ""
+        apple.start(nonce: nonce) { [weak self] answer in
+            var answer = answer
+            answer["state"] = state
+            self?.send("appleResult", answer)
         }
     }
 

@@ -43,7 +43,9 @@ enum AppConfig {
     }
 
     /// The bridge's version, read by the page as `trackerNative.version`.
-    static let bridgeVersion = 1
+    /// 2: the app answers `appleSignIn` (the page shows Apple's button only
+    /// from 2 on).
+    static let bridgeVersion = 2
 
     /// The site this app belongs to: the loaded host, or the live one.
     static func isOwnHost(_ host: String?) -> Bool {

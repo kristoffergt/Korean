@@ -83,6 +83,8 @@ self.addEventListener('fetch', (e) => {
   // is not versioned per URL, and a stored copy of one of its status answers
   // would be replayed to the next sign-in.
   if (url.hostname === 'accounts.google.com') return;
+  // Sign in with Apple's script and Apple's sign-in pages: the same, never kept.
+  if (url.hostname === 'appleid.cdn-apple.com' || url.hostname === 'appleid.apple.com') return;
   // Google Maps (the map script, its tiles, place search and details) is
   // never kept: Google's terms forbid storing its content, and it changes
   // under the same addresses. Google Fonts stays cached as before.

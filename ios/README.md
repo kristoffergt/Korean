@@ -148,6 +148,19 @@ of the site's own pages.
 - Event reminders count back from the event's start on the phone's clock,
   08:00 for an event with no time, as the server's own reminders do.
 
+## Sign in with Apple
+
+The app asks the system for Apple's sign-in sheet (`AppleSignIn` in
+`AuthSession.swift`, capability in `Tracker.entitlements`) with the nonce hash
+the page sends (`appleSignIn`), and hands the identity token back to the page
+(`appleResult`), which signs in to Supabase with it. The website uses Apple's
+own script with the Services ID `com.kristoffergt.web`. Supabase's Apple
+provider lists `com.kristoffergt.web,com.kristoffergt.tracker` as Client IDs;
+no secret is needed for ID tokens. The page shows Apple's button in the app
+only from bridge version 2 on. Still to do before the App Store: revoke
+Apple's tokens when an account is deleted (needs the sign-in key on the
+server).
+
 ## Later, with the paid developer programme
 
 The personal team signs everything here (app groups included). These wait for
@@ -161,7 +174,5 @@ the paid programme:
   on the site (Jekyll publishes dotfolders only when `_config.yml` includes
   them). Then the emails' links and `/f/` file links open in the app, and the
   sign-in sheet can end on an https address instead of `kristoffergt://`.
-- **Sign in with Apple**: the capability, and Apple turned on as a provider in
-  Supabase.
 - **TestFlight**: an App Store Connect record for `com.kristoffergt.tracker`
   and its widget, then Product > Archive.
