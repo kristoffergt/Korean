@@ -7,13 +7,21 @@
 <meta name="referrer" content="no-referrer">
 <title>Sign-in · Productivity Tracker</title>
 <script>
-// Where the iPhone app's sign-in sheet ends. Supabase sends the answer here
-// (in the query, or in the part after #), and this page hands it on to the
-// app's own address, which closes the sheet and gives the app the answer.
-// It runs before anything is drawn and loads nothing from anywhere else, so
-// the answer never leaves this page except to the app.
+// Where the iPhone app's sign-in sheet ends. Google (or Supabase) sends the
+// answer here (in the query, or in the part after #), and this page hands it
+// on to the app's own address, which closes the sheet and gives the app the
+// answer. A sign-in the website started itself (its state begins "web.")
+// goes back to the website instead, with the answer after # (never sent to
+// a server). It runs before anything is drawn and loads nothing from
+// anywhere else, so the answer never leaves this page except to the app or
+// the site.
 (function(){
   var rest = (location.search || '') + (location.hash || '');
+  if(/(^|[?#&])state=web\./.test(rest)){
+    var parts = [location.search.slice(1), location.hash.slice(1)].filter(Boolean).join('&');
+    location.replace('/#' + parts);
+    return;
+  }
   if(rest) location.replace('kristoffergt://auth' + rest);
 })();
 </script>

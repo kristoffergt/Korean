@@ -16892,6 +16892,7 @@ document.getElementById('oauthList').addEventListener('click', async (e)=>{
     const googles = document.querySelector('#gisSignInSlot div[role="button"]');
     if(googles){ googles.click(); return; }
   }
+  if(btn.dataset.provider === 'google' && window.crypto && crypto.subtle){ googleWebRedirect(btn); return; }
   btn.disabled = true;
   const { error } = await supabaseClient.auth.signInWithOAuth({
     provider: btn.dataset.provider,
@@ -16913,9 +16914,10 @@ document.getElementById('oauthList').addEventListener('click', async (e)=>{
    https://kristoffergt.com among the OAuth client's Authorized JavaScript
    origins in Google Cloud; the client id is the one the redirect already uses.
 
-   The redirect stays as the fallback: while the script loads, if it cannot
-   load, and in an iPhone home-screen app, where Google's popup has no window
-   to answer to. Loaded only when a Google button is actually on screen, so a
+   Without the script (while it loads, if it cannot load, and in an iPhone
+   home-screen app, where Google's popup has no window to answer to) the page
+   itself goes to Google for the ID token (googleWebRedirect), so no Google
+   sign-in goes through Supabase's own callback address any more. Loaded only when a Google button is actually on screen, so a
    signed-in visit does not call Google at all.
 
    `var`, not `let`: renderOauthButtons() runs from applyLanguage() while the
@@ -16976,6 +16978,50 @@ async function onGoogleCredential(response){
   noteSignInMethod('google');
   // The same road a password sign-in takes: the second factor, then the app.
   checkMfaAndProceed(data.user);
+}
+/* Google without its script: the whole page goes to Google and comes back to
+   kristoffergt.com with an ID token, as in the iPhone app (APP_AUTH_URL, the
+   one return address registered with Google, passes an answer whose state
+   starts "web." on to the site instead of the app). Google then never names
+   Supabase's address, and Supabase's callback is needed by no sign-in. The
+   nonce and state wait in localStorage across the trip (sessionStorage does
+   not always survive it in a home-screen app). */
+var GOOGLE_WEB_ASK_KEY = 'googleWebAsk_v1';
+async function googleWebRedirect(btn){
+  btn.disabled = true;
+  const raw = randomHex(), state = 'web.' + randomHex();
+  try { localStorage.setItem(GOOGLE_WEB_ASK_KEY, JSON.stringify({ raw, state, at: Date.now() })); }
+  catch(e){ btn.disabled = false; showAuthMsg(escapeHtml(t('authRedirectFailed')), 'error'); return; }
+  const q = new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, redirect_uri: APP_AUTH_URL, response_type: 'id_token',
+    scope: 'openid email profile', nonce: await sha256Hex(raw), state, prompt: 'select_account' });
+  window.location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q.toString());
+}
+// Start-up: Google's answer is in the address after #, and is taken out of
+// the address at once, whatever it says. Null when this load is no such
+// return; { token, raw } to sign in with; { failed } when it cannot be used
+// (Cancel on Google's page is not a failure).
+function takeGoogleWebReturn(){
+  const h = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const state = h.get('state') || '';
+  if(!state.startsWith('web.')) return null;
+  const url = new URL(window.location.href);
+  url.hash = '';
+  window.history.replaceState({}, '', url);
+  let ask = null;
+  try { ask = JSON.parse(localStorage.getItem(GOOGLE_WEB_ASK_KEY) || 'null'); localStorage.removeItem(GOOGLE_WEB_ASK_KEY); } catch(e){}
+  const err = h.get('error');
+  if(err) return { failed: err !== 'access_denied' };
+  if(!ask || ask.state !== state || Date.now() - ask.at > 30 * 60000) return { failed: true };
+  const token = h.get('id_token');
+  return token ? { token, raw: ask.raw } : { failed: true };
+}
+// True when signed in (the second factor or the app comes next).
+async function googleWebFinish(back){
+  const { data, error } = await supabaseClient.auth.signInWithIdToken({ provider: 'google', token: back.token, nonce: back.raw });
+  if(error){ back.failed = true; back.message = authErrorText(error); return false; }
+  noteSignInMethod('google');
+  await checkMfaAndProceed(data.user);
+  return true;
 }
 /* ---------- SIGN IN WITH APPLE ----------
    Like Google's button, Apple answers with an ID token that Supabase takes
@@ -68300,7 +68346,9 @@ function closeAppSearch(){ document.getElementById('appSearchModal').classList.a
     if(!session && offlineUser && (!got || authNetFailed(got))) openOffline = true;
   }
   // Read after getSession(), which is what consumes a provider's return
-  // address; an error there is the one thing it leaves behind.
+  // address; an error there is the one thing it leaves behind. Google's
+  // answer to googleWebRedirect is read first: its Cancel is an error too.
+  const googleBack = takeGoogleWebReturn();
   const redirectError = takeAuthErrorFromUrl();
   const redirectErrorHtml = redirectError ? `${t('authRedirectFailed')} ${escapeHtml(authErrorText({ message: redirectError }))}` : '';
   // What a device kept from the site PIN, which no longer exists.
@@ -68315,9 +68363,12 @@ function closeAppSearch(){ document.getElementById('appSearchModal').classList.a
     // offlineEntryUser() already refused a session short of its second step.
     todoNetDown = true;
     await onAuthed(offlineUser, { row: null });
+  } else if(googleBack && googleBack.token && await googleWebFinish(googleBack)){
+    // Signed in by Google's answer; googleWebFinish has taken it on.
   } else {
     document.getElementById('authScreen').classList.remove('hidden');
     if(redirectErrorHtml) showAuthMsg(redirectErrorHtml, 'error');
+    else if(googleBack && googleBack.failed) showAuthMsg(escapeHtml(googleBack.message || t('authRedirectFailed')), 'error');
   }
   if('serviceWorker' in navigator){
     // The worker now serves this document out of its cache and revalidates
