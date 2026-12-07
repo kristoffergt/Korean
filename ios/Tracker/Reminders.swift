@@ -63,6 +63,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 status = await center.notificationSettings().authorizationStatus
             }
             guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+            if ask { Push.shared.registerIfAllowed() }
 
             var scheduled: [String: String] = [:]
             for request in await center.pendingNotificationRequests() where request.identifier.hasPrefix(Self.prefix) {
@@ -107,11 +108,16 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         [.banner, .list, .sound]
     }
 
+    /// A reminder carries its own `go`; a push from the server carries the
+    /// notification's id, which the page opens as the bell does (?notif=).
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let go = response.notification.request.content.userInfo["go"] as? String ?? ""
+        let info = response.notification.request.content.userInfo
+        let own = info["go"] as? String ?? ""
+        let id = (info["notif"] as? NSNumber)?.intValue
+        let go = own.isEmpty && id != nil ? "notif=\(id!)" : own
         await MainActor.run { Reminders.shared.deliver(go) }
     }
 }

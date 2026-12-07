@@ -1,12 +1,14 @@
-// Sends a notification to the owner's phones as a Web Push. Three callers:
+// Sends a notification to the owner's phones as a Web Push, and to the
+// iPhone app through Apple (apns.ts). Three callers:
 //
 //   * the `notifications_push` trigger (push_notifications_migration.sql),
 //     POSTing {notification_id} with the shared secret in x-push-secret;
 //   * the app, asking for the VAPID public key it subscribes with
 //     ({action: "public-key"}, needs nothing: the key is public by design);
 //   * the app, right after push is switched on, asking for one test push to
-//     the device it just registered ({action: "test", endpoint}, needs the
-//     caller's own session).
+//     the device it just registered ({action: "test", endpoint}, or
+//     {action: "test", app_token} from the iPhone app; needs the caller's own
+//     session).
 //
 // verify_jwt is off because the trigger has no user session to send; every
 // path that does anything checks its own credential below.
@@ -17,6 +19,12 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { generateVapidKeys, sendPush, type VapidKeys } from "./webpush.ts";
+import { apnsConfigured, deliverApp, type AppDevice } from "./apns.ts";
+
+// The iPhone app sets its own reminders for these on the phone (to the
+// minute, and offline), so Apple is not asked to push them again.
+const APP_LOCAL_TYPES = new Set(["reminder", "todo_reminder", "pt_reminder"]);
+const APP_DEVICE_COLUMNS = "id, token, env, lang, tz, strings";
 
 const SUBJECT = "https://kristoffergt.com";
 // A push record has to fit in 4 KB once encrypted. Korean is three bytes a
@@ -135,6 +143,14 @@ Deno.serve(async (req) => {
     const { data: userData } = await admin.auth.getUser(token);
     const user = userData?.user;
     if (!user) return json({ error: "not signed in" }, 401);
+    if (typeof body.app_token === "string") {
+      if (!apnsConfigured()) return json({ error: "apple push not set up" }, 503);
+      const { data: devices } = await admin.from("app_push_devices")
+        .select(APP_DEVICE_COLUMNS).eq("user_id", user.id).eq("token", body.app_token.toLowerCase());
+      if (!devices || devices.length === 0) return json({ error: "device not registered" }, 404);
+      const results = await deliverApp(admin, devices as AppDevice[], { type: "push_test" });
+      return json({ results });
+    }
     const endpoint = typeof body.endpoint === "string" ? body.endpoint : "";
     const { data: subs } = await admin.from("push_subscriptions")
       .select("id, endpoint, p256dh, auth").eq("user_id", user.id).eq("endpoint", endpoint);
@@ -158,12 +174,20 @@ Deno.serve(async (req) => {
 
   const { data: subs } = await admin.from("push_subscriptions")
     .select("id, endpoint, p256dh, auth").eq("user_id", n.user_id);
-  if (!subs || subs.length === 0) return json({ skipped: "no devices" });
+  let devices: AppDevice[] = [];
+  if (apnsConfigured() && !APP_LOCAL_TYPES.has(n.type)) {
+    const { data } = await admin.from("app_push_devices").select(APP_DEVICE_COLUMNS).eq("user_id", n.user_id);
+    devices = (data ?? []) as AppDevice[];
+  }
+  if ((!subs || subs.length === 0) && devices.length === 0) return json({ skipped: "no devices" });
 
   const payload = {
     id: n.id, type: n.type, params: n.params ?? null,
     title: n.title, body: cutToBytes(n.body, MAX_BODY_BYTES),
   };
-  const results = await deliver(subs as SubRow[], payload, config.keys);
-  return json({ results });
+  const [web, app] = await Promise.all([
+    subs && subs.length ? deliver(subs as SubRow[], payload, config.keys) : Promise.resolve([]),
+    devices.length ? deliverApp(admin, devices, n) : Promise.resolve([]),
+  ]);
+  return json({ results: [...web, ...app] });
 });

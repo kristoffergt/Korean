@@ -28,9 +28,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Before launching ends, so a reminder pressed while the app was
         // closed still reaches it.
         Reminders.shared.install()
+        Push.shared.registerIfAllowed()
         #if DEBUG
         LockPicture.drawSamples()
         #endif
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Push.shared.received(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        print("Push registration failed: \(error.localizedDescription)")
     }
 }

@@ -161,18 +161,46 @@ only from bridge version 2 on. Still to do before the App Store: revoke
 Apple's tokens when an account is deleted (needs the sign-in key on the
 server).
 
-## Later, with the paid developer programme
+## Push notifications
 
-The personal team signs everything here (app groups included). These wait for
-the paid programme:
+Once notifications are allowed, the app asks Apple for its device token
+(`Push.swift`, on every launch and return) and hands it to the page
+(`apnsToken`). The page registers it for the signed-in account with
+`register_app_push`, together with the wording, language and time zone the
+server should write each push in (the same strings the website's service
+worker gets), and sends one test push the first time Apple accepts a token.
+Signing out unregisters it. `send-push` sends each notification through Apple
+(`supabase/functions/send-push/apns.ts`) as well as by web push, except
+reminders: the app sets those on the phone itself (`Reminders.swift`), to the
+minute and offline, so they would arrive twice. A pressed push opens what it is
+about (`notif=<id>`, as on the web).
 
-- **Push notifications (APNs)**: an `aps-environment` entitlement, a device
-  token sent to Supabase, and the `send-push` edge function learning to send
-  to APNs beside web push. Local reminders can then stay as the offline copy.
+The server needs three Edge Function secrets, set in the Supabase dashboard:
+`APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY` (the whole `.p8` file from
+an APNs key, Sandbox & Production). Builds run from Xcode reach Apple's
+sandbox; TestFlight and App Store builds reach production, and a token only
+works for the one it was made in (`Push.env`).
+
+## TestFlight
+
+`Shared/PrivacyInfo.xcprivacy` (copied into the app and the widget) gives the
+reasons for `UserDefaults`, which App Store Connect requires; the app answers
+the encryption question itself (`ITSAppUsesNonExemptEncryption = NO`).
+
+1. App Store Connect > Apps > + > New App: iOS, a name nobody else has taken
+   (it can change until release), primary language, bundle ID
+   `com.kristoffergt.tracker`, any SKU.
+2. Xcode: choose Any iOS Device (arm64), Product > Archive, then Distribute
+   App > App Store Connect > Upload. Let Xcode manage the version and build
+   number; every upload needs a new build number.
+3. When the build has been processed: TestFlight > Internal Testing > add
+   testers. An internal tester must first be a user of the team (Users and
+   Access, any role), with the Apple Account they use on their iPhone.
+
+## Later
+
 - **Universal links**: `com.apple.developer.associated-domains` with
   `applinks:kristoffergt.com`, and `/.well-known/apple-app-site-association`
   on the site (Jekyll publishes dotfolders only when `_config.yml` includes
   them). Then the emails' links and `/f/` file links open in the app, and the
   sign-in sheet can end on an https address instead of `kristoffergt://`.
-- **TestFlight**: an App Store Connect record for `com.kristoffergt.tracker`
-  and its widget, then Product > Archive.

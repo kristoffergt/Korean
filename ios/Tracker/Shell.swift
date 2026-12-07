@@ -93,6 +93,7 @@ final class Shell: NSObject {
         }
         super.init()
         Reminders.shared.onOpen = { [weak self] go in self?.go(go) }
+        Push.shared.onToken = { [weak self] _ in self?.sendPushToken() }
     }
 
     // MARK: Loading
@@ -174,6 +175,7 @@ final class Shell: NSObject {
             sendSettings()
             sendInsets()
             sendTripTicks()
+            sendPushToken()
             #if DEBUG
             // `-TRRunJS "<script>"` after the launch runs a line of the page's
             // script once the page is up (e.g. `enterGuestMode()`), for trying
@@ -514,6 +516,15 @@ final class Shell: NSObject {
         WidgetCenter.shared.reloadTimelines(ofKind: TripKinds.today)
     }
 
+    // MARK: Push
+
+    /// The device token for the page to register (it waits for the page's
+    /// hello, which sends it again).
+    private func sendPushToken() {
+        guard let token = Push.shared.token else { return }
+        send("apnsToken", ["token": token, "env": Push.env])
+    }
+
     // MARK: The page's "iPhone app" settings
 
     func sendSettings() {
@@ -521,7 +532,9 @@ final class Shell: NSObject {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             let status: String
             switch settings.authorizationStatus {
-            case .authorized, .provisional, .ephemeral: status = "on"
+            case .authorized, .provisional, .ephemeral:
+                status = "on"
+                Push.shared.registerIfAllowed()
             case .denied: status = "off"
             default: status = "ask"
             }
