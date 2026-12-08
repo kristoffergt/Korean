@@ -121,6 +121,16 @@ function sikIndustry(eng: string | null, kor: string | null): string {
   for (const part of key.split(/[\/·,]/)) if (SIK_CATEGORY_EN[part.trim()]) return SIK_CATEGORY_EN[part.trim()];
   return "Service / Others";
 }
+// KOMATE (Saramin's site for foreign job seekers, most Study in Korea rows)
+// has no closing date for some postings and passes a stand-in instead:
+// 2033-01-01 is its "채용시 마감" (closes when filled) and 2033-12-31 its
+// "상시 채용" (always hiring), as its own pages say (8 Dec 2026). Those
+// rows get no deadline.
+const SIK_NO_CLOSING_DATE = new Set(["2033-01-01", "2033-12-31"]);
+function sikDeadline(closeDt: string | null | undefined): string | null {
+  const day = isoDay(closeDt);
+  return day && SIK_NO_CLOSING_DATE.has(day) ? null : day;
+}
 export async function fetchStudyInKorea(f: Fetcher): Promise<ExternalJob[]> {
   const out: ExternalJob[] = [];
   const seen = new Set<string>();
@@ -148,7 +158,7 @@ export async function fetchStudyInKorea(f: Fetcher): Promise<ExternalJob[]> {
         industry: sikIndustry(x.jobCategoryEng, x.jobCategoryKor),
         type: typeFrom(String(x.employmentTypeEng || x.employmentType || "")),
         datePosted: isoDay(x.createDt) || isoDay(x.updateDt) || new Date().toISOString().slice(0, 10),
-        deadline: isoDay(x.closeDt),
+        deadline: sikDeadline(x.closeDt),
       });
     }
   }
