@@ -3,11 +3,18 @@
 Syncs the login-gated Yonsei GSIS CDC Job/Internship Board into the
 Productivity Tracker app.
 
-This script never sees, reads, or handles a Yonsei password anywhere.
-Chrome's own saved-password autofill is what actually fills in the
-credentials -- the script only ever looks at page state (is a "Logout" link
-present -> login succeeded) and page content (the job board's HTML), never
-at form field values themselves except to check they're non-empty.
+Signing in: the CDC session runs out, and Chrome no longer fills in a saved
+password while it runs without a window, so the script signs in itself with
+the CDC ID and password kept in the Mac's own Keychain (a generic password,
+service "yonsei-cdc-jobboard"). They are read with /usr/bin/security only
+when a sign-in is needed, typed into the login form and nothing else: never
+written to disk, printed, logged or sent anywhere but the CDC's own login
+page. Nothing secret is in this file (it is in a public repo). To save them,
+run this yourself once in Terminal, with your CDC ID in place of YOUR_ID; it
+asks for the password without showing it:
+  security add-generic-password -s yonsei-cdc-jobboard -a YOUR_ID -T /usr/bin/security -w
+(-T lets the security tool read it back without a Keychain prompt; to change
+the password later, delete the item in Keychain Access and run it again.)
 
 It uses a Chrome profile stored in a directory of its own
 (CHROME_PROFILE_DIR below), completely separate from Chrome's normal
@@ -29,24 +36,19 @@ trigger, both gated client-side to a specific account.
 One-time setup:
   1. pip install playwright
      playwright install chrome
-  2. Run once with a visible window so you can log in yourself:
-       YONSEI_HEADLESS=false python3 yonsei_jobboard_sync.py
-     A blank new Chrome profile opens (nothing saved yet), goes to the login
-     page, and waits. Log in yourself, normally, by typing your ID/password
-     -- Chrome will offer to save the password; click Save. The script
-     detects your successful login and continues on its own from there.
-  3. That's it. Every run after this one has the password saved in this
-     profile, so it autofills and the whole thing runs headless with no
-     window and no interaction needed.
+  2. Save the CDC ID and password in the Keychain (the command above).
+  3. That's it: every run signs in by itself when the session has run out.
 
 Run manually:
   python3 yonsei_jobboard_sync.py
 """
 
 import os
+import re
 import ssl
 import sys
 import json
+import subprocess
 import urllib.request
 
 from playwright.sync_api import sync_playwright
@@ -139,6 +141,32 @@ def is_logged_in(page) -> bool:
     return page.locator('a[title="Logout"]').count() > 0
 
 
+KEYCHAIN_SERVICE = "yonsei-cdc-jobboard"
+
+
+def keychain_login():
+    """The CDC ID and password from the Keychain, or None when no item is
+    saved. The password stays in memory only."""
+    try:
+        attrs = subprocess.run(
+            ["/usr/bin/security", "find-generic-password", "-s", KEYCHAIN_SERVICE],
+            capture_output=True, text=True, timeout=15,
+        )
+        if attrs.returncode != 0:
+            return None
+        m = re.search(r'"acct"<blob>="([^"]*)"', attrs.stdout)
+        secret = subprocess.run(
+            ["/usr/bin/security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"],
+            capture_output=True, text=True, timeout=15,
+        )
+        if secret.returncode != 0 or not m:
+            return None
+        password = secret.stdout.rstrip("\n")
+        return (m.group(1), password) if m.group(1) and password else None
+    except Exception:
+        return None
+
+
 def main() -> int:
     if not INGEST_SECRET:
         log("ERROR: YONSEI_INGEST_SECRET is not set.")
@@ -159,8 +187,25 @@ def main() -> int:
             log("opening login page...")
             page.goto(LOGIN_URL, wait_until="networkidle")
 
+            creds = None if is_logged_in(page) else keychain_login()
             if is_logged_in(page):
                 log("already logged in (session still valid)")
+            elif creds:
+                log("signing in with the CDC login from the Keychain...")
+                page.fill("#id", creds[0])
+                page.fill("#pw", creds[1])
+                creds = None
+                submit = page.locator('div.login_submit input[type="image"]')
+                if submit.count() == 0:
+                    log("ERROR: login submit button not found -- page layout may have changed.")
+                    return 1
+                submit.first.click()
+                page.wait_for_load_state("networkidle")
+                if not is_logged_in(page):
+                    log("ERROR: the CDC refused the Keychain login (wrong ID or password?).")
+                    log(f"Delete the '{KEYCHAIN_SERVICE}' item in Keychain Access and save it again.")
+                    return 1
+                log("login succeeded")
             else:
                 page.wait_for_timeout(1500)
                 id_filled = bool(page.locator("#id").input_value().strip())
@@ -175,8 +220,9 @@ def main() -> int:
                     submit.first.click()
                     page.wait_for_load_state("networkidle")
                 elif HEADLESS:
-                    log("ERROR: no saved password in this profile yet, and running headless.")
-                    log("Run once with YONSEI_HEADLESS=false to log in and let Chrome save the password.")
+                    log("ERROR: not signed in, and no CDC login saved in the Keychain.")
+                    log("Save it once in Terminal (it asks for the password):")
+                    log(f"  security add-generic-password -s {KEYCHAIN_SERVICE} -a YOUR_ID -T /usr/bin/security -w")
                     return 1
                 else:
                     log("No saved password yet -- please log in yourself in the window that opened.")
