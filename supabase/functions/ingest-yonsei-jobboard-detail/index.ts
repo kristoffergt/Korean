@@ -155,7 +155,10 @@ Deno.serve(async (req: Request) => {
     const { error: updateErr, count } = await supabase
       .from("yonsei_jobboard_items")
       .update({ full_description: description, updated_at: new Date().toISOString() }, { count: "exact" })
-      .eq("idx", idx);
+      .eq("idx", idx)
+      // Only the CDC board's own rows have CDC detail pages; rows from the
+      // outside sources (fetch-jobboard-sources) are never touched here.
+      .eq("source", "cdc");
     if (updateErr) throw updateErr;
 
     return new Response(JSON.stringify({ ok: true, matched: count ?? 0, descriptionLength: description.length, next }), {

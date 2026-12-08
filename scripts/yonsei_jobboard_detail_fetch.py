@@ -17,6 +17,9 @@ which shows the next posting's title AND date. If that date is still
 today, it follows it and keeps going; the first time it sees a date
 earlier than today, it stops. No need to know how many postings there are
 in advance, and no separate list-page scraping needed once it's started.
+It never reads the job board table, so the rows from the other sources
+(Study in Korea, GCF, MOFA... see supabase/functions/fetch-jobboard-sources)
+are never walked; the detail ingest function also only updates source 'cdc'.
 
 NOTE: unlike yonsei_jobboard_sync.py's board-list parsing, the detail-page
 text extraction here has NOT been verified against a real saved page (it's
