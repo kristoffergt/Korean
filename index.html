@@ -1763,7 +1763,15 @@ body.no-anim-ui .home-compliment-text.swap{animation:none;}
    specific than that or it would repaint the current page on the way past. */
 .page-btn:hover:not(.active):not(:disabled){background:rgba(127,127,127,0.16);}
 .page-btn:disabled{opacity:0.35;cursor:default;}
-.page-jump-input{width:56px;padding:5px 6px;font-size:12px;border-radius:10px;border:1px solid var(--celadon-4);background:var(--paper);color:var(--ink);text-align:center;}
+/* The page-jump box is as wide as its own "1-205" hint plus the number
+   arrows: --jump-ch is that hint's length, set from the page count, and ch
+   follows the font, so the 16px a phone gives every input widens it too (a
+   fixed 56px cut the hint off and squeezed it on a phone). It grows out of
+   the "..." button it replaces (--jump-from, that button's width). */
+.page-jump-input{box-sizing:border-box;width:calc(var(--jump-ch, 5) * 1ch + 50px);padding:5px 6px;font-size:12px;border-radius:10px;border:1px solid var(--celadon-4);background:var(--paper);color:var(--ink);text-align:center;animation:page-jump-grow .2s ease-out;}
+@keyframes page-jump-grow{from{width:var(--jump-from, 32px);}}
+body.no-anim-ui .page-jump-input{animation:none;}
+@media (prefers-reduced-motion: reduce){ .page-jump-input{animation:none;} }
 .day-toggle-btn{background:var(--paper);color:var(--ink-soft);border:1px solid var(--line);padding:3px 7px;font-size:10.5px;font-weight:600;border-radius:8px;min-width:26px;}
 .day-toggle-btn:hover{background:rgba(127,127,127,0.16);}
 /* THE TRIPS ROW: one picture square per trip, in a row that scrolls sideways
@@ -27479,6 +27487,8 @@ function appendPaginationPages(container, current, total, onPick){
     input.min = '1'; input.max = String(total);
     input.className = 'page-jump-input';
     input.placeholder = `1–${total}`;
+    input.style.setProperty('--jump-ch', String(2 + String(total).length));
+    input.style.setProperty('--jump-from', jumpBtn.offsetWidth + 'px');
     jumpBtn.replaceWith(input);
     input.focus();
     let done = false;
