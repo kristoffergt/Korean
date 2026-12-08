@@ -33392,6 +33392,21 @@ function jobBoardSortValue(it, f){
        : f === 'source'   ? jobBoardSourceLabel(it).toLowerCase()
        : (it.date_posted || '');
 }
+// Rows the chosen sort leaves tied (most often one day's postings under
+// Posted): the newest day first, then the CDC's rows in the CDC's own order
+// (article number, newest first, as its board lists them) ahead of the
+// outside sources, which follow in JOB_BOARD_SOURCE_KEYS order. Without it a
+// day's rows came in whatever order the table returned them, so the CDC's
+// newest postings could sit pages down under the day's other ones.
+function jobBoardTieOrder(a, b){
+  const d = (b.date_posted||'').localeCompare(a.date_posted||'');
+  if(d) return d;
+  const order = Object.keys(JOB_BOARD_SOURCE_KEYS);
+  const rank = (it)=>{ const i = order.indexOf(jobBoardSourceOf(it)); return i === -1 ? order.length : i; };
+  const r = rank(a) - rank(b);
+  if(r) return r;
+  return (Number(b.idx) || 0) - (Number(a.idx) || 0);
+}
 let jobBoardPage = 1;
 const JOB_BOARD_PAGE_SIZE = 10; // matches the source board's own page size
 // Green if the deadline is still comfortably out (>3 days), amber in the
@@ -33756,8 +33771,7 @@ function renderJobBoard(){
     if(pagination) pagination.innerHTML = '';
     return;
   }
-  const sorted = sortRowsBy(filtered, jobBoardSort.levels, jobBoardSortValue,
-    (a,b)=> (b.date_posted||'').localeCompare(a.date_posted||''));
+  const sorted = sortRowsBy(filtered, jobBoardSort.levels, jobBoardSortValue, jobBoardTieOrder);
   const totalPages = Math.max(1, Math.ceil(sorted.length / JOB_BOARD_PAGE_SIZE));
   if(jobBoardPage > totalPages) jobBoardPage = totalPages;
   if(jobBoardPage < 1) jobBoardPage = 1;
