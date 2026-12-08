@@ -5,31 +5,28 @@ Board one by one -- each posting's own detail page, not just the board's
 list view -- and writes the full text of each into a local JSON file.
 Nothing is written to Supabase or anywhere outside your own Mac.
 
-Reuses the exact same login approach as yonsei_jobboard_sync.py: Chrome's
-own saved-password autofill in a dedicated, isolated Chrome profile. This
-script never sees, reads, or handles a Yonsei password anywhere -- see that
-script's docstring for the full explanation and one-time setup, which is
-shared between the two (same profile directory, same login page).
+Signs in the same way as yonsei_jobboard_sync.py, in the same isolated
+Chrome profile: when the CDC session has run out, it reads the CDC ID and
+password from the Mac's Keychain (service "yonsei-cdc-jobboard", through
+that script's keychain_login) and types them into the login form, never
+writing, printing or logging them. Chrome no longer fills a saved password
+in while it runs without a window, so autofill alone stopped working. See
+that script's docstring for saving the Keychain item once.
 
-How it walks postings: starting from the most recent posting (the top item
-on the board's list page), it reads each detail page's own "Next" link,
-which shows the next posting's title AND date. If that date is still
-today, it follows it and keeps going; the first time it sees a date
-earlier than today, it stops. No need to know how many postings there are
-in advance, and no separate list-page scraping needed once it's started.
-It never reads the job board table, so the rows from the other sources
-(Study in Korea, GCF, MOFA... see supabase/functions/fetch-jobboard-sources)
-are never walked; the detail ingest function also only updates source 'cdc'.
+How it finds postings: it reads the board's list pages from the top (the
+newest first), takes every posting whose Date column is today, and stops at
+the first page that reaches an earlier date; then it opens each of those
+postings' own detail page. It used to walk each detail page's "Next" link,
+but it found that link by looking for the word "Next" anywhere on the page,
+so a description containing the word sent it back to the list (8 Dec).
+Only the CDC board's own pages are read, so the job board rows from the
+other sources (Study in Korea, GCF, MOFA... see
+supabase/functions/fetch-jobboard-sources) are never touched.
 
-NOTE: unlike yonsei_jobboard_sync.py's board-list parsing, the detail-page
-text extraction here has NOT been verified against a real saved page (it's
-login-gated, so there was nothing to test against ahead of time). It's a
-best-effort read of the visible layout (Title/Type/Deadline/Date/Read
-metadata, then free-text content, then a Prev/Next row). If the first real
-run doesn't find postings or the "Next" link correctly, run once with
-YONSEI_HEADLESS=false to see what's actually on the page and adjust the
-DESCRIPTION/NEXT parsing below -- same debugging approach as the autofill
-issue you hit earlier.
+The detail page reads as Title/Type/Deadline/Date/Read, then the posting's
+own text, then a List / Prev / Next row; checked against the real board on
+8 Dec 2026. If a run finds no postings or cuts the text in the wrong place,
+run once with YONSEI_HEADLESS=false to watch it.
 
 Output: writes to
   /Users/kristoffertiedemann/Desktop/Personal/Job Related/Claude Jobbing/cdc_jobs_<today>.json
@@ -49,13 +46,15 @@ import datetime
 from urllib.parse import urljoin
 from playwright.sync_api import sync_playwright
 
+from yonsei_jobboard_sync import KEYCHAIN_SERVICE, keychain_login
+
 try:
     import certifi  # noqa: F401 -- not used for HTTP here, kept for parity with the sync script's env
 except ImportError:
     pass
 
 LOGIN_URL = "https://gsis1.yonsei.ac.kr/cdc/member.asp?mid=n00_02"
-BOARD_LIST_URL = "https://gsis1.yonsei.ac.kr/cdc/board.asp?mid=n02_01&act=list&cmid=n02_01&page=1"
+BOARD_PAGE_URL = "https://gsis1.yonsei.ac.kr/cdc/board.asp?mid=n02_01&act=list&cmid=n02_01&page={page}"
 
 OUTPUT_DIR = "/Users/kristoffertiedemann/Desktop/Personal/Job Related/Claude Jobbing"
 
@@ -65,6 +64,7 @@ CHROME_PROFILE_DIR = os.environ.get(
 )
 HEADLESS = os.environ.get("YONSEI_HEADLESS", "true").strip().lower() != "false"
 MAX_POSTINGS = int(os.environ.get("YONSEI_DETAIL_MAX", "60"))  # safety cap, not a normal stopping point
+MAX_LIST_PAGES = 10  # 10 postings a page; also a safety cap
 
 
 def log(msg: str) -> None:
@@ -84,6 +84,25 @@ def login(context) -> "object":
         log("already logged in (session still valid)")
         return page
 
+    creds = keychain_login()
+    if creds:
+        log("signing in with the CDC login from the Keychain...")
+        page.fill("#id", creds[0])
+        page.fill("#pw", creds[1])
+        creds = None
+        submit = page.locator('div.login_submit input[type="image"]')
+        if submit.count() == 0:
+            raise RuntimeError("login submit button not found -- page layout may have changed.")
+        submit.first.click()
+        page.wait_for_load_state("networkidle")
+        if not is_logged_in(page):
+            raise RuntimeError(
+                "the CDC refused the Keychain login (wrong ID or password?). "
+                f"Delete the '{KEYCHAIN_SERVICE}' item in Keychain Access and save it again."
+            )
+        log("login succeeded")
+        return page
+
     page.wait_for_timeout(1500)
     id_filled = bool(page.locator("#id").input_value().strip())
     pw_filled = bool(page.locator("#pw").input_value().strip())
@@ -97,8 +116,9 @@ def login(context) -> "object":
         page.wait_for_load_state("networkidle")
     elif HEADLESS:
         raise RuntimeError(
-            "no saved password in this profile yet, and running headless. "
-            "Run yonsei_jobboard_sync.py's one-time setup first (same shared profile)."
+            "not signed in, and no CDC login saved in the Keychain. Save it once in Terminal "
+            f"(it asks for the password): security add-generic-password -s {KEYCHAIN_SERVICE} "
+            "-a YOUR_ID -T /usr/bin/security -w"
         )
     else:
         log("No saved password yet -- please log in yourself in the window that opened.")
@@ -123,11 +143,6 @@ def parse_board_date(text: str):
     return None
 
 
-def extract_trailing_date(line: str):
-    m = re.search(r"\(([^)]+)\)\s*$", line.strip())
-    return parse_board_date(m.group(1)) if m else None
-
-
 def find_value_after_label(lines, label):
     for i, l in enumerate(lines):
         if l == label and i + 1 < len(lines):
@@ -145,9 +160,13 @@ def parse_detail_page(page) -> dict:
     date_posted = find_value_after_label(lines, "Date")
 
     read_idx = next((i for i, l in enumerate(lines) if l == "Read"), None)
-    next_idx = next((i for i, l in enumerate(lines) if l == "Next"), None)
     desc_start = (read_idx + 2) if read_idx is not None else 0
-    desc_end = next_idx if next_idx is not None else len(lines)
+    # The posting's text ends at the List / Prev / Next row under it.
+    desc_end = next(
+        (i for i in range(desc_start, len(lines) - 1)
+         if lines[i] == "List" and lines[i + 1] in ("Prev", "Next")),
+        len(lines),
+    )
     description = "\n".join(lines[max(desc_start, 0):desc_end]).strip()
 
     return {
@@ -160,27 +179,36 @@ def parse_detail_page(page) -> dict:
     }
 
 
-def find_next(page):
-    """Returns (next_url, next_date) for the posting linked from the
-    detail page's own "Next" row, or (None, None) if there isn't one."""
-    next_label = page.locator("text=Next").first
-    if next_label.count() == 0:
-        return None, None
-    next_link = next_label.locator("xpath=following::a[1]")
-    if next_link.count() == 0:
-        return None, None
-    href = next_link.get_attribute("href")
-    if not href:
-        return None, None
-    next_url = urljoin(page.url, href)
-
-    text = page.locator("body").inner_text()
-    lines = [l.strip() for l in text.split("\n") if l.strip()]
-    next_idx = next((i for i, l in enumerate(lines) if l == "Next"), None)
-    next_date = None
-    if next_idx is not None and next_idx + 1 < len(lines):
-        next_date = extract_trailing_date(lines[next_idx + 1])
-    return next_url, next_date
+def todays_postings(page, today):
+    """The detail page URL of every posting dated today, newest first, read
+    from the board's list pages (a row's date is its first cell that reads as
+    one; the empty No cell before it is not always a td)."""
+    urls = []
+    for n in range(1, MAX_LIST_PAGES + 1):
+        page.goto(BOARD_PAGE_URL.format(page=n), wait_until="networkidle")
+        rows = page.locator("#BBSBoard tr")
+        reached_older = False
+        for i in range(rows.count()):
+            row = rows.nth(i)
+            link = row.locator('a[href*="act=view"]')
+            if link.count() == 0:
+                continue
+            dates = [parse_board_date(c) for c in row.locator("td, th").all_inner_texts()]
+            posted = next((d for d in dates if d is not None), None)
+            if posted is None:
+                continue
+            if posted < today:
+                reached_older = True
+                break
+            if posted == today:
+                href = link.first.get_attribute("href")
+                if href:
+                    urls.append(urljoin(page.url, href))
+        if reached_older:
+            break
+    else:
+        log(f"read all {MAX_LIST_PAGES} list pages without reaching an earlier date -- stopping there.")
+    return urls
 
 
 def main() -> int:
@@ -196,39 +224,28 @@ def main() -> int:
         try:
             page = login(context)
 
-            log("opening job board list, page 1...")
-            page.goto(BOARD_LIST_URL, wait_until="networkidle")
-            first_link = page.locator('a[href*="idx="]').first
-            if first_link.count() == 0:
-                log("ERROR: no postings found on the list page -- page layout may have changed.")
-                return 1
-            first_link.click()
-            page.wait_for_load_state("networkidle")
+            log("reading today's postings from the job board list...")
+            urls = todays_postings(page, today)
+            if not urls:
+                log("no postings dated today on the board.")
+            if len(urls) > MAX_POSTINGS:
+                log(f"{len(urls)} postings today; reading the newest {MAX_POSTINGS} (safety cap).")
+                urls = urls[:MAX_POSTINGS]
 
             results = []
-            for i in range(MAX_POSTINGS):
+            for i, url in enumerate(urls):
+                page.goto(url, wait_until="networkidle")
                 record = parse_detail_page(page)
-                log(f"[{i+1}] {record['title']!r} -- {record['date_posted']} -- {len(record['description'])} chars")
+                log(f"[{i+1}/{len(urls)}] {record['title']!r} -- {record['date_posted']} -- {len(record['description'])} chars")
                 results.append(record)
-
-                next_url, next_date = find_next(page)
-                if next_url is None:
-                    log("no Next link found -- stopping (reached the end of the board, or parsing failed).")
-                    break
-                if next_date is None:
-                    log("couldn't parse the Next posting's date -- stopping to be safe rather than loop forever.")
-                    break
-                if next_date != today:
-                    log(f"Next posting is dated {next_date.isoformat()} (not today) -- stopping.")
-                    break
-
-                page.goto(next_url, wait_until="networkidle")
-            else:
-                log(f"hit the {MAX_POSTINGS}-posting safety cap -- stopping.")
 
         finally:
             context.close()
 
+    if not results:
+        # Leaves an earlier file from today alone rather than emptying it.
+        log("nothing to write.")
+        return 0
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     out_path = os.path.join(OUTPUT_DIR, f"cdc_jobs_{today.isoformat()}.json")
     with open(out_path, "w", encoding="utf-8") as f:
