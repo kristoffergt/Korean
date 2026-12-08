@@ -53,7 +53,7 @@ export function decode(s: string): string {
     .replace(/&(lt|gt|quot|apos|nbsp|amp);/gi, (m, n) => NAMED[n.toLowerCase()] ?? m);
 }
 export function clean(s: string | null | undefined): string {
-  return decode(String(s ?? "").replace(/<[^>]+>/g, " ")).replace(/[​-‍﻿]/g, "").replace(/\s+/g, " ").trim();
+  return decode(String(s ?? "").replace(/<[^>]+>/g, " ")).replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\s+/g, " ").trim();
 }
 function isoDay(s: string | null | undefined): string | null {
   const m = String(s ?? "").match(/(\d{4})-(\d{2})-(\d{2})/);
