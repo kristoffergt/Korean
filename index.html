@@ -2300,6 +2300,18 @@ body.no-anim-ui .wg-page-body{transition:none;}
 .item-row{padding:16px 0;border-bottom:1px solid var(--line);}
 .item-row:last-child{border-bottom:none;}
 .item-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px;}
+/* A book's cover beside its title: Open Library's picture when it has one,
+   otherwise a cover of the book's own colour with its first letter. */
+.book-head{display:flex;align-items:flex-start;gap:12px;min-width:0;}
+.book-cover{position:relative;flex:none;width:44px;height:64px;border-radius:4px;overflow:hidden;display:flex;align-items:center;justify-content:center;
+  font-family:'Space Grotesk','Inter',sans-serif;font-size:18px;font-weight:700;color:hsl(var(--h, 210) 45% 36%);
+  background:color-mix(in srgb, hsl(var(--h, 210) 60% 52%) 18%, var(--paper));
+  box-shadow:inset 3px 0 0 rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.18);}
+body.dark .book-cover{color:hsl(var(--h, 210) 55% 74%);background:color-mix(in srgb, hsl(var(--h, 210) 55% 55%) 22%, var(--paper));}
+.book-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+.book-cover.looking::after{content:'';position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,var(--skel-hi),transparent);animation:skelShimmer 1.4s ease-in-out infinite;}
+@media (prefers-reduced-motion: reduce){ .book-cover.looking::after{animation:none;transform:none;background:none;} }
 .item-title{font-weight:600;font-size:15px;line-height:1.35;}
 .item-sub{font-size:12.5px;color:var(--ink-soft);margin-top:2px;}
 .item-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;}
@@ -31810,6 +31822,96 @@ function deleteBookNote(bookId, noteId){
   deleteJsonItemWithUndo({ table: 'books', owner, field: 'notes', itemId: noteId, label: n && n.text, render: renderReading });
 }
 document.getElementById('addBookBtn').addEventListener('click', addBook);
+// ---- Book covers ----
+// Looked up on Open Library by title and author (no key, nothing to upload),
+// the first time a book's row is on screen, one lookup at a time. What it
+// answered is kept on this device; a book it had no cover for is asked again
+// after 30 days.
+const BOOK_COVER_KEY = 'bookCovers_v1';
+const BOOK_COVER_RETRY_MS = 30 * 86400000;
+var bookCoverStore = null, bookCoverQueue = [], bookCoverBusy = false, bookCoverSeen = null;
+function bookCoverKey(b){ return (String(b.title || '').trim() + '|' + String(b.author || '').trim()).toLowerCase(); }
+function bookCoverRead(){
+  if(!bookCoverStore){
+    try { bookCoverStore = JSON.parse(localStorage.getItem(BOOK_COVER_KEY) || '{}') || {}; } catch(e){ bookCoverStore = {}; }
+  }
+  return bookCoverStore;
+}
+function bookCoverSrc(id){ return 'https://covers.openlibrary.org/b/id/' + encodeURIComponent(id) + '-M.jpg'; }
+function bookCoverDue(key){
+  const hit = bookCoverRead()[key];
+  return !hit || (!hit.id && Date.now() - (hit.at || 0) > BOOK_COVER_RETRY_MS);
+}
+function bookCoverHue(text){
+  let h = 11;
+  for(const ch of String(text || '')) h = (h * 31 + ch.codePointAt(0)) % 360;
+  return h;
+}
+function bookCoverHtml(b){
+  const key = bookCoverKey(b);
+  const hit = bookCoverRead()[key];
+  const letter = escapeHtml((Array.from(String(b.title || '').trim())[0] || '').toUpperCase());
+  const img = hit && hit.id ? `<img src="${escapeHtml(bookCoverSrc(hit.id))}" alt="" loading="lazy" decoding="async">` : '';
+  return `<span class="book-cover" aria-hidden="true" data-cover-key="${escapeHtml(key)}" style="--h:${bookCoverHue(b.title)}">${letter}${img}</span>`;
+}
+// A picture that does not load leaves the letter showing.
+document.addEventListener('error', e=>{
+  const el = e.target;
+  if(el && el.tagName === 'IMG' && el.parentElement && el.parentElement.classList.contains('book-cover')) el.remove();
+}, true);
+function bookCoversWatch(list){
+  if(!('IntersectionObserver' in window)) return;
+  if(!bookCoverSeen){
+    bookCoverSeen = new IntersectionObserver(entries=>{
+      entries.forEach(en=>{
+        if(!en.isIntersecting) return;
+        bookCoverSeen.unobserve(en.target);
+        const key = en.target.dataset.coverKey;
+        if(key && key !== '|' && bookCoverDue(key) && !bookCoverQueue.includes(key)) bookCoverQueue.push(key);
+      });
+      bookCoverPump();
+    });
+  }
+  list.querySelectorAll('.book-cover').forEach(el=>{
+    if(bookCoverDue(el.dataset.coverKey)) bookCoverSeen.observe(el);
+  });
+}
+async function bookCoverPump(){
+  if(bookCoverBusy || !bookCoverQueue.length || offlineNow()) return;
+  bookCoverBusy = true;
+  const each = (key, fn)=> document.querySelectorAll('.book-cover').forEach(el=>{ if(el.dataset.coverKey === key) fn(el); });
+  try {
+    while(bookCoverQueue.length){
+      const key = bookCoverQueue[0];
+      const cut = key.lastIndexOf('|');
+      const title = key.slice(0, cut), author = key.slice(cut + 1);
+      each(key, el=> el.classList.add('looking'));
+      let id = 0;
+      try {
+        const q = new URLSearchParams({ title, limit: '1', fields: 'cover_i' });
+        if(author) q.set('author', author);
+        const r = await fetch('https://openlibrary.org/search.json?' + q.toString());
+        if(!r.ok) throw new Error('Open Library answered ' + r.status);
+        const j = await r.json();
+        id = Number(j && j.docs && j.docs[0] && j.docs[0].cover_i) || 0;
+      } catch(e){
+        // No answer (offline, refused): nothing is noted, so it is asked again
+        // the next time the row is drawn.
+        console.error('Book cover lookup failed:', e);
+        bookCoverQueue.forEach(k=> each(k, el=> el.classList.remove('looking')));
+        bookCoverQueue = [];
+        break;
+      }
+      bookCoverQueue.shift();
+      bookCoverRead()[key] = { id, at: Date.now() };
+      try { localStorage.setItem(BOOK_COVER_KEY, JSON.stringify(bookCoverStore)); } catch(e){}
+      each(key, el=>{
+        el.classList.remove('looking');
+        if(id && !el.querySelector('img')) el.insertAdjacentHTML('beforeend', `<img src="${escapeHtml(bookCoverSrc(id))}" alt="" decoding="async">`);
+      });
+    }
+  } finally { bookCoverBusy = false; }
+}
 function renderReading(){
   // Same bookPersonFilter picker drives both the stat tiles and the list
   // below -- one picker for the whole Reading tab. The DB only ever
@@ -31863,7 +31965,7 @@ function renderReading(){
     const ownerTag = !isMine ? `<span class="e-who" style="background:${colorForUser(b.user_id)}26;color:${colorForUser(b.user_id)};">${nameFor(b.user_id)}</span>` : '';
     div.innerHTML =
       `<div class="item-top">
-        <div><div class="item-title">${escapeHtml(b.title)} ${ownerTag}</div><div class="item-sub">${escapeHtml(b.author || '')}</div></div>
+        <div class="book-head">${bookCoverHtml(b)}<div><div class="item-title">${escapeHtml(b.title)} ${ownerTag}</div><div class="item-sub">${escapeHtml(b.author || '')}</div></div></div>
       </div>
       <div class="item-meta">
         <span class="badge ${escapeHtml(b.status)}">${bookStatusLabel(b.status)}</span>
@@ -31894,6 +31996,7 @@ function renderReading(){
     list.appendChild(div);
   });
   restoreOpenPanels(list, 'data-book-edit-for', keptBookEditPanels);
+  bookCoversWatch(list);
   list.querySelectorAll('.book-edit-toggle').forEach(btn=>{
     btn.addEventListener('click', ()=>{
       const id = btn.dataset.id;
