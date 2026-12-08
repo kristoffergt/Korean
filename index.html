@@ -33363,6 +33363,12 @@ const JOB_BOARD_SOURCE_KEYS = {
   cdc:'jobBoardSrcCdc', sik:'jobBoardSrcSik', gcf:'jobBoardSrcGcf', mofa:'jobBoardSrcMofa',
   undp:'jobBoardSrcUndp', ivi:'jobBoardSrcIvi', gggi:'jobBoardSrcGggi', uncareers:'jobBoardSrcUncareers',
 };
+// Study in Korea gives a full street address as the place: the row shows
+// its city and district ("서울 송파구").
+function jobBoardPlace(it){
+  const place = String((it && it.location) || '').trim();
+  return jobBoardSourceOf(it) === 'sik' ? place.split(/\s+/).slice(0, 2).join(' ') : place;
+}
 function jobBoardSourceOf(it){ return (it && it.source) || 'cdc'; }
 function jobBoardSourceLabel(it){
   const key = JOB_BOARD_SOURCE_KEYS[jobBoardSourceOf(it)];
@@ -33723,7 +33729,7 @@ function renderJobBoard(){
   list.innerHTML = pageItems.map(it=>
     `<a class="jobboard-row" data-src="${escapeHtml(jobBoardSourceOf(it))}" href="${escapeHtml(safeUrl(it.link))}" target="_blank" rel="noopener noreferrer">
       <span class="jobboard-date">${escapeHtml(it.date_posted)}</span>
-      <span class="jobboard-title">${(!jobBoardSeenIds.has(it.idx) && jobBoardIsRecentlyPosted(it.date_posted)) ? `<span class="tag" style="background:var(--seal);color:#fff;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:middle;">${t('jobBoardNewBadge')}</span>` : ''}${escapeHtml(it.title)}${(it.company || it.location) ? `<span class="jobboard-org">${escapeHtml([it.company, it.location].filter(Boolean).join(' \u00b7 '))}</span>` : ''}</span>
+      <span class="jobboard-title">${(!jobBoardSeenIds.has(it.idx) && jobBoardIsRecentlyPosted(it.date_posted)) ? `<span class="tag" style="background:var(--seal);color:#fff;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:middle;">${t('jobBoardNewBadge')}</span>` : ''}${escapeHtml(it.title)}${(it.company || it.location) ? `<span class="jobboard-org">${escapeHtml([it.company, jobBoardPlace(it)].filter(Boolean).join(' \u00b7 '))}</span>` : ''}</span>
       ${it.deadline ? `<span class="jobboard-deadline" style="color:${jobBoardDeadlineColor(it.deadline)};">${t('jobBoardDeadlineLabel')} ${escapeHtml(it.deadline)}</span>` : ''}
       <span class="jobboard-pills">
         <span class="jobboard-pill jobboard-source" title="${escapeHtml(t('jobBoardSourceTip'))}">${escapeHtml(jobBoardSourceLabel(it))}</span>
