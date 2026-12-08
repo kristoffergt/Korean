@@ -1737,16 +1737,74 @@ body.no-anim-ui .home-compliment-text.swap{animation:none;}
 .page-jump-input{width:56px;padding:5px 6px;font-size:12px;border-radius:10px;border:1px solid var(--celadon-4);background:var(--paper);color:var(--ink);text-align:center;}
 .day-toggle-btn{background:var(--paper);color:var(--ink-soft);border:1px solid var(--line);padding:3px 7px;font-size:10.5px;font-weight:600;border-radius:8px;min-width:26px;}
 .day-toggle-btn:hover{background:rgba(127,127,127,0.16);}
-/* A trip pill and its pencil read as one object: the pencil is a sibling
-   (a button cannot contain a button) sitting in the pill's own border, so it
-   looks like part of it rather than a mark floating between two pills. */
-.exp-vacation-item{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);
-  border-radius:6px;background:var(--paper);padding-right:2px;}
-.exp-vacation-item.active{border-color:var(--ink);background:var(--ink);}
-/* A trip you do not own carries no pencil, so it should not carry the room
-   for one either. */
-.exp-vacation-item:not(:has(.exp-vacation-edit)){padding-right:0;}
-.exp-vacation-item .exp-vacation-pill{border:none;background:none;font-size:12px;padding:6px 14px;}
+/* THE TRIPS ROW: one picture square per trip, in a row that scrolls sideways
+   (real-user request: "big squares with each one and asking for a picture for
+   the ones that havent, showing a picture of the ones that have, and a
+   scrolling bar"). Pressing a square picks the trip (pressing the picked one
+   lets go of it). The pencil and the picture ask sit on top of the square as
+   its siblings, since a button cannot hold a button. A square with no picture
+   takes a soft colour of its own from the trip's name, so a row of them is
+   not a row of identical grey boxes; only someone who can edit the trip is
+   asked for a picture. */
+.trip-cards{position:relative;display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;
+  padding:6px 6px 12px;margin:-6px -6px -4px;scroll-padding:0 6px;scrollbar-width:thin;scrollbar-color:var(--line) transparent;}
+.trip-cards::-webkit-scrollbar{height:6px;}
+.trip-cards::-webkit-scrollbar-track{background:transparent;}
+.trip-cards::-webkit-scrollbar-thumb{background:var(--line);border-radius:999px;}
+.trip-card{position:relative;flex:0 0 auto;width:168px;height:168px;border-radius:16px;scroll-snap-align:start;overflow:hidden;
+  border:1px solid var(--line);background:color-mix(in srgb, hsl(var(--h, 210) 60% 52%) 16%, var(--paper)) center/cover no-repeat;
+  transform-origin:center;transition:transform 0.13s cubic-bezier(0.4,0,0.2,1),box-shadow 0.13s cubic-bezier(0.4,0,0.2,1);}
+body.dark .trip-card{background-color:color-mix(in srgb, hsl(var(--h, 210) 55% 55%) 20%, var(--paper));}
+.trip-card.has-cover{background-image:var(--cover);border-color:transparent;}
+.trip-card.has-cover::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(to top, rgba(0,0,0,.74), rgba(0,0,0,.24) 48%, rgba(0,0,0,0) 72%);}
+.trip-card.active{box-shadow:0 0 0 2px var(--paper-dim), 0 0 0 4px var(--ink);}
+@media (hover: hover){ .trip-card:hover{transform:scale(1.04);} }
+.trip-card:has(> .trip-card-main:active){transform:scale(0.98);transition-duration:0.06s;}
+body.no-anim-ui .trip-card{transition:none;}
+body.no-anim-ui .trip-card:hover, body.no-anim-ui .trip-card:has(> .trip-card-main:active){transform:none;}
+.trip-card-main{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:3px;
+  padding:12px 14px;border:none;border-radius:inherit;background:none;color:var(--ink);text-align:left;font:inherit;cursor:pointer;}
+.trip-card-main:hover, .trip-card-main:focus{background:none;}
+.trip-card-main:focus-visible{outline:2px solid var(--ink);outline-offset:-5px;}
+.trip-card-name{max-width:100%;font-size:15px;font-weight:700;line-height:1.25;overflow:hidden;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+.trip-card-when{max-width:100%;font-size:11.5px;font-weight:600;line-height:1.35;color:var(--ink-soft);overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+/* Under the picture ask the name keeps to one line, so the words never run
+   up under it. */
+.trip-card:has(> .trip-card-ask) .trip-card-name{-webkit-line-clamp:1;}
+.trip-card.has-cover .trip-card-main{color:#fff;}
+.trip-card.has-cover .trip-card-when{color:rgba(255,255,255,.86);}
+.trip-card.has-cover .trip-card-main:focus-visible{outline-color:#fff;}
+.trip-card-mark{position:absolute;top:14px;left:14px;color:hsl(var(--h, 210) 45% 42%);opacity:.7;pointer-events:none;}
+body.dark .trip-card-mark{color:hsl(var(--h, 210) 55% 72%);}
+.trip-card-ask{position:absolute;top:10px;left:10px;right:10px;height:calc(100% - 88px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  border-radius:11px;background:color-mix(in srgb, var(--paper) 62%, transparent);color:var(--ink-soft);
+  font-size:12px;font-weight:600;text-align:center;cursor:pointer;transition:color 0.13s cubic-bezier(0.4,0,0.2,1);}
+.trip-card-ask:hover, .trip-card-ask:focus-visible{color:var(--ink);}
+.trip-card-ask:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;}
+.trip-card-ask .ui-icon{transition:transform 0.13s cubic-bezier(0.4,0,0.2,1);}
+@media (hover: hover){ .trip-card-ask:hover .ui-icon{transform:scale(1.2);} }
+body.no-anim-ui .trip-card-ask .ui-icon{transition:none;transform:none;}
+.trip-card-edit{position:absolute;top:8px;right:8px;width:28px;height:28px;padding:0;border:none;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;background:var(--edit);color:#fff;cursor:pointer;
+  box-shadow:0 1px 4px rgba(0,0,0,.28);transform-origin:center;transition:transform 0.13s cubic-bezier(0.4,0,0.2,1);}
+.trip-card-edit:hover, .trip-card-edit:focus{background:var(--edit);color:#fff;}
+@media (hover: hover){ .trip-card-edit:hover{transform:scale(1.2);} }
+.trip-card-edit:active{transform:scale(0.9);transition-duration:0.06s;}
+body.no-anim-ui .trip-card-edit{transition:none;}
+body.no-anim-ui .trip-card-edit:hover, body.no-anim-ui .trip-card-edit:active{transform:none;}
+/* The chosen picture shows at once while it uploads, with the skeleton's
+   shimmer over it until it is saved. */
+.trip-card.uploading::after{content:'';position:absolute;inset:0;pointer-events:none;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.38),transparent);animation:skelShimmer 1.4s ease-in-out infinite;}
+@media (max-width: 640px){ .trip-card{width:142px;height:142px;} }
+@media (prefers-reduced-motion: reduce){
+  .trip-card, .trip-card-edit, .trip-card-ask .ui-icon{transition:none;}
+  .trip-card:hover, .trip-card:has(> .trip-card-main:active), .trip-card-edit:hover, .trip-card-edit:active, .trip-card-ask:hover .ui-icon{transform:none;}
+  .trip-card.uploading::after{animation:none;transform:none;background:rgba(255,255,255,.2);}
+}
 /* ---- Travel: the Plan ---- */
 .trip-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
 .trip-head{position:relative;border:1px solid var(--line);border-radius:18px;background:var(--paper-dim);margin-bottom:16px;overflow:hidden;background-size:cover;background-position:center;}
@@ -1869,8 +1927,13 @@ body.no-anim-ui .home-compliment-text.swap{animation:none;}
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #expVacationsCard{padding:10px 12px;margin-bottom:10px;}
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #expVacationsCard > div:first-child{margin-bottom:8px !important;}
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #hExpVacations{font-size:15px;}
-#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #expVacationSwitcher{flex-wrap:nowrap !important;overflow-x:auto;scrollbar-width:none;}
-#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #expVacationSwitcher > *{flex:0 0 auto;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card{width:124px;height:72px;border-radius:12px;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-main{padding:8px 10px;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-name{font-size:13px;-webkit-line-clamp:1;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-when,
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-ask,
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-mark{display:none;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-edit{top:5px;right:5px;width:22px;height:22px;}
 /* The page ends with the sheet: nothing below it to scroll to. */
 body:has(#panelTravel:not(.hidden) #travelPlanSection.trip-sheet-on:not(.hidden)){padding-bottom:0;}
 .trip-stop-list{position:relative;}
@@ -2022,9 +2085,6 @@ body.trip-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing;}
 .trip-cover-pick{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:110px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);font-size:12.5px;font-weight:600;cursor:pointer;}
 .trip-cover-pick img{width:100%;height:100%;object-fit:cover;border-radius:11px;}
 .trip-cover-pick > .tab-icon-edit-badge{position:absolute;right:-6px;bottom:-6px;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--edit);color:#fff;box-shadow:0 0 0 2px var(--paper-dim);}
-.exp-vacation-item.active .exp-vacation-pill{background:none;color:var(--paper);}
-.exp-vacation-item .exp-vacation-pill:hover{background:rgba(127,127,127,0.16);}
-.exp-vacation-item.active .exp-vacation-edit{color:var(--paper);}
 .day-toggle-btn.active{background:var(--on);color:#fff;border-color:var(--on);}
 .day-toggle-btn.excluded{background:var(--seal);color:#fff;border-color:var(--seal);text-decoration:line-through;}
 /* .active/.excluded already paint a solid background, so the plain :hover
@@ -7848,7 +7908,8 @@ button.search-clear:active{transform:scale(0.92);}
           <button class="export-btn" id="expNewVacationBtn"></button>
         </span>
       </div>
-      <div id="expVacationSwitcher" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+      <div id="expVacationSwitcher" class="trip-cards"></div>
+      <input type="file" id="tripCardCoverInput" accept="image/*" class="hidden-file-input">
     </div>
     <div id="expEmptyState" class="card hidden">
       <p class="hint" id="expEmptyStateText"></p>
@@ -16015,6 +16076,7 @@ const ICON_PATHS = {
   // The kinds of place a trip stop can be, and walking for the way between.
   museum:  '<path d="M3 21h18"></path><path d="M5 21V10"></path><path d="M9.5 21V10"></path><path d="M14.5 21V10"></path><path d="M19 21V10"></path><path d="M2.5 10 12 3.5l9.5 6.5z"></path>',
   camera:  '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"></path><circle cx="12" cy="13.5" r="3.5"></circle>',
+  image:   '<rect x="3" y="4.5" width="18" height="15" rx="2"></rect><circle cx="8.5" cy="9.5" r="1.6"></circle><path d="m21 15.5-4.8-4.8L6.5 19.5"></path>',
   fork:    '<path d="M7 3v8"></path><path d="M4.5 3v5a2.5 2.5 0 0 0 5 0V3"></path><path d="M7 11v10"></path><path d="M17 21V3c-2.2 1.2-3.5 3.6-3.5 7v3H17"></path>',
   cup:     '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"></path><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17"></path><path d="M8 3v3"></path><path d="M12 3v3"></path>',
   glass:   '<path d="M5 4h14l-7 8z"></path><path d="M12 12v8"></path><path d="M8 20h8"></path>',
@@ -16097,6 +16159,7 @@ const ICON = {
   ticket:  function(sz){ return svgIcon(ICON_PATHS.ticket, sz); },
   museum:  function(sz){ return svgIcon(ICON_PATHS.museum, sz); },
   camera:  function(sz){ return svgIcon(ICON_PATHS.camera, sz); },
+  image:   function(sz){ return svgIcon(ICON_PATHS.image, sz); },
   fork:    function(sz){ return svgIcon(ICON_PATHS.fork, sz); },
   cup:     function(sz){ return svgIcon(ICON_PATHS.cup, sz); },
   glass:   function(sz){ return svgIcon(ICON_PATHS.glass, sz); },
@@ -20955,7 +21018,7 @@ function syncFileChosenName(input){
 document.addEventListener('change', (e)=>{
   const el = e.target;
   // A tab's icon shows the picture itself the moment it is chosen.
-  if(el && el.tagName === 'INPUT' && el.type === 'file' && el.classList.contains('hidden-file-input') && !el.closest('.tab-icon-editor, .trip-cover-row')){
+  if(el && el.tagName === 'INPUT' && el.type === 'file' && el.classList.contains('hidden-file-input') && el.id !== 'tripCardCoverInput' && !el.closest('.tab-icon-editor, .trip-cover-row')){
     syncFileChosenName(el);
   }
 });
@@ -64736,35 +64799,104 @@ function renderExpenditureCards(){
   renderExpBalances();
 }
 
+// The picture each trip's square is showing while it uploads (trip id ->
+// a local preview), and which square asked for the picture being chosen.
+var tripCardUploads = {};
+var tripCardCoverFor = null;
+// A trip with no picture takes its square's colour from its name, so the same
+// trip is always the same colour.
+function tripCardHue(name){
+  let h = 7;
+  for(const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)) % 360;
+  return h;
+}
 function renderExpVacationSwitcher(){
   const wrap = document.getElementById('expVacationSwitcher');
   if(!wrap) return;
   const accepted = expVacations.filter(v=>v.myStatus==='accepted' && !v.archived);
+  // Realtime redraws this every few hundred milliseconds of echo, so the row
+  // keeps where it was scrolled to.
+  const keepLeft = wrap.scrollLeft;
   // The pencil is only on a trip you can EDIT: the database lets the owner and
   // members whose edit switch is on change a trip (can_edit_trip), so drawing
   // it for anyone else would be a control that can only ever fail. Deleting
-  // stays the owner's (the modal hides it). It is a SIBLING of the pill rather than
-  // inside it -- a button cannot contain a button -- so the two sit in one
-  // inline-flex wrapper and read as one object.
-  wrap.innerHTML = accepted.map(v=>
-    `<span class="exp-vacation-item${v.id===expActiveVacationId?' active':''}" data-share="trip:${escapeHtml(String(v.id))}">
-      <button type="button" class="day-toggle-btn exp-vacation-pill${v.id===expActiveVacationId?' active':''}" data-id="${v.id}" aria-pressed="${v.id===expActiveVacationId?'true':'false'}">
-        ${escapeHtml(v.name)} <span style="opacity:0.7;">${escapeHtml(v.date_start && v.date_end ? tripRangeText(v) : '')}</span>
+  // stays the owner's (the modal hides it). The same goes for asking for a
+  // picture.
+  const editTip = escapeHtml(t('editBtn'));
+  const askTip = escapeHtml(t('tripCoverChoose'));
+  wrap.innerHTML = accepted.map(v=>{
+    const id = escapeHtml(String(v.id));
+    const on = v.id === expActiveVacationId;
+    const uploading = tripCardUploads[v.id];
+    const cover = uploading || tripCoverUrl(v);
+    const canEdit = tripCanEdit(v);
+    return `<div class="trip-card${on ? ' active' : ''}${cover ? ' has-cover' : ''}${uploading ? ' uploading' : ''}" data-id="${id}" data-share="trip:${id}">
+      <button type="button" class="trip-card-main" data-id="${id}" aria-pressed="${on ? 'true' : 'false'}">
+        <span class="trip-card-name">${escapeHtml(v.name)}</span>
+        ${v.date_start && v.date_end ? `<span class="trip-card-when">${escapeHtml(tripRangeText(v))}</span>` : ''}
       </button>
-      ${tripCanEdit(v) ? `<button type="button" class="linkbtn act-edit act-icon exp-vacation-edit" data-id="${v.id}" title="${escapeHtml(t('editBtn'))}" aria-label="${escapeHtml(t('editBtn'))}">${ICON.pencil(13)}</button>` : ''}
-    </span>`
-  ).join('') || `<span class="hint">${escapeHtml(t('expNoVacationsHint'))}</span>`;
-  wrap.querySelectorAll('.exp-vacation-pill').forEach(btn=>{
+      ${!cover && !canEdit ? `<span class="trip-card-mark" aria-hidden="true">${ICON.plane(22)}</span>` : ''}
+      ${!cover && canEdit ? `<label class="trip-card-ask" for="tripCardCoverInput" data-id="${id}" tabindex="0">${ICON.image(26)}<span>${askTip}</span></label>` : ''}
+      ${canEdit ? `<button type="button" class="trip-card-edit" data-id="${id}" title="${editTip}" aria-label="${editTip}">${ICON.pencil(13)}</button>` : ''}
+    </div>`;
+  }).join('') || `<span class="hint">${escapeHtml(t('expNoVacationsHint'))}</span>`;
+  wrap.querySelectorAll('.trip-card').forEach(card=>{
+    const v = accepted.find(x=> String(x.id) === card.dataset.id);
+    const cover = v && (tripCardUploads[v.id] || tripCoverUrl(v));
+    if(cover) card.style.setProperty('--cover', `url("${cover.replace(/"/g, '%22')}")`);
+    else if(v) card.style.setProperty('--h', String(tripCardHue(v.name)));
+  });
+  wrap.querySelectorAll('.trip-card-main').forEach(btn=>{
     btn.addEventListener('click', ()=> switchActiveVacation(btn.dataset.id));
   });
-  wrap.querySelectorAll('.exp-vacation-edit').forEach(btn=>{
-    btn.addEventListener('click', ()=> openNewVacationModal(expVacations.find(v=>v.id===btn.dataset.id)));
+  wrap.querySelectorAll('.trip-card-edit').forEach(btn=>{
+    btn.addEventListener('click', ()=> openNewVacationModal(expVacations.find(v=> String(v.id) === btn.dataset.id)));
   });
+  wrap.querySelectorAll('.trip-card-ask').forEach(ask=>{
+    ask.addEventListener('click', ()=>{ tripCardCoverFor = ask.dataset.id; });
+    ask.addEventListener('keydown', e=>{
+      if(e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      tripCardCoverFor = ask.dataset.id;
+      document.getElementById('tripCardCoverInput').click();
+    });
+  });
+  wrap.scrollLeft = keepLeft;
+  // The first time the row is on screen, the picked trip is brought into view.
+  if(!wrap.dataset.placed && wrap.offsetWidth){
+    wrap.dataset.placed = '1';
+    const act = wrap.querySelector('.trip-card.active');
+    if(act && act.offsetLeft + act.offsetWidth > wrap.clientWidth) wrap.scrollLeft = act.offsetLeft - 6;
+  }
   const pendingCount = expVacations.filter(v=>v.myStatus==='pending').length;
   const pendingBtn = document.getElementById('expPendingInvitesBtn');
   pendingBtn.classList.toggle('hidden', pendingCount===0);
   pendingBtn.textContent = `${t('expPendingInvites')} (${pendingCount})`;
 }
+// A picture chosen on a trip's square is saved to the trip at once.
+document.getElementById('tripCardCoverInput').addEventListener('change', async e=>{
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  const vid = tripCardCoverFor;
+  tripCardCoverFor = null;
+  const vac = expVacations.find(v=> String(v.id) === String(vid));
+  if(!f || !vac || !/^image\//.test(f.type || '') || !tripCanEdit(vac) || tripCardUploads[vac.id]) return;
+  const preview = URL.createObjectURL(f);
+  tripCardUploads[vac.id] = preview;
+  renderExpVacationSwitcher();
+  try {
+    const url = await tripUploadCover(vac.id, f);
+    if(!url){ alert(t('saveFailed')); return; }
+    const { error } = await supabaseClient.from('vacations').update({ cover_url: url }).eq('id', vac.id);
+    if(error){ alert(error.message); deleteStoredFile('note-media', url).catch(()=>{}); return; }
+    vac.cover_url = url;
+    await loadExpenditureVacations();
+  } finally {
+    delete tripCardUploads[vac.id];
+    URL.revokeObjectURL(preview);
+    renderExpenditure();
+  }
+});
 // Pressing the trip you are already on LETS GO of it. With two trips you can
 // always leave one by picking the other; with one there was no way off it at
 // all (real-user report: "when there is only 1, I can't unselect it"). It is
@@ -67416,16 +67548,22 @@ async function tripShrinkPicture(file){
   } catch(e){ return file; }
   finally { URL.revokeObjectURL(url); }
 }
+// A trip's picture, made smaller and stored; its address, or '' when the
+// upload failed.
+async function tripUploadCover(vid, file){
+  const blob = await tripShrinkPicture(file);
+  const path = `${currentUser.id}/trip-cover-${vid}-${Date.now()}.jpg`;
+  const { error } = await supabaseClient.storage.from('note-media').upload(path, blob, { cacheControl: '31536000', contentType: 'image/jpeg' });
+  if(error){ console.error('Cover upload failed:', error); return ''; }
+  return supabaseClient.storage.from('note-media').getPublicUrl(path).data.publicUrl || '';
+}
 // What the save writes about the cover: nothing, a new picture, or none.
 // NULL when the upload failed, so the form stays open.
 async function tripCoverPatch(vid){
   const d = tripCoverDraft || {};
   if(d.file){
-    const blob = await tripShrinkPicture(d.file);
-    const path = `${currentUser.id}/trip-cover-${vid}-${Date.now()}.jpg`;
-    const { error } = await supabaseClient.storage.from('note-media').upload(path, blob, { cacheControl: '31536000', contentType: 'image/jpeg' });
-    if(error){ console.error('Cover upload failed:', error); return null; }
-    return { cover_url: supabaseClient.storage.from('note-media').getPublicUrl(path).data.publicUrl };
+    const url = await tripUploadCover(vid, d.file);
+    return url ? { cover_url: url } : null;
   }
   if(d.removed && d.url) return { cover_url: null };
   return {};
