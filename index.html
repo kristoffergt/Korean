@@ -202,6 +202,35 @@ body.theme-swapping *::before, body.theme-swapping *::after{
    above the tabs whether it is being pressed or not. */
 .lang-switch.lang-open{z-index:300;}
 
+/* ---- Dropdown and fold chevrons ----
+   Every control that opens a menu or a fold points RIGHT while shut and turns
+   DOWN while open, in 0.2s (real-user request: "move from > to v and have a
+   smooth animation", for all of them). Our own controls carry .dd-chev
+   (ddChevHtml) and are turned by the state they already keep: aria-expanded
+   on the control, .open on the chevron, the pill's .lang-open. `rotate`
+   rather than `transform`, so a control's own grow and press squeeze never
+   fight it. The native selects get the same chevron further down (NATIVE
+   SELECTS). */
+.dd-chev{display:inline-flex;flex:none;align-items:center;justify-content:center;vertical-align:middle;
+  transform-origin:50% 50%;transition:rotate .2s ease;}
+.dd-chev > svg{display:block;}
+.dd-chev.open, [aria-expanded="true"] > .dd-chev, .lang-switch.lang-open > .dd-chev{rotate:90deg;}
+.dd-chev.dd-turn-open{animation:dd-turn-open .2s ease;}
+.dd-chev.dd-turn-shut{animation:dd-turn-shut .2s ease;}
+@keyframes dd-turn-open{from{rotate:0deg;}to{rotate:90deg;}}
+@keyframes dd-turn-shut{from{rotate:90deg;}to{rotate:0deg;}}
+/* On touch the pill opens through its invisible native select. A rule of its
+   own: a browser that does not know :open drops the whole rule naming it. */
+.lang-switch:has(> select:open) > .dd-chev{rotate:90deg;}
+/* `#topBar header *` pins transition-property for everything in the bar. */
+#topBar .dd-chev{transition:rotate .2s ease;}
+body.no-anim-ui .dd-chev, body.no-anim-ui #topBar .dd-chev{transition:none;animation:none;}
+@media (prefers-reduced-motion: reduce){ .dd-chev, #topBar .dd-chev{transition:none;animation:none;} }
+/* The same chevron for a caret drawn by a pseudo-element (settings groups,
+   the TOPIK guide's sections): painted through it as a mask, in the ink the
+   rule gives it. */
+:root{--dd-chev-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/svg%3E");}
+
 /* ---- The header marks come alive under the pointer ----
    Every one of these animates the ICON, never the button. The button already
    owns a transform (the hover grow and the press squeeze added on 7 Sep), and
@@ -1671,7 +1700,7 @@ body.no-anim-ui .home-compliment-text.swap{animation:none;}
 /* Where to look for jobs (see JOB SITES). The heading is the open/close. */
 .job-sites-toggle{display:flex;align-items:center;gap:8px;padding:0;border:none;background:none;color:var(--ink);font:inherit;cursor:pointer;text-align:left;}
 .job-sites-toggle:hover,.job-sites-toggle:focus{background:none;}
-.job-sites-chev{font-size:12px;color:var(--ink-soft);width:12px;}
+.job-sites-chev{color:var(--ink-soft);}
 .job-site-group{margin-top:16px;}
 .job-site-group:first-of-type{margin-top:10px;}
 .job-site-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line);}
@@ -1857,8 +1886,7 @@ body.no-anim-ui .trip-card-edit:hover, body.no-anim-ui .trip-card-edit:active{tr
 .trip-dayhead-date{font-size:12.5px;font-weight:600;color:var(--ink-soft);}
 .trip-today-badge{align-self:center;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:2px 8px;border-radius:999px;background:var(--day);color:#fff;}
 .trip-dayhead-meta{font-family:'Space Grotesk',monospace;font-size:12px;color:var(--ink-soft);}
-.trip-dayhead-chev{flex:0 0 auto;display:inline-flex;color:var(--ink-soft);transition:transform .2s ease;}
-.trip-dayblock.open > .trip-dayhead .trip-dayhead-chev{transform:rotate(180deg);}
+.trip-dayhead-chev{color:var(--ink-soft);}
 .trip-dayblock.drop-target > .trip-dayhead{background:rgba(127,127,127,.22);box-shadow:inset 0 0 0 1.5px var(--day);}
 .trip-daybody{padding:0 0 14px;}
 .trip-sort-btn{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin:0 0 6px;}
@@ -2152,6 +2180,9 @@ label.req::after{content:'*';color:var(--danger);font-weight:700;margin-left:3px
 #newLectureTitle::placeholder, #newNotebookTitle::placeholder{color:var(--ink-soft);opacity:1;}
 .person-filter-btn{font-family:'Inter',sans-serif;font-weight:500;font-size:14px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);width:fit-content;min-width:56px;max-width:220px;text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .person-filter-btn:hover{background:var(--paper-dim);}
+.person-filter-btn{display:inline-flex;align-items:center;gap:6px;}
+.person-filter-btn .pf-label{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.person-filter-btn > .dd-chev{color:var(--ink-soft);}
 .person-filter-panel{position:absolute;top:calc(100% + 6px);left:0;z-index:50;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--paper-dim);width:fit-content;min-width:150px;box-shadow:0 4px 16px rgba(0,0,0,0.25);}
 .quick-nav-group{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
 .quick-nav-btn{display:flex;align-items:center;justify-content:flex-start;gap:6px;font-family:'Inter',sans-serif;font-weight:600;font-size:13px;padding:9px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer;flex:none;width:150px;}
@@ -2609,6 +2640,41 @@ body.no-anim-ui .gram-sentence-row .gram-sentence-edit-btn:active{transform:none
   .log-form > button:active, .export-btn:active, .icon-pill-btn:active,
   .day-toggle-btn:active, .person-filter-btn:active, .wk-key-press{transform:none;}
 }
+/* ---- NATIVE SELECTS: our chevron, turning while the list is open ----
+   The browser's own arrow is swapped for the app's chevron (see Dropdown and
+   fold chevrons), and the popup stays the browser's own. A select cannot hold
+   an element, and a background image cannot be rotated, so the chevron is a
+   strip of 16 poses from right (0deg) to down (90deg) 6deg apart, one every
+   100px, and the select shows one pose: shut the first, open (:open, Chrome
+   133+, Firefox 136+, Safari 26.5+; older ones just do not turn) the last, the
+   transition stepping through the poses between. !important because the
+   select rules (and a few inline styles) set the `background` shorthand,
+   which would reset the image. Two strips, since an image cannot take
+   var(--ink-soft): light and dark. Left alone: a multi-line list, and the
+   language pill's invisible select (the pill draws its own). */
+:root{--sel-chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='3200' viewBox='0 0 24 3200' fill='none' stroke='%236B6D72' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(0 0) rotate(0 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 200) rotate(6 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 400) rotate(12 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 600) rotate(18 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 800) rotate(24 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 1000) rotate(30 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 1200) rotate(36 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 1400) rotate(42 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 1600) rotate(48 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 1800) rotate(54 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 2000) rotate(60 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 2200) rotate(66 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 2400) rotate(72 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 2600) rotate(78 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 2800) rotate(84 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 3000) rotate(90 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3C/svg%3E");}
+body.dark{--sel-chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='3200' viewBox='0 0 24 3200' fill='none' stroke='%239A9CA1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(0 0) rotate(0 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 200) rotate(6 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 400) rotate(12 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 600) rotate(18 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 800) rotate(24 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 1000) rotate(30 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 1200) rotate(36 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 1400) rotate(42 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 1600) rotate(48 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 1800) rotate(54 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 2000) rotate(60 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 2200) rotate(66 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 2400) rotate(72 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 2600) rotate(78 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 2800) rotate(84 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3Cg transform='translate(0 3000) rotate(90 12 12)'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/g%3E%3C/svg%3E");}
+select:where(:not([multiple]):not([size]):not(.lang-switch-select)){
+  -webkit-appearance:none !important;appearance:none !important;
+  background-image:var(--sel-chev) !important;background-repeat:no-repeat !important;
+  background-size:12px 1600px !important;background-position-x:right 9px !important;
+  background-position-y:calc(50% + 794px) !important;padding-right:28px !important;}
+/* The browser's own select draws its line 2px taller than the font's (Inter's
+   is about 1.215em): kept, so a select still lines up with the fields beside
+   it (exact at the forms' 14px, within half a pixel elsewhere). */
+select:where(:not([multiple]):not([size]):not(.lang-switch-select)){line-height:calc(1.215em + 2px);}
+select:where(:not([multiple]):not([size]):not(.lang-switch-select)):open{background-position-y:calc(50% - 706px) !important;}
+select{transition:background-position .2s steps(15,end);}
+/* The form selects already ease their grow and colours: the turn joins the list. */
+.field select, .auth-field select{
+  transition:transform 0.13s cubic-bezier(0.4,0,0.2,1),
+             background-color 0.13s cubic-bezier(0.4,0,0.2,1),
+             border-color 0.13s cubic-bezier(0.4,0,0.2,1),
+             color 0.13s cubic-bezier(0.4,0,0.2,1),
+             background-position .2s steps(15,end);}
+.field select:active, .auth-field select:active{transition-duration:0.06s,0.06s,0.06s,0.06s,.2s;}
+body.no-anim-ui select{transition:none;}
+@media (prefers-reduced-motion: reduce){ :root body select{transition:none;} }
 /* Was an inline style="font-size:15px" -- inline styles beat :hover's
    selector-based font-size:1.1em outright regardless of source order, so
    the display name never actually grew on hover, unlike every other
@@ -2625,6 +2691,7 @@ body.no-anim-ui .gram-sentence-row .gram-sentence-edit-btn:active{transform:none
 .exp-cat-picker-btn{display:flex;align-items:center;gap:8px;font-family:'Inter',sans-serif;font-size:14px;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);width:150px;cursor:pointer;text-align:left;}
 .exp-cat-picker-btn:hover{background:var(--paper-dim);}
 .exp-cat-picker-btn svg{flex-shrink:0;color:var(--ink-soft);}
+.exp-cat-picker-btn > .dd-chev{margin-left:auto;}
 .exp-cat-picker-list{position:absolute;top:100%;left:0;z-index:80;margin-top:2px;background:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.25);max-height:240px;overflow-y:auto;min-width:190px;}
 .exp-cat-picker-list button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 12px;background:none;border:none;color:var(--ink);font-size:13px;font-family:'Inter',sans-serif;cursor:pointer;white-space:nowrap;}
 .exp-cat-picker-list button svg{flex-shrink:0;color:var(--ink-soft);}
@@ -2640,6 +2707,9 @@ body.no-anim-ui .gram-sentence-row .gram-sentence-edit-btn:active{transform:none
 .month-nav .month-label{font-family:'Space Grotesk',monospace;font-weight:700;font-size:14px;}
 .month-nav .cal-jump-btn{background:none;border:none;color:var(--ink-soft);cursor:pointer;font-size:12px;padding:2px 4px;}
 .month-nav .cal-jump-btn:hover{background:none;color:var(--ink);}
+.month-nav .cal-jump-btn{display:inline-flex;align-items:center;}
+/* Its own rule: a browser without :open drops the whole rule naming it. */
+.month-label-group:has(> input:open) .cal-jump-btn > .dd-chev{rotate:90deg;}
 .month-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
 .month-dow{font-size:10px;text-transform:uppercase;color:var(--ink-soft);text-align:center;padding-bottom:4px;}
 .month-day{min-height:64px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font-size:11px;padding:4px;position:relative;color:var(--ink-soft);display:flex;flex-direction:column;gap:2px;overflow:hidden;}
@@ -4405,9 +4475,7 @@ button.ver-btn.ver-use{color:var(--edit);border-color:var(--edit);}
 .exp-cat-block.muted .exp-cat-row:hover{opacity:0.6;}
 .exp-cat-head{display:flex;align-items:center;gap:6px;}
 .exp-cat-head .exp-cat-row{flex:1;min-width:0;}
-.exp-cat-caret{display:inline-block;margin-right:5px;font-size:9px;color:var(--ink-soft);
-  transition:transform 0.15s ease;transform-origin:center;}
-.exp-cat-caret.open{transform:rotate(90deg);}
+.exp-cat-caret{margin-right:5px;color:var(--ink-soft);}
 /* The rows a category opens onto are indented under it and separated from the
    next category by a rule, so a long list still reads as belonging to the row
    above it rather than to the card. */
@@ -5135,8 +5203,10 @@ button.tpl-act:hover{background:rgba(127,127,127,0.16);}
 .tg-sec:first-child{border-top:none;}
 .tg-sec > summary{cursor:pointer;padding:10px 0;font-weight:700;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px;}
 .tg-sec > summary::-webkit-details-marker{display:none;}
-.tg-sec > summary::before{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform 150ms ease;flex:none;}
-.tg-sec[open] > summary::before{transform:rotate(45deg);}
+.tg-sec > summary::before{content:'';width:12px;height:12px;background:currentColor;
+  -webkit-mask:var(--dd-chev-mask) center/contain no-repeat;mask:var(--dd-chev-mask) center/contain no-repeat;transition:rotate .2s ease;flex:none;}
+.tg-sec[open] > summary::before{rotate:90deg;}
+body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .tg-body{padding:0 0 12px 15px;font-size:13.5px;line-height:1.6;}
 .tg-body p{margin:0 0 8px;}
 .tg-body ul,.tg-body ol{margin:0 0 8px;padding-left:20px;}
@@ -5396,8 +5466,7 @@ body.no-anim-ui .note-drag-ghost,body.no-anim-ui .todo-ghost{animation:none;}
 .gram-unit-tag{font-size:10.5px;color:var(--ink-soft);font-weight:400;margin-left:8px;}
 .gram-body{margin-top:10px;font-size:13.5px;line-height:1.55;display:none;}
 .gram-row.open .gram-body{display:block;}
-.gram-row.open .gram-caret{transform:rotate(90deg);}
-.gram-caret{display:inline-block;transition:transform 0.15s;color:var(--ink-soft);}
+.gram-caret{color:var(--ink-soft);}
 .gram-formation{font-family:'Space Grotesk',monospace;font-size:12px;color:var(--celadon-4);background:var(--paper-dim);display:inline-block;padding:3px 8px;border-radius:5px;margin-bottom:8px;}
 .gram-examples{margin-top:8px;}
 .gram-ex-kr{font-weight:600;}
@@ -5698,9 +5767,12 @@ label.file-upload-btn:hover{background:none;color:var(--ink);text-decoration-col
   color:var(--ink);text-align:left;cursor:pointer;border-radius:0;
   transition:color 0.13s cubic-bezier(0.4,0,0.2,1);}
 .set-group-head:hover{background:none;color:var(--ink-hover);}
-.set-group-head::before{content:'\25B8';display:inline-block;font-size:11px;color:var(--ink-soft);
-  transition:transform 0.16s cubic-bezier(0.4,0,0.2,1);}
-.set-group-head[aria-expanded="true"]::before{transform:rotate(90deg);}
+.set-group-head::before{content:'';flex:none;width:12px;height:12px;background:var(--ink-soft);
+  -webkit-mask:var(--dd-chev-mask) center/contain no-repeat;mask:var(--dd-chev-mask) center/contain no-repeat;
+  transition:rotate .2s ease;}
+.set-group-head[aria-expanded="true"]::before{rotate:90deg;}
+body.no-anim-ui .set-group-head::before{transition:none;}
+@media (prefers-reduced-motion: reduce){ .set-group-head::before{transition:none;} }
 .set-group-body{padding:0 2px 16px;}
 /* The admin block is a gate around two sections, not a section itself, so it
    gets out of the box tree entirely -- otherwise its two would be a list
@@ -5839,14 +5911,12 @@ body.ws-work .ws-class-only{display:none !important;}
 .tq-show-wrap{position:relative;}
 .tq-show-btn{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:13px;font-weight:600;padding:6px 11px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink-soft);cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .tq-show-btn[aria-expanded="true"]{color:var(--ink);border-color:var(--ink-soft);}
-.tq-show-btn svg{transition:transform .22s cubic-bezier(.2,.8,.2,1);}
-.tq-show-btn[aria-expanded="true"] svg{transform:rotate(180deg);}
 /* The Show menu folds open from the button and closes the same way. */
 .tq-show-menu{transform-origin:top left;animation:tqMenuIn .18s cubic-bezier(.2,.8,.2,1);}
 .tq-show-menu.closing{animation:tqMenuOut .14s ease-in forwards;pointer-events:none;}
 @keyframes tqMenuIn{from{opacity:0;transform:translateY(-4px) scale(.96);}to{opacity:1;transform:none;}}
 @keyframes tqMenuOut{to{opacity:0;transform:translateY(-4px) scale(.96);}}
-@media (prefers-reduced-motion: reduce){.tq-show-menu,.tq-show-menu.closing,.tq-show-btn svg{animation:none;transition:none;}}
+@media (prefers-reduced-motion: reduce){.tq-show-menu,.tq-show-menu.closing{animation:none;transition:none;}}
 .tq-show-menu .tq-scopes{flex-wrap:nowrap;}
 @media (hover: none){
   #yonseiTodosSection .todo-row[data-drag] .todo-check{touch-action:none;position:relative;}
@@ -5887,7 +5957,7 @@ body.ws-work .ws-class-only{display:none !important;}
 .tq-day-del{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border:none;border-radius:999px;background:none;color:var(--ink-soft);cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;}
 .tq-day-del:hover,.tq-day-del:focus-visible{color:var(--seal);background:none;}
 .tq-rel-seg{margin-top:8px;}
-.tq-fold-arrow{display:inline-block;width:12px;color:var(--ink-soft);}
+.tq-fold-arrow{color:var(--ink-soft);}
 /* Dragging a to-do: the row stays in the list as a faint space where it
    will land, and a copy rides under the pointer. */
 /* A finger lifts a to-do by holding it anywhere on the row, so the phone's
@@ -7740,7 +7810,7 @@ button.search-clear:active{transform:scale(0.92);}
         <button id="monthPrevBtn">‹</button>
         <div class="month-label-group">
           <span class="month-label" id="monthLabel"></span>
-          <button type="button" class="cal-jump-btn" id="calJumpDateBtn" data-title-key="tipJumpToDate">▾</button>
+          <button type="button" class="cal-jump-btn" id="calJumpDateBtn" data-title-key="tipJumpToDate"></button>
           <input type="date" id="calJumpDateInput" style="position:absolute;top:0;left:50%;opacity:0;width:0;height:0;border:0;padding:0;pointer-events:none;">
         </div>
         <button id="monthNextBtn">›</button>
@@ -8178,7 +8248,7 @@ button.search-clear:active{transform:scale(0.92);}
       <div class="field"><label for="expFormAmount" id="lblExpFormAmount" class="req"></label><input type="text" inputmode="text" id="expFormAmount" aria-required="true"></div>
       <div class="field">
         <label id="lblExpFormCategory"></label>
-        <button type="button" class="exp-cat-picker-btn" id="expFormCategoryBtn"></button>
+        <button type="button" class="exp-cat-picker-btn" id="expFormCategoryBtn" aria-haspopup="listbox" aria-expanded="false"></button>
         <div class="exp-cat-picker-list hidden" id="expFormCategoryList"></div>
       </div>
       <div class="field wide hidden" id="expCustomCategoryField">
@@ -15694,7 +15764,7 @@ function renderPersonFilterUi(filterKey, selectable){
   const nothingToPick = selectable.length <= 1;
   wrap.classList.toggle('hidden', nothingToPick);
   if(nothingToPick) return;
-  btn.textContent = personFilterSummaryText(filterKey, selectable) + ' ▾';
+  btn.innerHTML = `<span class="pf-label">${escapeHtml(personFilterSummaryText(filterKey, selectable))}</span>${ddChevHtml(12)}`;
   const sel = personFilters[filterKey] || selectable;
   const allChecked = sel.length === selectable.length;
   panel.innerHTML = `
@@ -15711,6 +15781,7 @@ function renderPersonFilterUi(filterKey, selectable){
 }
 function closeAllPersonFilterPanels(){
   document.querySelectorAll('.person-filter-panel').forEach(p=>p.classList.add('hidden'));
+  document.querySelectorAll('.person-filter-btn[aria-expanded="true"]').forEach(b=> b.setAttribute('aria-expanded', 'false'));
   openPersonFilterKey = null;
 }
 document.addEventListener('click', closeAllPersonFilterPanels);
@@ -15724,7 +15795,7 @@ function wirePersonFilter(filterKey, category, onChange){
     e.stopPropagation();
     const willOpen = panel.classList.contains('hidden');
     closeAllPersonFilterPanels();
-    if(willOpen){ panel.classList.remove('hidden'); openPersonFilterKey = filterKey; }
+    if(willOpen){ panel.classList.remove('hidden'); btn.setAttribute('aria-expanded', 'true'); openPersonFilterKey = filterKey; }
   });
   panel.addEventListener('click', (e)=> e.stopPropagation());
   panel.addEventListener('change', (e)=>{
@@ -16191,6 +16262,26 @@ const ICON = {
   lock:    function(sz){ return svgIcon(ICON_PATHS.lock, sz); },
   comment: function(sz){ return svgIcon(ICON_PATHS.comment, sz); }
 };
+// ---- Dropdown and fold chevrons ----
+// Every control that opens a menu or a fold carries the same chevron: it
+// points right while shut and turns down (90deg, see .dd-chev in the CSS)
+// while open. Where the control lives on, its open state (aria-expanded, a
+// class) turns it and the CSS transition eases it. Where pressing it redraws
+// the whole thing, the new chevron would just appear turned, so `key` names
+// the control and the last state drawn for it is kept: drawn in a different
+// state from last time, it gets a one-off turn animation from the old pose.
+// A var, filled on first use: renders may run before this line has.
+var DD_CHEV_LAST;
+function ddChevHtml(sz, open, key){
+  let turn = '';
+  if(key != null){
+    if(!DD_CHEV_LAST) DD_CHEV_LAST = {};
+    const was = DD_CHEV_LAST[key];
+    DD_CHEV_LAST[key] = !!open;
+    if(was !== undefined && was !== !!open) turn = open ? ' dd-turn-open' : ' dd-turn-shut';
+  }
+  return '<span class="dd-chev' + (open ? ' open' : '') + turn + '" aria-hidden="true">' + ICON.chevR(sz) + '</span>';
+}
 // ---- Every list's remembered ordering ----
 // UP HERE, not beside the control it belongs to, because the lists initialise
 // their own sort state as the script evaluates (`let jobSort = loadListSort(
@@ -16516,12 +16607,12 @@ function buildLangSwitch(container){
   nameEl.textContent = (langs.find(([code])=> code === currentLang) || langs[0])[1];
   container.appendChild(nameEl);
   const caret = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  caret.setAttribute('class', 'lang-switch-caret');
+  caret.setAttribute('class', 'lang-switch-caret dd-chev');
   caret.setAttribute('width', '12'); caret.setAttribute('height', '12');
   caret.setAttribute('viewBox', '0 0 24 24');
   caret.setAttribute('fill', 'none'); caret.setAttribute('stroke', 'currentColor');
   caret.setAttribute('stroke-width', '2.5'); caret.setAttribute('stroke-linecap', 'round'); caret.setAttribute('stroke-linejoin', 'round');
-  caret.innerHTML = '<polyline points="6 9 12 15 18 9"></polyline>';
+  caret.innerHTML = ICON_PATHS.chevR;
   container.appendChild(caret);
   // A native <select> menu is drawn by the OS, and macOS centres it ON the
   // control with the current option over the button -- so the list covered
@@ -26570,7 +26661,7 @@ function linkCategoryChecklistHtml(inputId, checkClass, extraDataAttr, isEnabled
     const isOpen = openGroups.has(i);
     return `<div class="link-cat-top">
       <div style="display:flex;align-items:center;">
-        <span class="link-cat-chevron" data-group="${i}" style="cursor:pointer;width:16px;font-size:11px;text-align:center;color:var(--ink-soft);flex-shrink:0;">${isOpen?'▾':'▸'}</span>
+        <span class="link-cat-chevron dd-chev${isOpen?' open':''}" data-group="${i}" style="cursor:pointer;width:16px;color:var(--ink-soft);">${ICON.chevR(11)}</span>
         ${parentRow(top.labelKey, allCatsUnderTop, 0, true)}
       </div>
       <div class="link-cat-children" data-group="${i}" ${isOpen?'':'style="display:none;"'}>${subsHtml}${topCatsHtml}</div>
@@ -26592,7 +26683,7 @@ function wireLinkCatSearch(inputId){
       const childrenEl = list.querySelector(`.link-cat-children[data-group="${idx}"]`);
       const nowOpen = !openGroups.has(idx);
       if(nowOpen) openGroups.add(idx); else openGroups.delete(idx);
-      chev.textContent = nowOpen ? '▾' : '▸';
+      chev.classList.toggle('open', nowOpen);
       if(childrenEl) childrenEl.style.display = nowOpen ? '' : 'none';
     });
   });
@@ -26628,7 +26719,7 @@ function wireLinkCatSearch(inputId){
       // persisted open/closed state once the search box is cleared.
       const shouldShowChildren = q ? topVisible : openGroups.has(groupIdx);
       childrenEl.style.display = shouldShowChildren ? '' : 'none';
-      if(chevEl && !q) chevEl.textContent = openGroups.has(groupIdx) ? '▾' : '▸';
+      if(chevEl && !q) chevEl.classList.toggle('open', openGroups.has(groupIdx));
     });
   });
 }
@@ -35196,7 +35287,7 @@ function renderTodoFlat(){
     const open = g.rows.filter(td=> !td.done);
     const folded = todoFlatFolded(g) && g.key !== keepKey;
     const overdue = open.some(td=> todoIsOverdue(td));
-    const head = `<div class="todo-group-head tq-fold${overdue ? ' overdue' : ''}" data-g="${g.key}" role="button" tabindex="0" aria-expanded="${!folded}"><span class="tq-fold-arrow">${folded ? '▸' : '▾'}</span> ${escapeHtml(label)}${folded && g.rows.length ? ` <span class="note-group-count">(${open.length ? open.length : g.rows.length})</span>` : ''}${g.rows.length ? `<button type="button" class="tq-group-copy" data-todo-copy="todogroup:${g.key}" aria-label="${escapeHtml(t('todoCopyList'))}" title="${escapeHtml(t('todoCopyList'))}">${ICON.copy(13)}</button>` : ''}${g.rows.length && !guestMode ? `<button type="button" class="tq-group-send" data-share-send="todogroup:${g.key}" aria-label="${escapeHtml(t('shareSendAsMessage'))}" title="${escapeHtml(t('shareSendAsMessage'))}">${ICON.send(13)}</button>` : ''}${g.at && g.at.scope === 'day' && g.at.start !== todayStr() ? `<button type="button" class="tq-day-del" aria-label="${escapeHtml(t('todoRemoveDay'))}" title="${escapeHtml(t('todoRemoveDay'))}">${ICON.close(13)}</button>` : ''}</div>`;
+    const head = `<div class="todo-group-head tq-fold${overdue ? ' overdue' : ''}" data-g="${g.key}" role="button" tabindex="0" aria-expanded="${!folded}">${ddChevHtml(12, !folded, 'todofold:' + g.key).replace('dd-chev', 'dd-chev tq-fold-arrow')} ${escapeHtml(label)}${folded && g.rows.length ? ` <span class="note-group-count">(${open.length ? open.length : g.rows.length})</span>` : ''}${g.rows.length ? `<button type="button" class="tq-group-copy" data-todo-copy="todogroup:${g.key}" aria-label="${escapeHtml(t('todoCopyList'))}" title="${escapeHtml(t('todoCopyList'))}">${ICON.copy(13)}</button>` : ''}${g.rows.length && !guestMode ? `<button type="button" class="tq-group-send" data-share-send="todogroup:${g.key}" aria-label="${escapeHtml(t('shareSendAsMessage'))}" title="${escapeHtml(t('shareSendAsMessage'))}">${ICON.send(13)}</button>` : ''}${g.at && g.at.scope === 'day' && g.at.start !== todayStr() ? `<button type="button" class="tq-day-del" aria-label="${escapeHtml(t('todoRemoveDay'))}" title="${escapeHtml(t('todoRemoveDay'))}">${ICON.close(13)}</button>` : ''}</div>`;
     if(folded) return head;
     return head + g.rows.slice().sort(todoOrderCmp).map(td=> todoRowHtml(td, 'flat')).join('') + todoDraftsHtml(g.key) + todoAddLineHtml(g.key);
   }).join('');
@@ -35371,7 +35462,7 @@ function paintTodoViewBar(){
   const showBtn = bar.querySelector('.tq-show-btn');
   // Says when something is hidden, so a missing column is never a mystery.
   const trimmed = todoHiddenScopes.length || !todoRelativeDates;
-  showBtn.innerHTML = `<span>${escapeHtml(t('todoShowMenu'))}</span>${trimmed ? '<span class="tq-show-dot" aria-hidden="true"></span>' : ''}${ICON.chevD(12)}`;
+  showBtn.innerHTML = `<span>${escapeHtml(t('todoShowMenu'))}</span>${trimmed ? '<span class="tq-show-dot" aria-hidden="true"></span>' : ''}${ddChevHtml(12)}`;
   bar.querySelectorAll('.tq-rel-seg .tq-seg-btn').forEach(b=>{
     const on = (b.dataset.rel === 'on') === todoRelativeDates;
     b.textContent = t(b.dataset.rel === 'on' ? 'todoRelDates' : 'todoPlainDates');
@@ -35536,7 +35627,7 @@ function renderTodosNow(){
   document.getElementById('todoOpenCount').textContent = open.length ? `(${open.length})` : '';
   const myDone = done.filter(td=> td.user_id === currentUser.id).length;
   list.innerHTML = (open.length ? todoGroupedHtml(open, 'list', true) : '<div class="empty">–</div>')
-    + (done.length ? `<div class="note-group-header todo-done-head" id="todoDoneHead"><span>${todoDoneOpen ? '▾' : '▸'}</span> ${escapeHtml(t('todoDone'))} <span class="note-group-count">(${done.length})</span></div>`
+    + (done.length ? `<div class="note-group-header todo-done-head" id="todoDoneHead">${ddChevHtml(12, todoDoneOpen, 'tododone')} ${escapeHtml(t('todoDone'))} <span class="note-group-count">(${done.length})</span></div>`
       + (todoDoneOpen ? done.map(td=> todoRowHtml(td, 'list', true)).join('')
         + (myDone ? `<button type="button" class="linkbtn act-remove" id="todoClearDoneBtn" style="margin-top:8px;">${escapeHtml(t('todoClearDone'))}</button>` : '') : '') : '');
 
@@ -36986,7 +37077,7 @@ function renderManageTabsList(){
   const header = document.getElementById('manageTabsHeader');
   const container = document.getElementById('manageTabsList');
   if(!header || !container) return;
-  header.innerHTML = `<span>${manageTabsOpen?'▾':'▸'}</span> ${t('lblManageTabs')}`;
+  header.innerHTML = `${ddChevHtml(12, manageTabsOpen, 'managetabs')} ${t('lblManageTabs')}`;
   container.classList.toggle('hidden', !manageTabsOpen);
   if(!manageTabsOpen) return;
   const rows = TAB_STRUCTURE.map(top=>{
@@ -37116,7 +37207,7 @@ function renderJobSites(){
   if(!btn || !body) return;
   const open = jobSitesOpen();
   btn.setAttribute('aria-expanded', String(open));
-  btn.innerHTML = `<span class="job-sites-chev" aria-hidden="true">${open ? '▾' : '▸'}</span><span>${escapeHtml(t('jobSitesHead'))}</span>`;
+  btn.innerHTML = `${ddChevHtml(12, open, 'jobsites').replace('dd-chev', 'dd-chev job-sites-chev')}<span>${escapeHtml(t('jobSitesHead'))}</span>`;
   if(!open){ body.innerHTML = ''; return; }
   const lang = currentLang;
   const pick = (o, f)=> (lang === 'ko' && o[f + '_ko']) || (lang === 'vi' && o[f + '_vi']) || o[f];
@@ -41392,7 +41483,9 @@ document.getElementById('monthNextBtn').addEventListener('click', ()=>{
 // Small arrow next to the header label, alongside the segmented picker
 // (renderCalHeaderLabel() above) -- that lets you change one field of the
 // date at a time, this opens the plain native date picker for jumping
-// anywhere in one shot instead.
+// anywhere in one shot instead. Its chevron turns while that picker is open
+// (the date input's :open, see .cal-jump-btn in the CSS).
+document.getElementById('calJumpDateBtn').innerHTML = ddChevHtml(12);
 document.getElementById('calJumpDateBtn').addEventListener('click', ()=>{
   closeCalSegPicker();
   const input = document.getElementById('calJumpDateInput');
@@ -41480,7 +41573,7 @@ function renderRecap(){
   if(!el || !header || !currentUser) return;
   // With every tab it counts from hidden there is nothing left to recap.
   document.getElementById('recapOuterCard').classList.toggle('hidden', !recapRowsShown().length);
-  header.innerHTML = `<span>${recapOpen?'▾':'▸'}</span> ${t('hRecap')}`;
+  header.innerHTML = `${ddChevHtml(12, recapOpen, 'recap')} ${t('hRecap')}`;
   el.classList.toggle('hidden', !recapOpen);
   if(!recapOpen) return;
   const days = recapPeriod === 'month' ? 30 : 7;
@@ -48791,7 +48884,7 @@ function buildGrammarCardHtml(g){
   return `
     <div class="gram-row${isOpen?' open':''}" data-gram-id="${g.id}">
       <div class="gram-head">
-        <div><button class="gram-fav-toggle${isFav?' active':''}" data-id="${g.id}" title="${t('gramFavorite')}">${isFav?'★':'☆'}</button><span class="gram-number">${g.number||''}.</span><span class="gram-caret">▸</span> <span class="gram-pattern">${escapeHtml(g.pattern)}</span>${g.topik?'<span class="gram-topik-pill">TOPIK</span>':''}</div>
+        <div><button class="gram-fav-toggle${isFav?' active':''}" data-id="${g.id}" title="${t('gramFavorite')}">${isFav?'★':'☆'}</button><span class="gram-number">${g.number||''}.</span>${ddChevHtml(12, isOpen, 'gram:' + g.id).replace('dd-chev', 'dd-chev gram-caret')} <span class="gram-pattern">${escapeHtml(g.pattern)}</span>${g.topik?'<span class="gram-topik-pill">TOPIK</span>':''}</div>
         <span class="gram-stars">${buildStarsHtml(g.commonality)}</span>
       </div>
       <div class="gram-body">
@@ -48930,8 +49023,8 @@ function renderGrammarList(){
   if(!list) return;
   const interCount = GRAMMAR_DATA.filter(g=>g.level==='intermediate').length;
   const advCount = GRAMMAR_DATA.filter(g=>g.level==='advanced').length;
-  document.getElementById('gramIntermediateHeader').innerHTML = `<span>${gramGroupsOpen.intermediate?'▾':'▸'}</span> ${t('gramIntermediateGroup')} <span class="note-group-count">(${interCount})</span>`;
-  document.getElementById('gramAdvancedHeader').innerHTML = `<span>${gramGroupsOpen.advanced?'▾':'▸'}</span> ${t('gramAdvancedGroup')} <span class="note-group-count">(${advCount})</span>`;
+  document.getElementById('gramIntermediateHeader').innerHTML = `${ddChevHtml(12, gramGroupsOpen.intermediate, 'gramgrp:intermediate')} ${t('gramIntermediateGroup')} <span class="note-group-count">(${interCount})</span>`;
+  document.getElementById('gramAdvancedHeader').innerHTML = `${ddChevHtml(12, gramGroupsOpen.advanced, 'gramgrp:advanced')} ${t('gramAdvancedGroup')} <span class="note-group-count">(${advCount})</span>`;
   document.getElementById('gramFreqColHeader').textContent = t('gramFrequencyHeader');
   document.getElementById('gramFreqColHeader2').textContent = t('gramFrequencyHeader');
   document.getElementById('gramLevelColHeader').textContent = t('gramLevelHeader');
@@ -48969,7 +49062,7 @@ function renderGrammarReadiness(){
   const el = document.getElementById('gramReadinessCard');
   const header = document.getElementById('gramReadinessHeader');
   if(!el || !header || !currentUser) return;
-  header.innerHTML = `<span>${gramReadinessOpen?'▾':'▸'}</span> ${t('hGramReadiness')}`;
+  header.innerHTML = `${ddChevHtml(12, gramReadinessOpen, 'gramready')} ${t('hGramReadiness')}`;
   el.classList.toggle('hidden', !gramReadinessOpen);
   if(!gramReadinessOpen) return;
   const myName = nameFor(currentUser.id);
@@ -49024,7 +49117,7 @@ function renderGrammarComparisons(){
   // reader's own open/closed choice alone otherwise.
   const open = gramComparisonsOpen || !!gramCmpFocusId || (searching && shown.length > 0 && gramCmpSearchClosed !== gramSearchTerm);
   const count = (searching || gramCmpFocusId) ? ` <span class="gram-cmp-count">${shown.length}</span>` : '';
-  header.innerHTML = `<span>${open?'▾':'▸'}</span> ${t('hGramComparisons')}${count}`;
+  header.innerHTML = `${ddChevHtml(12, open, 'gramcomp')} ${t('hGramComparisons')}${count}`;
   el.classList.toggle('hidden', !open);
   if(!open) return;
   const langSuffix = currentLang === 'ko' ? '_ko' : currentLang === 'vi' ? '_vi' : '';
@@ -49121,7 +49214,7 @@ async function loadQuizHistory(){
 }
 function buildQuizHistoryHtml(){
   const header = `<div class="note-group-header" id="quizHistoryHeader" style="font-size:12px;margin-top:14px;">
-    <span>${quizHistoryOpen ? '▾' : '▸'}</span> ${t('quizHistoryHeader')}</div>`;
+    ${ddChevHtml(12, quizHistoryOpen, 'quizhist')} ${t('quizHistoryHeader')}</div>`;
   if(!quizHistoryOpen) return header;
   // Opened before the attempts have been read: the summary line and a few
   // rows in their shapes while they are fetched.
@@ -49229,7 +49322,7 @@ function renderGrammarQuiz(){
   const el = document.getElementById('gramQuizCard');
   const header = document.getElementById('gramQuizHeader');
   if(!el || !header) return;
-  header.innerHTML = `<span>${gramQuizOpen?'▾':'▸'}</span> ${t('hGramQuiz')}`;
+  header.innerHTML = `${ddChevHtml(12, gramQuizOpen, 'gramquiz')} ${t('hGramQuiz')}`;
   el.classList.toggle('hidden', !gramQuizOpen);
   if(!gramQuizOpen) return;
   if(!quizSession){
@@ -54757,7 +54850,7 @@ function noteGroupEl(kind, groupKey, label, total, expanded){
   header.dataset.group = groupKey;
   header.dataset.sub = '';
   if(!expanded) header.dataset.collapsed = '1';
-  header.innerHTML = `${noteGripHtml(`data-drag="group" data-group="${g}"`)}<span class="note-fold">${expanded?'▾':'▸'}</span> <span class="note-head-name">${escapeHtml(label)}</span> <span class="note-group-count">(${total})</span>
+  header.innerHTML = `${noteGripHtml(`data-drag="group" data-group="${g}"`)}${ddChevHtml(12, expanded, 'notegrp:' + groupKey).replace('dd-chev', 'dd-chev note-fold')} <span class="note-head-name">${escapeHtml(label)}</span> <span class="note-group-count">(${total})</span>
     <span class="note-head-actions">${noteAddSubBtnHtml(g, '')}</span>`;
   wrap.appendChild(header);
   return { wrap, header };
@@ -54805,7 +54898,7 @@ function noteSubEl(kind, groupKey, nd, o){
   wrap.innerHTML = `
     <div class="note-sub-header" data-sub-key="${escapeHtml(key)}" data-drop-into="1" data-group="${g}" data-sub="${p}"${shut ? ' data-collapsed="1"' : ''}>
       ${noteGripHtml(`data-drag="sub" data-group="${g}" data-sub="${p}"`)}
-      <span class="note-fold">${shut?'▸':'▾'}</span>
+      ${ddChevHtml(12, !shut, 'notesub:' + key).replace('dd-chev', 'dd-chev note-fold')}
       <span class="note-head-name">${escapeHtml(nd.name)}</span>
       <span class="note-group-count">(${nd.total})</span>
       <span class="note-head-actions">
@@ -58116,7 +58209,7 @@ function noteMenu(quill, cls, icon, titleKey){
   btn.className = 'nf-menu-open';
   btn.setAttribute('aria-haspopup', 'true');
   btn.setAttribute('aria-expanded', 'false');
-  btn.innerHTML = icon + `<span class="nf-menu-chev">${ICON.chevD(10)}</span>`;
+  btn.innerHTML = icon + ddChevHtml(10).replace('dd-chev', 'dd-chev nf-menu-chev');
   const panel = document.createElement('div');
   panel.className = 'nf-menu-panel';
   const main = document.createElement('div');
@@ -60766,7 +60859,8 @@ function buildNoteFontSizeControl(quill, markDirty){
   const open = document.createElement('button');
   open.type = 'button';
   open.className = 'nf-size-open';
-  open.innerHTML = ICON.chevD(11);
+  open.innerHTML = ddChevHtml(11);
+  open.setAttribute('aria-expanded', 'false');
   noSteal(open);
   const panel = document.createElement('div');
   panel.className = 'nf-size-panel';
@@ -60780,7 +60874,7 @@ function buildNoteFontSizeControl(quill, markDirty){
     const n = parseInt(input.value, 10);
     return Number.isFinite(n) ? n : NOTE_SIZE_BASE;
   };
-  const closePanel = ()=>{ panel.style.display = 'none'; };
+  const closePanel = ()=>{ panel.style.display = 'none'; open.setAttribute('aria-expanded', 'false'); };
   const show = ()=>{
     // Never under somebody typing into it, or the old number comes back under
     // their finger. Same rule the page-move field follows.
@@ -60825,6 +60919,7 @@ function buildNoteFontSizeControl(quill, markDirty){
     e.preventDefault();
     if(panel.style.display === 'block'){ closePanel(); return; }
     panel.style.display = 'block';
+    open.setAttribute('aria-expanded', 'true');
     show();
     // Opened on a size well down the list, the size it is ON is what you want
     // to see rather than the top of it.
@@ -65271,7 +65366,7 @@ function renderExpCategoryBreakdown(){
       <div class="exp-cat-head">
         <button type="button" class="exp-cat-row" data-cat="${escapeHtml(key)}" aria-expanded="${open?'true':'false'}">
           <span class="exp-cat-line">
-            <span><span class="exp-cat-caret${open?' open':''}">▸</span><span class="exp-cat-dot" style="background:${info.color};"></span>${escapeHtml(expCategoryLabel(key))}</span>
+            <span>${ddChevHtml(10, open, 'expcat:' + key).replace('dd-chev', 'dd-chev exp-cat-caret')}<span class="exp-cat-dot" style="background:${info.color};"></span>${escapeHtml(expCategoryLabel(key))}</span>
             <span>${trailing}</span>
           </span>
           <span class="exp-cat-track"><span style="width:${pct}%;background:${info.color};"></span></span>
@@ -65593,7 +65688,7 @@ function sortControlHtml(owner, levels, fields, multi){
     </div>`;
   }).join('');
   return `<span class="sort-wrap" data-owner="${escapeHtml(owner)}">
-    <button type="button" class="sort-btn" aria-expanded="${open?'true':'false'}">${sortSummaryHtml(levels)}${ICON.chevD(11)}</button>
+    <button type="button" class="sort-btn" aria-expanded="${open?'true':'false'}">${sortSummaryHtml(levels)}${ddChevHtml(11, open, 'sort:' + owner)}</button>
     ${open ? `<div class="sort-menu">
       <button type="button" class="sort-multi${multi?' on':''}" aria-pressed="${multi?'true':'false'}">
         <span class="sort-check">${multi ? ICON.check(12) : ''}</span><span>${escapeHtml(t('sortMultiple'))}</span>
@@ -65794,13 +65889,14 @@ function renderExpDayAgenda(){
 let expFormCategoryValue = 'other';
 function renderExpCategoryPickerBtn(){
   const info = expCategoryInfo(expFormCategoryValue);
-  document.getElementById('expFormCategoryBtn').innerHTML = `${info.icon}<span>${escapeHtml(t(info.labelKey))}</span>`;
+  document.getElementById('expFormCategoryBtn').innerHTML = `${info.icon}<span>${escapeHtml(t(info.labelKey))}</span>${ddChevHtml(12)}`;
 }
 function updateExpCustomCategoryFieldVisibility(){
   document.getElementById('expCustomCategoryField').classList.toggle('hidden', expFormCategoryValue !== 'other');
 }
 function closeExpCategoryPickerList(){
   document.getElementById('expFormCategoryList').classList.add('hidden');
+  document.getElementById('expFormCategoryBtn').setAttribute('aria-expanded', 'false');
 }
 function openExpCategoryPickerList(){
   const list = document.getElementById('expFormCategoryList');
@@ -65808,6 +65904,7 @@ function openExpCategoryPickerList(){
     `<button type="button" data-key="${c.key}">${c.icon}<span>${escapeHtml(t(c.labelKey))}</span></button>`
   ).join('');
   list.classList.remove('hidden');
+  document.getElementById('expFormCategoryBtn').setAttribute('aria-expanded', 'true');
   list.querySelectorAll('button').forEach(b=> b.addEventListener('click', ()=>{
     expFormCategoryValue = b.dataset.key;
     renderExpCategoryPickerBtn();
@@ -66819,7 +66916,7 @@ function tripDayBlockHtml(vac, k, range, today, canEdit){
         <span class="trip-dayhead-line"><span class="trip-dayhead-title">${escapeHtml(tripDayTitle(range, k))}</span>${date ? `<span class="trip-dayhead-date">${escapeHtml(date)}</span>` : ''}${k === today ? `<span class="trip-today-badge">${escapeHtml(t('tripToday'))}</span>` : ''}</span>
         ${meta ? `<span class="trip-dayhead-meta">${escapeHtml(meta)}</span>` : ''}
       </span>
-      <span class="trip-dayhead-chev" aria-hidden="true">${ICON.chevD(16)}</span>
+      ${ddChevHtml(16, open, 'tripday:' + k).replace('dd-chev', 'dd-chev trip-dayhead-chev')}
     </button>`;
   let body = '';
   if(open){
@@ -66842,7 +66939,7 @@ function tripIdeasBlockHtml(canEdit){
         <span class="trip-dayhead-line"><span class="trip-dayhead-title">${escapeHtml(t('tripIdeas'))}</span></span>
         ${all.length ? `<span class="trip-dayhead-meta">${escapeHtml(tCount('tripStops', all.length))}</span>` : ''}
       </span>
-      <span class="trip-dayhead-chev" aria-hidden="true">${ICON.chevD(16)}</span>
+      ${ddChevHtml(16, open, 'tripday:ideas').replace('dd-chev', 'dd-chev trip-dayhead-chev')}
     </button>`;
   let body = '';
   if(open){
