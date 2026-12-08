@@ -110,14 +110,21 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     /// A reminder carries its own `go`; a push from the server carries the
     /// notification's id, which the page opens as the bell does (?notif=).
+    /// The completion handler, not the async form: UIKit must hear "done" on
+    /// the main thread, and the async form told it from a background thread,
+    /// which stopped the app on every pressed notification (TestFlight, 8 Dec).
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let info = response.notification.request.content.userInfo
         let own = info["go"] as? String ?? ""
         let id = (info["notif"] as? NSNumber)?.intValue
         let go = own.isEmpty && id != nil ? "notif=\(id!)" : own
-        await MainActor.run { Reminders.shared.deliver(go) }
+        DispatchQueue.main.async {
+            Reminders.shared.deliver(go)
+            completionHandler()
+        }
     }
 }
