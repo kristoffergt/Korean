@@ -83,12 +83,38 @@ Deno.serve(async (req: Request) => {
       updated_at: new Date().toISOString(),
     }));
 
+    // What the sync needs to fill a gap (a stretch when it could not sign
+    // in) on its next run: how many of this page's listings were not stored
+    // before, and whether article numbers are missing in the stretch below
+    // this page. The board numbers its postings one after another, so when
+    // fewer than half of the GAP_WINDOW numbers below the page's lowest one
+    // are stored, older listings were never stored (a few deleted postings
+    // leave small holes, not that many); the sync keeps reading while either
+    // holds.
+    const ids = rows.map((r) => r.idx);
+    const { data: known, error: knownErr } = await supabase
+      .from("yonsei_jobboard_items")
+      .select("idx")
+      .in("idx", ids);
+    if (knownErr) throw knownErr;
+    const fresh = ids.length - (known || []).length;
+    const lowest = Math.min(...ids);
+    const GAP_WINDOW = 60;
+    const { count: storedBelow, error: belowErr } = await supabase
+      .from("yonsei_jobboard_items")
+      .select("idx", { count: "exact", head: true })
+      .eq("source", "cdc")
+      .gte("idx", lowest - GAP_WINDOW)
+      .lt("idx", lowest);
+    if (belowErr) throw belowErr;
+    const gapBelow = (storedBelow ?? GAP_WINDOW) < GAP_WINDOW / 2;
+
     const { error: upsertErr } = await supabase
       .from("yonsei_jobboard_items")
       .upsert(rows, { onConflict: "idx" });
     if (upsertErr) throw upsertErr;
 
-    return new Response(JSON.stringify({ ok: true, count: items.length }), {
+    return new Response(JSON.stringify({ ok: true, count: items.length, fresh, gapBelow }), {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   } catch (err) {

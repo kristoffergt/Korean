@@ -66,7 +66,14 @@ except ImportError:
 
 LOGIN_URL = "https://gsis1.yonsei.ac.kr/cdc/member.asp?mid=n00_02"
 BOARD_PAGE_URL = "https://gsis1.yonsei.ac.kr/cdc/board.asp?mid=n02_01&act=list&cmid=n02_01&page={page}"
-BOARD_PAGES = 5  # 10 listings/page -- pulls the 50 most recent
+# 10 listings/page -- pulls the 50 most recent; YONSEI_BOARD_PAGES reads more
+# in one run (for a gap further down than the catch-up below reaches).
+BOARD_PAGES = int(os.environ.get("YONSEI_BOARD_PAGES", "5"))
+# After a stretch when it could not sign in, it keeps reading older pages
+# while a page still holds listings the table did not have, or the table is
+# missing a run of article numbers right below it (the ingest function
+# answers both), up to this many pages in all.
+CATCHUP_MAX_PAGES = 60
 INGEST_URL = "https://kbqwitmxpmkueryjsyip.supabase.co/functions/v1/ingest-yonsei-jobboard"
 
 # Same anon key already embedded (public, safe to be so) in index.html.
@@ -116,7 +123,9 @@ def log(msg: str) -> None:
     print(f"[yonsei_jobboard_sync] {msg}", flush=True)
 
 
-def post_html_to_ingest(html: str) -> int:
+def post_html_to_ingest(html: str):
+    """Sends one list page; returns (listings on it, how many were new,
+    whether older listings right below it are missing from the table)."""
     body = json.dumps({"html": html}).encode("utf-8")
     req = urllib.request.Request(
         INGEST_URL,
@@ -133,8 +142,10 @@ def post_html_to_ingest(html: str) -> int:
     if not result.get("ok"):
         raise RuntimeError(f"ingest endpoint reported failure: {result}")
     count = result.get("count", 0)
-    log(f"ingested {count} listing(s)")
-    return count
+    fresh = result.get("fresh", 0)
+    gap_below = bool(result.get("gapBelow", False))
+    log(f"ingested {count} listing(s), {fresh} new" + (", older ones missing below" if gap_below else ""))
+    return count, fresh, gap_below
 
 
 def is_logged_in(page) -> bool:
@@ -242,14 +253,25 @@ def main() -> int:
                 log("login succeeded" + (" -- password now saved for future headless runs" if first_run else ""))
 
             total = 0
-            for page_num in range(1, BOARD_PAGES + 1):
-                log(f"opening job board page {page_num}/{BOARD_PAGES}...")
+            total_fresh = 0
+            page_num = 0
+            while True:
+                page_num += 1
+                log(f"opening job board page {page_num}...")
                 page.goto(BOARD_PAGE_URL.format(page=page_num), wait_until="networkidle")
                 html = page.content()
-                total += post_html_to_ingest(html)
-                if page_num < BOARD_PAGES:
-                    page.wait_for_timeout(800)  # brief pause between pages
-            log(f"done -- {total} listing(s) ingested across {BOARD_PAGES} page(s)")
+                count, fresh, gap_below = post_html_to_ingest(html)
+                total += count
+                total_fresh += fresh
+                if count == 0:
+                    break  # past the last page, or nothing readable on it
+                if page_num >= BOARD_PAGES and fresh == 0 and not gap_below:
+                    break  # caught up with what the table already had
+                if page_num >= max(CATCHUP_MAX_PAGES, BOARD_PAGES):
+                    log(f"stopped at the {max(CATCHUP_MAX_PAGES, BOARD_PAGES)}-page cap; listings older than that are not read.")
+                    break
+                page.wait_for_timeout(800)  # brief pause between pages
+            log(f"done -- {total} listing(s) ingested across {page_num} page(s), {total_fresh} new")
             return 0
         finally:
             context.close()
