@@ -1339,6 +1339,16 @@ h1{font-family:'Noto Serif KR',serif;font-weight:700;font-size:clamp(15px,2vw + 
 .tab-flyout.visible{transform:none;opacity:1;pointer-events:auto;}
 /* The page's own sub-tab row while a fly-out takes its place (coverSubBar). */
 .flyout-covered{opacity:0;transform:translateY(-4px);pointer-events:none;}
+/* Import from Welcome Korea: which of your trips the plan goes into. */
+.wk-pick{flex:1 1 100%;display:flex;flex-direction:column;gap:6px;}
+.wk-pick-head{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:0.5px;}
+.wk-pick-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;}
+.wk-pick-row input{grid-row:1 / span 2;width:16px;height:16px;margin:0;}
+.wk-pick-row:has(input:checked){border-color:var(--on);background:var(--on-soft);}
+/* As wide as the name, so its hover grow stays clear of the box (stretched
+   across the row, growing from its centre moved its left edge 13px). */
+.wk-pick-name{font-weight:650;font-size:13.5px;justify-self:start;}
+.wk-pick-row .hint{grid-column:2;font-size:12px;}
 /* Scoped to .tab-flyout .tab-flyout-item (not just .tab-flyout-item) on
    purpose -- these buttons live inside .tabs in the DOM (so the flyout can
    be positioned relative to it), which means the plain ".tabs button" rule
@@ -8707,6 +8717,7 @@ button.search-clear:active{transform:scale(0.92);}
     </h2>
     <div class="log-form" data-enter-add="#wkImportGoBtn">
       <div class="field wide"><label for="wkImportLink" id="lblWkImportLink" class="req"></label><input type="url" id="wkImportLink" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://welcomekorea.org/..." aria-required="true"></div>
+      <div class="wk-pick hidden" id="wkImportPick"></div>
       <div class="hint hidden" id="wkImportMsg" role="status"></div>
       <button id="wkImportGoBtn"></button>
     </div>
@@ -17545,6 +17556,8 @@ const TOPIK_TEST = new Date(TOPIK_CAL_EVENTS[1].date + 'T' + TOPIK_CAL_EVENTS[1]
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    wkPartTrip:'Only the days of this trip',
+    wkPickHead:'Copy it into', wkPartWhole:'The whole itinerary', wkPartOnly:'Only {range}', wkPickNew:'A new trip',
     clClashCourses:'{n} courses overlap in time',
     circleGroupYonseiHint:'Everyone who chooses Yonsei is in this chat. It shares nothing else and links you to no one.',
     impExGrades:'Your grade report from the Yonsei portal, saved as a PDF, with the table of courses and grades', impExTranscript:'Your official English transcript, the PDF from Online Transcripts & Certificates',
@@ -17697,6 +17710,8 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. Signing out now throws them away. Sign out anyway?'
   },
   ko: {
+    wkPartTrip:'이 여행 날짜만',
+    wkPickHead:'넣을 여행', wkPartWhole:'일정 전체', wkPartOnly:'{range}만', wkPickNew:'새 여행',
     clClashCourses:'{n}개 과목의 시간이 겹쳐요',
     circleGroupYonseiHint:'연세를 선택한 사람은 모두 이 채팅에 들어와요. 다른 건 공유되지 않고, 누구와도 연결되지 않아요.',
     impExGrades:'연세포탈 성적 조회 화면을 PDF로 저장한 파일 (과목별 성적 표 포함)', impExTranscript:'인터넷 증명발급에서 받은 영문 성적증명서 PDF',
@@ -17847,6 +17862,8 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    wkPartTrip:'Chỉ những ngày của chuyến này',
+    wkPickHead:'Chép vào chuyến đi', wkPartWhole:'Toàn bộ lịch trình', wkPartOnly:'Chỉ {range}', wkPickNew:'Chuyến đi mới',
     clClashCourses:'{n} môn bị trùng giờ',
     circleGroupYonseiHint:'Ai chọn Yonsei đều có trong cuộc trò chuyện này. Không có gì khác được chia sẻ và bạn không liên kết với ai.',
     impExGrades:'Bảng điểm từ cổng thông tin Yonsei, lưu thành PDF, có bảng môn học và điểm', impExTranscript:'Bảng điểm chính thức bằng tiếng Anh, tệp PDF từ Online Transcripts & Certificates',
@@ -17998,6 +18015,8 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    wkPartTrip:'この旅行の日程分だけ',
+    wkPickHead:'コピー先の旅行', wkPartWhole:'旅程すべて', wkPartOnly:'{range}のみ', wkPickNew:'新しい旅行',
     clClashCourses:'{n}件の授業の時間が重なっています',
     circleGroupYonseiHint:'延世を選んだ人は全員このチャットに入ります。ほかのものは共有されず、誰ともつながりません。',
     impExGrades:'延世ポータルの成績照会画面をPDFで保存したもの。科目と成績の表が入っているもの', impExTranscript:'オンライン証明書発行で受け取った英文の成績証明書（PDF）',
@@ -18423,6 +18442,8 @@ const I18N = {
     
   },
   'zh-Hans': {
+    wkPartTrip:'仅限本次旅行的日期',
+    wkPickHead:'复制到哪个旅行', wkPartWhole:'整个行程', wkPartOnly:'仅 {range}', wkPickNew:'新建旅行',
     clClashCourses:'有 {n} 门课时间冲突',
     circleGroupYonseiHint:'选择延世的人都会在这个聊天里。不会共享其他内容，也不会和任何人关联。',
     impExGrades:'在延世门户网站的成绩查询页面另存为 PDF 的文件，需包含课程与成绩表', impExTranscript:'通过网上证明发放获取的英文成绩证明 PDF',
@@ -18802,6 +18823,8 @@ const I18N = {
     
   },
   'zh-Hant': {
+    wkPartTrip:'僅限這趟旅行的日期',
+    wkPickHead:'複製到哪個旅行', wkPartWhole:'整個行程', wkPartOnly:'僅 {range}', wkPickNew:'新增旅行',
     clClashCourses:'有 {n} 門課衝堂',
     circleGroupYonseiHint:'選擇延世的人都會在這個聊天裡。不會分享其他內容，也不會和任何人連結。',
     impExGrades:'在延世入口網站的成績查詢頁面另存為 PDF 的檔案，需包含課程與成績表', impExTranscript:'透過線上證明發放取得的英文成績證明 PDF',
@@ -76206,37 +76229,121 @@ async function wkSync(table, vid, existing, incoming){
     if(error) throw error;
   }
 }
-async function wkApply(plan, token){
-  const mine = expVacations.filter(v=> v.myStatus === 'accepted');
-  const vac = mine.find(v=> v.import_key === plan.key) || mine.find(v=> (v.import_links || []).includes(token));
-  if(vac && !tripCanEdit(vac)) return { error: 'wkImportNoEdit' };
-  let vid = vac ? vac.id : null;
-  if(!vid){
-    const { data, error } = await supabaseClient.rpc('create_vacation', { p_name: plan.name, p_date_start: plan.trip.date_start, p_date_end: plan.trip.date_end, p_currency: plan.currency });
-    if(error || !data) throw error || new Error('no trip');
-    vid = data;
+// One Welcome Korea trip can fill several of yours (real-user request,
+// 10 Dec: "the mom visit, and the taean obviously overlap, that's because
+// taean was part of that visit. So I actually want to be able to have the
+// whole mom visit in the mom visit part but just the taean part in the taean
+// one"). A trip the import made follows the link whole: its name, dates and
+// everything in it (import_key 'wk:<id>'). A trip of yours that you choose
+// keeps its own name and dates and takes the part of the plan inside them
+// (import_key 'wk:<id>|part'): the days in its dates, and the stays, flights
+// and bookings that touch them. The undated ideas and bookings go to one trip
+// only, the one that takes the most of the plan. Pasting again refreshes
+// each trip the same way.
+function wkKeyBase(k){ return typeof k === 'string' ? k.replace(/\|part$/, '') : null; }
+function wkOverlap(plan, vac){
+  const a = plan.trip.date_start > vac.date_start ? plan.trip.date_start : vac.date_start;
+  const b = plan.trip.date_end < vac.date_end ? plan.trip.date_end : vac.date_end;
+  return a <= b ? { a, b, days: dateKeyDiffDays(a, b) + 1 } : null;
+}
+function wkLinked(v, plan, token){ return wkKeyBase(v.import_key) === plan.key || (v.import_links || []).includes(token); }
+// Your trips the plan could go into: the ones already filled from it, and
+// the ones whose dates it shares. A trip you cannot edit is left out.
+function wkTargets(plan, token){
+  return expVacations.filter(v=> v.myStatus === 'accepted' && tripCanEdit(v)).map(v=>{
+    const linked = wkLinked(v, plan, token);
+    const whole = v.import_key === plan.key;
+    const ov = wkOverlap(plan, v);
+    if(!ov && !whole) return null;
+    return { vac: v, linked, whole, ov };
+  }).filter(Boolean).sort((x, y)=> x.vac.date_start.localeCompare(y.vac.date_start));
+}
+function wkCoversAll(plan, ov){ return !!ov && ov.a === plan.trip.date_start && ov.b === plan.trip.date_end; }
+async function wkApply(plan, token, picks, targets){
+  const full = p=> p.whole || p.isNew ? Infinity : p.ov.days;
+  const main = picks.reduce((best, p)=> !best || full(p) > full(best) ? p : best, null);
+  const inDates = (vac, day)=> day >= vac.date_start && day <= vac.date_end;
+  // A stay belongs to a trip by its NIGHTS: the hotel you check out of on the
+  // trip's first day, and the one you check into on its last day, are the
+  // trips on either side of it. Anything else by the days it touches.
+  const bookIn = (vac, r)=>{
+    const s0 = r.starts_at ? r.starts_at.slice(0, 10) : null, e0 = r.ends_at ? r.ends_at.slice(0, 10) : null;
+    if(!s0 && !e0) return null;
+    if(r.kind === 'stay' && s0 && e0 && vac.date_start < vac.date_end) return s0 < vac.date_end && e0 > vac.date_start;
+    return (s0 || e0) <= vac.date_end && (e0 || s0) >= vac.date_start;
+  };
+  const done = [];
+  for(const p of picks){
+    let vid = p.vac ? p.vac.id : null;
+    if(!vid){
+      const { data, error } = await supabaseClient.rpc('create_vacation', { p_name: plan.name, p_date_start: plan.trip.date_start, p_date_end: plan.trip.date_end, p_currency: plan.currency });
+      if(error || !data) throw error || new Error('no trip');
+      vid = data;
+    }
+    const links = Array.from(new Set([...(p.vac && p.vac.import_links || []), token]));
+    let patch;
+    if(p.whole || p.isNew){
+      // What the link leaves out stays as it is (the bookings link, for one,
+      // may not name the destination).
+      const known = Object.fromEntries(Object.entries(plan.trip).filter(([k, v])=> v != null));
+      patch = Object.assign({ name: plan.name, import_key: plan.key, import_links: links }, known);
+    } else {
+      patch = { import_key: plan.key + '|part', import_links: links };
+    }
+    const { error: upErr } = await Promise.resolve(supabaseClient.from('vacations').update(patch).eq('id', vid));
+    if(upErr) throw upErr;
+    let stops = plan.stops, books = plan.books;
+    if(!(p.whole || p.isNew)){
+      const vac = p.vac;
+      stops = plan.stops.filter(r=> r.day ? inDates(vac, r.day) : p === main);
+      books = plan.books.filter(r=>{ const k = bookIn(vac, r); return k === null ? p === main : k; });
+    }
+    const [sRes, bRes] = await Promise.all([
+      Promise.resolve(supabaseClient.from('trip_stops').select('id,import_id').eq('vacation_id', vid)),
+      Promise.resolve(supabaseClient.from('trip_bookings').select('id,import_id,kind').eq('vacation_id', vid)),
+    ]);
+    if(sRes.error) throw sRes.error;
+    if(bRes.error) throw bRes.error;
+    const copiedStops = (sRes.data || []).filter(r=> r.import_id);
+    const copiedBooks = (bRes.data || []).filter(r=> r.import_id);
+    // Each link speaks only for what it carries: the itinerary link for stops,
+    // stays and flights, the bookings link for stays, flights and the rest.
+    if(plan.isTrip) await wkSync('trip_stops', vid, copiedStops, stops);
+    const spoken = r=> r.kind === 'stay' || r.kind === 'flight' || !plan.isTrip;
+    await wkSync('trip_bookings', vid, copiedBooks.filter(spoken), books);
+    done.push({ id: vid, name: p.vac ? p.vac.name : plan.name, main: p === main });
   }
-  const links = Array.from(new Set([...(vac && vac.import_links || []), token]));
-  // What the link leaves out stays as it is (the bookings link, for one, may
-  // not name the destination).
-  const known = Object.fromEntries(Object.entries(plan.trip).filter(([k, v])=> v != null));
-  const { error: upErr } = await Promise.resolve(supabaseClient.from('vacations')
-    .update(Object.assign({ name: plan.name, import_key: plan.key, import_links: links }, known)).eq('id', vid));
-  if(upErr) throw upErr;
-  const [sRes, bRes] = await Promise.all([
-    Promise.resolve(supabaseClient.from('trip_stops').select('id,import_id').eq('vacation_id', vid)),
-    Promise.resolve(supabaseClient.from('trip_bookings').select('id,import_id,kind').eq('vacation_id', vid)),
-  ]);
-  if(sRes.error) throw sRes.error;
-  if(bRes.error) throw bRes.error;
-  const copiedStops = (sRes.data || []).filter(r=> r.import_id);
-  const copiedBooks = (bRes.data || []).filter(r=> r.import_id);
-  // Each link speaks only for what it carries: the itinerary link for stops,
-  // stays and flights, the bookings link for stays, flights and the rest.
-  if(plan.isTrip) await wkSync('trip_stops', vid, copiedStops, plan.stops);
-  const spoken = b=> b.kind === 'stay' || b.kind === 'flight' || !plan.isTrip;
-  await wkSync('trip_bookings', vid, copiedBooks.filter(spoken), plan.books);
-  return { id: vid, refreshed: !!vac };
+  // A trip that was filled from this plan and is not chosen this time stops
+  // following it. What was copied into it stays.
+  for(const tg of targets){
+    if(!tg.linked || picks.some(p=> p.vac && p.vac.id === tg.vac.id)) continue;
+    const { error } = await Promise.resolve(supabaseClient.from('vacations').update({ import_key: null, import_links: null }).eq('id', tg.vac.id));
+    if(error) throw error;
+  }
+  return { id: (done.find(d=> d.main) || done[0]).id, names: done.map(d=> d.name), refreshed: picks.every(p=> p.vac && p.linked) };
+}
+// The plan read from the link, waiting for its trips to be chosen.
+var wkPending = null;
+function wkRenderPick(){
+  const box = document.getElementById('wkImportPick');
+  if(!wkPending){ box.innerHTML = ''; box.classList.add('hidden'); return; }
+  const { plan, targets } = wkPending;
+  const anyLinked = targets.some(tg=> tg.linked);
+  let best = null;
+  if(!anyLinked) targets.forEach(tg=>{ if(!best || tg.ov.days > best.ov.days) best = tg; });
+  const row = (key, checked, name, sub)=> `<label class="wk-pick-row tap-row"><input type="checkbox" data-k="${key}"${checked ? ' checked' : ''}><span class="wk-pick-name tap-row-word">${escapeHtml(name)}</span><span class="hint">${escapeHtml(sub)}</span></label>`;
+  // The same dates are not written twice: a trip that takes exactly its own
+  // days says so in words.
+  const part = tg=> tg.whole || wkCoversAll(plan, tg.ov) ? t('wkPartWhole')
+    : tg.ov.a === tg.vac.date_start && tg.ov.b === tg.vac.date_end ? t('wkPartTrip')
+    : t('wkPartOnly').replace('{range}', tripRangeText({ date_start: tg.ov.a, date_end: tg.ov.b }));
+  box.innerHTML = `<div class="wk-pick-head">${escapeHtml(t('wkPickHead'))}</div>`
+    + targets.map((tg, i)=> row(String(i), anyLinked ? tg.linked : tg === best, tg.vac.name, tripRangeText(tg.vac) + ' · ' + part(tg))).join('')
+    + (targets.some(tg=> tg.whole) ? '' : row('new', false, t('wkPickNew'), plan.name + ' · ' + tripRangeText(plan.trip)));
+  box.classList.remove('hidden');
+  const sync = ()=>{ document.getElementById('wkImportGoBtn').disabled = !box.querySelector('input:checked'); };
+  box.querySelectorAll('input').forEach(c=> c.addEventListener('change', sync));
+  sync();
 }
 function wkImportSay(key){
   const msg = document.getElementById('wkImportMsg');
@@ -76249,6 +76356,19 @@ async function wkImportSubmit(){
   if(wkImportBusy) return;
   const input = document.getElementById('wkImportLink');
   const token = wkTokenFrom(input.value);
+  if(wkPending && token === wkPending.token){
+    const { plan, targets } = wkPending;
+    const picks = [...document.querySelectorAll('#wkImportPick input:checked')].map(c=>
+      c.dataset.k === 'new' ? { isNew: true } : targets[Number(c.dataset.k)]).filter(Boolean);
+    if(!picks.length) return;
+    const btn = document.getElementById('wkImportGoBtn');
+    wkImportBusy = true;
+    btn.disabled = true;
+    wkImportSay('');
+    try { await wkImportRun(plan, token, picks, targets); }
+    finally { wkImportBusy = false; btn.disabled = false; }
+    return;
+  }
   if(!token){ wkImportSay('wkImportBadLink'); return; }
   if(offlineNow()){ wkImportSay('wkImportOffline'); return; }
   const btn = document.getElementById('wkImportGoBtn');
@@ -76266,30 +76386,44 @@ async function wkImportSubmit(){
     try { data = await res.json(); } catch(e){}
     const plan = wkPlanFrom(data, token);
     if(!plan){ wkImportSay('wkImportUnreadable'); return; }
-    let done;
-    try { done = await wkApply(plan, token); }
-    catch(e){ console.error('Welcome Korea import failed:', e); wkImportSay('saveFailed'); return; }
-    if(done.error){ wkImportSay(done.error); return; }
-    document.getElementById('wkImportModal').classList.add('hidden');
-    input.value = '';
-    await loadExpenditureVacations();
-    if(expActiveVacationId !== done.id) await switchActiveVacation(done.id);
-    else { await loadActiveVacationDetails(); renderExpenditure(); }
-    shareToast(t(done.refreshed ? 'wkRefreshed' : 'wkImported').replace('{name}', plan.name));
+    const targets = wkTargets(plan, token);
+    if(targets.length){ wkPending = { plan, token, targets }; wkRenderPick(); return; }
+    if(expVacations.some(v=> v.myStatus === 'accepted' && wkLinked(v, plan, token))){ wkImportSay('wkImportNoEdit'); return; }
+    await wkImportRun(plan, token, [{ isNew: true }], []);
   } finally {
     wkImportBusy = false;
-    btn.disabled = false;
+    btn.disabled = !!wkPending && !document.querySelector('#wkImportPick input:checked');
   }
+}
+async function wkImportRun(plan, token, picks, targets){
+  const input = document.getElementById('wkImportLink');
+  let done;
+  try { done = await wkApply(plan, token, picks, targets); }
+  catch(e){ console.error('Welcome Korea import failed:', e); wkImportSay('saveFailed'); return; }
+  document.getElementById('wkImportModal').classList.add('hidden');
+  input.value = '';
+  wkPending = null;
+  wkRenderPick();
+  await loadExpenditureVacations();
+  if(expActiveVacationId !== done.id) await switchActiveVacation(done.id);
+  else { await loadActiveVacationDetails(); renderExpenditure(); }
+  shareToast(t(done.refreshed ? 'wkRefreshed' : 'wkImported').replace('{name}', done.names.join(', ')));
 }
 document.getElementById('wkImportBtn').addEventListener('click', ()=>{
   wkImportSay('');
+  wkPending = null;
+  wkRenderPick();
+  document.getElementById('wkImportGoBtn').disabled = false;
   document.getElementById('wkImportModal').classList.remove('hidden');
   const input = document.getElementById('wkImportLink');
   setTimeout(()=> input.focus(), 50);
 });
 document.getElementById('closeWkImportX').addEventListener('click', ()=> document.getElementById('wkImportModal').classList.add('hidden'));
 document.getElementById('wkImportGoBtn').addEventListener('click', wkImportSubmit);
-document.getElementById('wkImportLink').addEventListener('input', ()=> wkImportSay(''));
+document.getElementById('wkImportLink').addEventListener('input', ()=>{
+  wkImportSay('');
+  if(wkPending){ wkPending = null; wkRenderPick(); document.getElementById('wkImportGoBtn').disabled = false; }
+});
 document.getElementById('createVacationBtn').addEventListener('click', createVacationSubmit);
 document.getElementById('vacationDeleteBtn').addEventListener('click', deleteVacationSubmit);
 // Enter saves here too, on the same three exceptions as the expense form.
