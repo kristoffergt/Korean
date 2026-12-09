@@ -17502,6 +17502,7 @@ const TOPIK_TEST = new Date(TOPIK_CAL_EVENTS[1].date + 'T' + TOPIK_CAL_EVENTS[1]
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    bpOpenCdc:'Open on the CDC site',
     bpFiles:'Attachments', bpShow:'Show', bpHide:'Hide', bpDownload:'Download', bpFileFailed:'This file couldn\'t be shown here.', bpLoadFailed:'This notice couldn\'t be loaded.', bpOpenYonsei:'Open on the Yonsei site',
     courseAddDay:'Add another day', courseAlsoOn:'Also on', courseRemoveDay:'Remove this day',
     recapDailyTpl:' (every {tod} at {time}, {rel})', recapWeeklyTpl:' (every {day} at {time}, {rel})',
@@ -17649,6 +17650,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. Signing out now throws them away. Sign out anyway?'
   },
   ko: {
+    bpOpenCdc:'CDC 사이트에서 열기',
     bpFiles:'첨부파일', bpShow:'보기', bpHide:'숨기기', bpDownload:'다운로드', bpFileFailed:'이 파일은 여기서 열 수 없어요.', bpLoadFailed:'공지를 불러오지 못했어요.', bpOpenYonsei:'연세대 사이트에서 열기',
     courseAddDay:'요일 추가', courseAlsoOn:'추가 요일', courseRemoveDay:'이 요일 삭제',
     recapDailyTpl:' (매일 {tod} {time}, {rel})', recapWeeklyTpl:' (매주 {day} {time}, {rel})',
@@ -17794,6 +17796,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    bpOpenCdc:'Mở trên trang CDC',
     bpFiles:'Tệp đính kèm', bpShow:'Xem', bpHide:'Ẩn', bpDownload:'Tải xuống', bpFileFailed:'Không thể hiển thị tệp này ở đây.', bpLoadFailed:'Không tải được thông báo này.', bpOpenYonsei:'Mở trên trang của Yonsei',
     courseAddDay:'Thêm ngày học', courseAlsoOn:'Ngày học khác', courseRemoveDay:'Xóa ngày này',
     recapDailyTpl:' (mỗi {tod} lúc {time}, {rel})', recapWeeklyTpl:' (mỗi {day} lúc {time}, {rel})',
@@ -17940,6 +17943,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    bpOpenCdc:'CDCのサイトで開く',
     bpFiles:'添付ファイル', bpShow:'表示', bpHide:'閉じる', bpDownload:'ダウンロード', bpFileFailed:'このファイルはここでは表示できません。', bpLoadFailed:'お知らせを読み込めませんでした。', bpOpenYonsei:'延世大学のサイトで開く',
     courseAddDay:'曜日を追加', courseAlsoOn:'ほかの曜日', courseRemoveDay:'この曜日を削除',
     recapDailyTpl:'（毎日{tod}の{time}、{rel}）', recapWeeklyTpl:'（毎週{day}の{time}、{rel}）',
@@ -18360,6 +18364,7 @@ const I18N = {
     cgSplitD:'広いウィンドウでタブを横へドラッグすると、2つのページが並んで開きます。間の線をドラッグするとサイズが変わります。線をダブルクリックすると半分ずつに戻ります。チャット画面も同じ方法でサイズを変えられます。',
   },
   'zh-Hans': {
+    bpOpenCdc:'在CDC网站上打开',
     bpFiles:'附件', bpShow:'查看', bpHide:'收起', bpDownload:'下载', bpFileFailed:'这个文件无法在这里显示。', bpLoadFailed:'无法加载这条公告。', bpOpenYonsei:'在延世大学网站上打开',
     courseAddDay:'添加上课日', courseAlsoOn:'另一上课日', courseRemoveDay:'删除这一天',
     recapDailyTpl:'（每天{tod}{time}，{rel}）', recapWeeklyTpl:'（每{day}{time}，{rel}）',
@@ -18734,6 +18739,7 @@ const I18N = {
     cgSplitT:'两个页面并排', cgSplitD:'在宽窗口里把标签页拖到一侧，就能并排打开两个页面。拖动中间的线可以调整大小。双击这条线就恢复各占一半。聊天窗口也用同样的方法调整大小。',
   },
   'zh-Hant': {
+    bpOpenCdc:'在CDC網站上開啟',
     bpFiles:'附件', bpShow:'查看', bpHide:'收起', bpDownload:'下載', bpFileFailed:'這個檔案無法在這裡顯示。', bpLoadFailed:'無法載入這則公告。', bpOpenYonsei:'在延世大學網站上開啟',
     courseAddDay:'新增上課日', courseAlsoOn:'另一上課日', courseRemoveDay:'刪除這一天',
     recapDailyTpl:'（每天{tod}{time}，{rel}）', recapWeeklyTpl:'（每{day}{time}，{rel}）',
@@ -37972,7 +37978,11 @@ async function readJobBoardItems(){
       .order('idx', { ascending: false })
       .range(all.length, all.length + 999);
     if(error) return { data: null, error };
-    if(!data || data.length === 0) return { data: all, error: null };
+    if(!data || data.length === 0){
+      // Which postings open in the app's own reader (openJobPost).
+      try { await readJobBoardDetailIds(); } catch(e){}
+      return { data: all, error: null };
+    }
     all.push(...data);
   }
 }
@@ -38211,7 +38221,7 @@ function renderJobBoard(){
   const start = (jobBoardPage - 1) * JOB_BOARD_PAGE_SIZE;
   const pageItems = sorted.slice(start, start + JOB_BOARD_PAGE_SIZE);
   list.innerHTML = pageItems.map(it=>
-    `<a class="jobboard-row" data-src="${escapeHtml(jobBoardSourceOf(it))}" href="${escapeHtml(safeUrl(it.link))}" target="_blank" rel="noopener noreferrer">
+    `<a class="jobboard-row" data-src="${escapeHtml(jobBoardSourceOf(it))}" data-idx="${escapeHtml(String(it.idx))}" href="${escapeHtml(safeUrl(it.link))}" target="_blank" rel="noopener noreferrer">
       <span class="jobboard-date">${escapeHtml(it.date_posted)}</span>
       <span class="jobboard-title">${(!jobBoardSeenIds.has(it.idx) && jobBoardIsRecentlyPosted(it.date_posted)) ? `<span class="tag" style="background:var(--seal);color:#fff;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:middle;">${t('jobBoardNewBadge')}</span>` : ''}${escapeHtml(it.title)}${(it.company || it.location) ? `<span class="jobboard-org">${escapeHtml([it.company, jobBoardPlace(it)].filter(Boolean).join(' \u00b7 '))}</span>` : ''}</span>
       ${it.deadline ? `<span class="jobboard-deadline" style="color:${jobBoardDeadlineColor(it.deadline)};">${t('jobBoardDeadlineLabel')} ${escapeHtml(it.deadline)}</span>` : ''}
@@ -38253,6 +38263,12 @@ document.getElementById('jobBoardList').addEventListener('click', (e)=>{
   if(!row) return;
   // Only the CDC board's postings sit behind the Yonsei login.
   if((row.dataset.src || 'cdc') !== 'cdc') return;
+  // A copied posting opens in the app; Cmd, Ctrl, Shift or the middle
+  // button still go to the CDC.
+  if(e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && jobBoardDetailIds.has(Number(row.dataset.idx))){
+    const item = (jobBoardItems || []).find(it=> Number(it.idx) === Number(row.dataset.idx));
+    if(item){ e.preventDefault(); openJobPost(item); return; }
+  }
   if(sessionStorage.getItem(CDC_LOGIN_WARN_KEY)) return;
   e.preventDefault();
   pendingCdcLink = row.href;
@@ -40930,6 +40946,29 @@ function bpCleanHtml(html){
     a.setAttribute('target', '_blank');
     a.setAttribute('rel', 'noopener noreferrer');
   });
+  const bare = [];
+  const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  while(walk.nextNode()){
+    const n = walk.currentNode;
+    if(/https?:\/\//i.test(n.nodeValue) && !(n.parentElement && n.parentElement.closest('a'))) bare.push(n);
+  }
+  bare.forEach(n=>{
+    const text = n.nodeValue, frag = document.createDocumentFragment();
+    const re = /https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)\]]/gi;
+    let last = 0, m;
+    while((m = re.exec(text))){
+      frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const href = safeExternalUrl(m[0]);
+      if(href){
+        const a = document.createElement('a');
+        a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = m[0];
+        frag.appendChild(a);
+      } else frag.appendChild(document.createTextNode(m[0]));
+      last = m.index + m[0].length;
+    }
+    frag.appendChild(document.createTextNode(text.slice(last)));
+    n.parentNode.replaceChild(frag, n);
+  });
   box.querySelectorAll('table').forEach(tb=>{
     const wrap = document.createElement('div');
     wrap.className = 'bp-scroll';
@@ -40948,9 +40987,9 @@ function bpFilesHtml(files, src){
   if(!files || !files.length) return '';
   return `<div class="bp-files"><h3 class="bp-files-h">${escapeHtml(t('bpFiles'))}</h3>` + files.map((f, i)=>{
     const ext = bpFileExt(f);
-    const view = src.viewUrl && BP_VIEWABLE.includes(ext)
+    const view = src.viewUrl && src.viewUrl(f) && BP_VIEWABLE.includes(ext)
       ? `<button type="button" class="linkbtn bp-view-btn" data-i="${i}" aria-expanded="false">${escapeHtml(t('bpShow'))}</button>` : '';
-    const dl = src.downloadUrl(f);
+    const dl = src.downloadUrl && src.downloadUrl(f);
     const down = dl ? `<a class="icon-btn bp-dl" href="${escapeHtml(dl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(t('bpDownload'))}" aria-label="${escapeHtml(t('bpDownload') + ': ' + f.name)}">${ICON.download(16)}</a>` : '';
     return `<div class="bp-file" data-i="${i}"><div class="bp-file-row"><span class="bp-file-ic">${ICON.paperclip(15)}</span><span class="bp-file-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>${view}${down}</div><div class="bp-view hidden"></div></div>`;
   }).join('') + `</div>`;
@@ -41002,8 +41041,8 @@ function bpWireFiles(stage, files, src){
 }
 // Draws a post from either board: meta (title, date, category, writer),
 // html (cleaned here), files [{name, ext}] and src {viewUrl(f), downloadUrl(f),
-// siteUrl, siteKey}. A post with little or no text and one viewable file
-// (a notice that is just a poster) shows that file at once.
+// siteUrl, siteKey}. A post with little or no text and up to three viewable
+// files (a notice that is just a poster or two) shows them at once.
 function bpRender(meta, html, files, src){
   const stage = document.getElementById('bpStage');
   const body = bpCleanHtml(html);
@@ -41013,10 +41052,12 @@ function bpRender(meta, html, files, src){
     + bpFilesHtml(files, src)
     + (src.siteUrl ? `<div class="bp-site">${externalLinkHtml(src.siteUrl, extLinkLabel(src.siteKey))}</div>` : '');
   bpWireFiles(stage, files || [], src);
-  const viewable = (files || []).filter(f=> src.viewUrl && BP_VIEWABLE.includes(bpFileExt(f)));
-  if(text.length < 200 && viewable.length === 1){
-    const btn = stage.querySelector(`.bp-view-btn[data-i="${(files || []).indexOf(viewable[0])}"]`);
-    if(btn) btn.click();
+  const viewable = (files || []).filter(f=> src.viewUrl && src.viewUrl(f) && BP_VIEWABLE.includes(bpFileExt(f)));
+  if(text.length < 200 && viewable.length && viewable.length <= 3){
+    viewable.forEach(f=>{
+      const btn = stage.querySelector(`.bp-view-btn[data-i="${(files || []).indexOf(f)}"]`);
+      if(btn) btn.click();
+    });
   }
 }
 const BP_YONSEI_SRC = (no)=> ({
@@ -41025,15 +41066,18 @@ const BP_YONSEI_SRC = (no)=> ({
   siteUrl: YONSEI_BOARD_URL + '?mode=view&articleNo=' + no,
   siteKey: 'bpOpenYonsei',
 });
+function bpPrepare(head){
+  document.getElementById('bpHead').textContent = head;
+  const back = document.getElementById('bpBackBtn');
+  back.innerHTML = ICON.chevL(22);
+  back.setAttribute('aria-label', t('versionBack'));
+}
 async function openBoardPost(item){
   const no = bpArticleNo(item.link);
   if(!no) return false;
   const key = 'y' + no;
   bpOpenKey = key;
-  document.getElementById('bpHead').textContent = t('tabBoards');
-  const back = document.getElementById('bpBackBtn');
-  back.innerHTML = ICON.chevL(22);
-  back.setAttribute('aria-label', t('versionBack'));
+  bpPrepare(t('tabBoards'));
   const stage = document.getElementById('bpStage');
   stage.innerHTML = bpHeadHtml(item) + '<div id="bpSkel"></div>';
   showSkeleton(document.getElementById('bpSkel'), 'lines', 6);
@@ -41056,6 +41100,67 @@ async function openBoardPost(item){
   // The list's category is the canonical one the badges are coloured by.
   bpRender({ title: a.title || item.title, date: item.date || a.date, category: item.category, writer: a.writer }, a.html, a.files || [], src);
   return true;
+}
+/* A CDC job board posting, in the same reader (real-user request, 9 Dec:
+   "Text + attachments, cuz sometimes the whole job posting is just a
+   picture (attachment)"). The CDC needs a Yonsei login, so the sync on
+   Kristoffer's Mac copies each open posting's text and files
+   (yonsei_jobboard_details, private bucket jobboard-files); the files are
+   kept until the deadline, or 30 days without one, and open through signed
+   links that last an hour. A posting not copied yet opens the CDC as before. */
+const JB_FILES_BUCKET = 'jobboard-files';
+var jobBoardDetailIds = new Set();
+async function readJobBoardDetailIds(){
+  const ids = new Set();
+  for(;;){
+    const { data, error } = await supabaseClient.from('yonsei_jobboard_details')
+      .select('idx').order('idx', { ascending: false }).range(ids.size, ids.size + 999);
+    if(error) return;
+    (data || []).forEach(r=> ids.add(Number(r.idx)));
+    if(!data || data.length < 1000) break;
+  }
+  jobBoardDetailIds = ids;
+}
+async function openJobPost(item){
+  const key = 'j' + item.idx;
+  bpOpenKey = key;
+  bpPrepare(t('jobsSubJobBoard'));
+  const meta = {
+    title: item.title, date: item.date_posted, category: '',
+    writer: [item.company, item.deadline ? t('jobBoardDeadlineLabel') + ' ' + item.deadline : ''].filter(Boolean).join(' \u00b7 '),
+  };
+  const stage = document.getElementById('bpStage');
+  stage.innerHTML = bpHeadHtml(meta) + '<div id="bpSkel"></div>';
+  showSkeleton(document.getElementById('bpSkel'), 'lines', 6);
+  bpShow();
+  let row = null, links = [];
+  try {
+    const { data, error } = await supabaseClient.from('yonsei_jobboard_details')
+      .select('description_html, attachments, files_expire_at').eq('idx', item.idx).maybeSingle();
+    if(error) throw error;
+    row = data;
+    const kept = row && row.files_expire_at && new Date(row.files_expire_at) > new Date();
+    const bucket = supabaseClient.storage.from(JB_FILES_BUCKET);
+    links = await Promise.all((kept && Array.isArray(row.attachments) ? row.attachments : []).map(async f=>{
+      const [v, d] = await Promise.all([
+        bucket.createSignedUrl(f.path, 3600),
+        bucket.createSignedUrl(f.path, 3600, { download: f.name || true }),
+      ]);
+      return { f, view: (v.data && v.data.signedUrl) || '', down: (d.data && d.data.signedUrl) || '' };
+    }));
+  } catch(e){ row = null; }
+  if(bpOpenKey !== key) return;
+  const src = {
+    viewUrl: f=> (links.find(l=> l.f === f) || {}).view || '',
+    downloadUrl: f=> (links.find(l=> l.f === f) || {}).down || '',
+    siteUrl: item.link,
+    siteKey: 'bpOpenCdc',
+  };
+  if(!row){
+    stage.innerHTML = bpHeadHtml(meta) + `<div class="hint">${escapeHtml(t('bpLoadFailed'))}</div><div class="bp-site">${externalLinkHtml(src.siteUrl, extLinkLabel(src.siteKey))}</div>`;
+    return;
+  }
+  bpRender(meta, row.description_html, links.map(l=> l.f), src);
 }
 document.getElementById('bpBackBtn').addEventListener('click', closeBoardPost);
 document.getElementById('yonseiBoardsList').addEventListener('click', e=>{

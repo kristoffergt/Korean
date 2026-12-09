@@ -48,6 +48,7 @@ import re
 import ssl
 import sys
 import json
+import base64
 import subprocess
 import urllib.request
 
@@ -75,6 +76,12 @@ BOARD_PAGES = int(os.environ.get("YONSEI_BOARD_PAGES", "5"))
 # answers both), up to this many pages in all.
 CATCHUP_MAX_PAGES = 60
 INGEST_URL = "https://kbqwitmxpmkueryjsyip.supabase.co/functions/v1/ingest-yonsei-jobboard"
+# Each open posting's text and files, so the app can show it (see sync_details).
+DETAIL_URL = "https://kbqwitmxpmkueryjsyip.supabase.co/functions/v1/ingest-yonsei-jobboard-detail"
+# Postings read per run: the CDC adds about ten a day, and a first run on an
+# empty table catches up over a few runs. YONSEI_DETAIL_PER_RUN changes it.
+DETAIL_PER_RUN = int(os.environ.get("YONSEI_DETAIL_PER_RUN", "40"))
+DETAIL_MAX_FILE_BYTES = 25 * 1024 * 1024
 
 # Same anon key already embedded (public, safe to be so) in index.html.
 SUPABASE_ANON_KEY = (
@@ -146,6 +153,94 @@ def post_html_to_ingest(html: str):
     gap_below = bool(result.get("gapBelow", False))
     log(f"ingested {count} listing(s), {fresh} new" + (", older ones missing below" if gap_below else ""))
     return count, fresh, gap_below
+
+
+def post_detail(payload: dict) -> dict:
+    req = urllib.request.Request(
+        DETAIL_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "apikey": SUPABASE_ANON_KEY,
+            "X-Ingest-Secret": INGEST_SECRET,
+        },
+    )
+    with urllib.request.urlopen(req, timeout=120, context=SSL_CONTEXT) as resp:
+        result = json.loads(resp.read().decode("utf-8"))
+    if not result.get("ok"):
+        raise RuntimeError(f"detail endpoint reported failure: {result.get('message')}")
+    return result
+
+
+# Read inside the posting's own page: the text (#boardcontent, with every
+# address made absolute and scripts left out) and the attached files
+# (#BBSBoardViewAttach). The CDC writes file names as escaped, decomposed
+# Hangul ("&#4369;..."), so they are decoded and recomposed here.
+DETAIL_JS = """() => {
+  const box = document.getElementById('boardcontent');
+  let html = '';
+  if (box) {
+    const c = box.cloneNode(true);
+    c.querySelectorAll('script, style').forEach(e => e.remove());
+    c.querySelectorAll('[src]').forEach(e => e.setAttribute('src', e.src));
+    c.querySelectorAll('a[href]').forEach(e => e.setAttribute('href', e.href));
+    html = c.innerHTML.trim();
+  }
+  const files = [...document.querySelectorAll('#BBSBoardViewAttach a[href*="downloadfile.asp"]')].map(a => ({
+    no: (a.href.match(/[?&]uid=(\\d+)/) || [])[1] || '',
+    name: a.textContent.replace(/&#(\\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/\\s+/g, ' ').trim().normalize('NFC'),
+    href: a.href,
+  })).filter(f => f.no && f.name);
+  return { found: !!box, html, files };
+}"""
+
+
+def sync_details(page) -> None:
+    """Copies the text and files of open postings that have none yet into the
+    app (ingest-yonsei-jobboard-detail decides which), in this signed-in
+    browser, since the CDC's posting pages and downloads need the login."""
+    todo = post_detail({"op": "todo", "limit": DETAIL_PER_RUN})
+    items = todo.get("items", [])
+    if not items:
+        log("posting details: nothing new to copy")
+        return
+    log(f"posting details: copying {len(items)} of {todo.get('waiting', len(items))} waiting")
+    done = misses = 0
+    for it in items:
+        idx = it["idx"]
+        page.goto(it["link"], wait_until="networkidle")
+        if not is_logged_in(page):
+            log("posting details: signed out of the CDC partway, stopping")
+            break
+        data = page.evaluate(DETAIL_JS)
+        if not data.get("found"):
+            misses += 1
+            log(f"posting details: {idx} has no content box, skipped")
+            if misses >= 3:
+                log("posting details: three pages without content, stopping (layout change?)")
+                break
+            continue
+        files = []
+        for f in data.get("files", []):
+            try:
+                resp = page.context.request.get(f["href"], timeout=60000)
+                body = resp.body() if resp.ok else b""
+                if not body or len(body) > DETAIL_MAX_FILE_BYTES:
+                    log(f"posting details: {idx} file {f['no']} skipped ({len(body)} bytes, status {resp.status})")
+                    continue
+                stored = post_detail({
+                    "op": "file", "idx": idx, "no": f["no"], "name": f["name"],
+                    "type": resp.headers.get("content-type", ""),
+                    "b64": base64.b64encode(body).decode("ascii"),
+                })
+                files.append(stored["file"])
+            except Exception as err:  # one file never stops the posting
+                log(f"posting details: {idx} file {f['no']} failed: {err}")
+        post_detail({"op": "store", "idx": idx, "html": data.get("html", ""), "files": files})
+        done += 1
+        page.wait_for_timeout(400)
+    log(f"posting details: copied {done}")
 
 
 def is_logged_in(page) -> bool:
@@ -272,6 +367,12 @@ def main() -> int:
                     break
                 page.wait_for_timeout(800)  # brief pause between pages
             log(f"done -- {total} listing(s) ingested across {page_num} page(s), {total_fresh} new")
+            # The listings are in; copying the postings themselves is extra,
+            # so a failure there never fails the sync.
+            try:
+                sync_details(page)
+            except Exception as err:
+                log(f"posting details stopped: {err}")
             return 0
         finally:
             context.close()

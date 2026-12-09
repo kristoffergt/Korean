@@ -1,174 +1,181 @@
-// Edge Function: receives the RAW HTML of one Yonsei GSIS CDC job posting's
-// own detail page, extracts its full description text (everything below
-// the metadata table) and stores it against that posting's existing
-// yonsei_jobboard_items row -- and also extracts the "Next" link/date from
-// the same HTML and hands it back, so the calling script knows where to
-// navigate next without doing any parsing itself.
+// Edge Function: stores the text and files of the CDC job board's postings,
+// so the app can show a posting without sending anyone to the CDC (which
+// sits behind a Yonsei login). Companion to ingest-yonsei-jobboard (the
+// list rows); called by scripts/yonsei_jobboard_sync.py after its list sync,
+// from Kristoffer's Mac, signed in to the CDC with the Keychain login.
 //
-// Companion to ingest-yonsei-jobboard, not a replacement -- that one syncs
-// the lightweight listing rows from the board's LIST pages; this one is
-// called once per posting by scripts/yonsei_jobboard_detail_fetch.py,
-// which walks each posting's own DETAIL page via its own "Next" link,
-// since visiting every posting individually is a slower, deliberately
-// separate operation from the quick listing sync. Parsing (not browser
-// automation) lives here on purpose, same reasoning as the other two
-// ingest functions: fixable without touching the local script or its
-// Chrome profile.
+// One POST body per call, by op:
+//   { op: "todo", limit }  -> { items: [{ idx, link }] }: open CDC postings
+//       (deadline today or later, or no deadline and posted in the last 30
+//       days) that have no details yet, newest first.
+//   { op: "file", idx, no, name, type, b64 } -> { file }: puts one of a
+//       posting's files in the private jobboard-files bucket as <idx>/<no>.<ext>.
+//   { op: "store", idx, html, files } -> { ok }: writes the posting's HTML and
+//       file list to yonsei_jobboard_details. The files are kept until the end
+//       of the deadline day (Korea time), or 30 days without a deadline;
+//       purge-orphan-files removes them after that.
 //
-// NOTE: unlike fetch-yonsei-board's and ingest-yonsei-jobboard's parsers,
-// this one has NOT been verified against a real saved copy of a CDC
-// detail page (that page is login-gated, so there was no HTML sample to
-// test against while building this) -- it's a best-effort extraction based
-// on the visible page layout (a Title/Type/Deadline/Date/Read metadata
-// table, then free-text content, then a Prev/Next navigation table). If
-// the first real run doesn't extract a Next link or grabs the wrong
-// content region, that's expected on the first pass and just needs a
-// tweak here, not a change to the Python side.
+// Checked against real CDC posting pages on 9 Dec 2026: the text is the
+// page's #boardcontent, the files are the #BBSBoardViewAttach links
+// (downloadfile.asp?uid=N, which needs the CDC login, so the script fetches
+// them in its signed-in browser).
 //
-// Same auth pattern as ingest-yonsei-jobboard: shared secret (Vault:
-// 'yonsei_jobboard_ingest_secret') in an X-Ingest-Secret header, checked
-// via check_yonsei_jobboard_ingest_secret(). verify_jwt disabled for the
-// same reason -- caller is a local script with only the anon key.
+// Auth: the shared secret (Vault 'yonsei_jobboard_ingest_secret') in an
+// X-Ingest-Secret header, checked by check_yonsei_jobboard_ingest_secret().
+// verify_jwt is off: the caller is a local script with only the anon key.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-ingest-secret",
+const JSON_HEADERS = { "Content-Type": "application/json" };
+const BUCKET = "jobboard-files";
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_HTML_CHARS = 400_000;
+const TODO_MAX = 60;
+const TYPE_BY_EXT: Record<string, string> = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  hwp: "application/x-hwp",
+  hwpx: "application/x-hwp",
+  zip: "application/zip",
+  txt: "text/plain",
 };
 
-const NAMED_ENTITIES: Record<string, string> = {
-  "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'", "&nbsp;": " ",
-};
-function decodeEntities(s: string): string {
-  return s
-    .replace(/&(?:lt|gt|quot|apos|nbsp|#39);/gi, (m) => NAMED_ENTITIES[m.toLowerCase()] ?? m)
-    .replace(/&#(\d+);/g, (_, d) => {
-      const code = Number(d);
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
-    })
-    .replace(/&amp;/gi, "&");
-}
-function htmlToText(html: string): string {
-  const noTags = html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|tr|li)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ");
-  return decodeEntities(noTags).replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
-}
-function absolutize(href: string, base: string): string {
-  if (/^https?:\/\//i.test(href)) return href;
-  const origin = new URL(base).origin;
-  if (href.startsWith("/")) return origin + href;
-  const baseDir = base.slice(0, base.lastIndexOf("/") + 1);
-  return baseDir + href;
+function reply(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 }
 
-// Everything between the end of the metadata table (marked by a "Read"
-// label -- the last header in that table per the visible layout) and the
-// start of the Prev/Next navigation table (marked by a "Next" label).
-function extractDescription(html: string): string {
-  const readIdx = html.search(/Read/i);
-  let start = 0;
-  if (readIdx !== -1) {
-    const tableEnd = html.indexOf("</table>", readIdx);
-    start = tableEnd !== -1 ? tableEnd + "</table>".length : readIdx;
-  }
-  const nextIdx = html.indexOf(">Next<", start);
-  const nextLabelIdx = nextIdx !== -1 ? nextIdx : html.indexOf("Next", start);
-  let end = html.length;
-  if (nextLabelIdx !== -1) {
-    const tableStart = html.lastIndexOf("<table", nextLabelIdx);
-    end = tableStart !== -1 && tableStart > start ? tableStart : nextLabelIdx;
-  }
-  return htmlToText(html.slice(start, end));
+// Korea's date, which is what the CDC's dates are in.
+function seoulToday(): string {
+  return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+function daysBefore(iso: string, n: number): string {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
 }
 
-// The "Next" row shows the next posting's title as a link and its date in
-// parentheses, e.g. `Next | Toss Securities - ... (Aug 20, 2026)`. Scans a
-// window after the "Next" label for the first <a href> and the first
-// (Mon DD, YYYY)-shaped date near it.
-function extractNext(html: string, baseUrl: string): { url: string; dateIso: string | null } | null {
-  const nextIdx = html.search(/>Next</i);
-  const searchFrom = nextIdx !== -1 ? nextIdx : html.search(/\bNext\b/i);
-  if (searchFrom === -1) return null;
-  const window = html.slice(searchFrom, searchFrom + 1500);
-  const linkMatch = window.match(/<a\b[^>]*href="([^"]+)"[^>]*>/i);
-  if (!linkMatch) return null;
-  const url = absolutize(decodeEntities(linkMatch[1]), baseUrl);
-  const dateMatch = window.match(/\(([A-Za-z]{3,9}\s+\d{1,2},\s+\d{4})\)/);
-  let dateIso: string | null = null;
-  if (dateMatch) {
-    const parsed = new Date(dateMatch[1]);
-    if (!isNaN(parsed.getTime())) dateIso = parsed.toISOString().slice(0, 10);
-  }
-  return { url, dateIso };
+function extOf(name: string): string {
+  const m = /\.([a-z0-9]{1,5})$/i.exec(name || "");
+  return m ? m[1].toLowerCase() : "";
+}
+
+// The app runs this through DOMPurify before showing it; this only makes
+// sure nothing that runs is ever stored.
+function stripActive(html: string): string {
+  return html
+    .replace(/<(script|style|iframe|object|embed|form)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<(script|style|iframe|object|embed|form|meta|link|base)\b[^>]*>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\b(href|src)\s*=\s*("|')\s*javascript:[^"']*\2/gi, "")
+    .slice(0, MAX_HTML_CHARS);
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: CORS_HEADERS });
-  }
-
+  if (req.method !== "POST") return reply({ ok: false, message: "POST only" }, 405);
   try {
-    if (req.method !== "POST") {
-      return new Response(JSON.stringify({ ok: false, message: "POST only" }), {
-        status: 405,
-        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-      });
-    }
-
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
-
-    const providedSecret = req.headers.get("x-ingest-secret");
-    const { data: secretOk, error: secretErr } = await supabase.rpc(
-      "check_yonsei_jobboard_ingest_secret",
-      { provided: providedSecret },
-    );
-    if (secretErr || !secretOk) {
-      return new Response(JSON.stringify({ ok: false, message: "unauthorized" }), {
-        status: 401,
-        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-      });
-    }
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+      auth: { persistSession: false },
+    });
+    const { data: secretOk, error: secretErr } = await supabase.rpc("check_yonsei_jobboard_ingest_secret", {
+      provided: req.headers.get("x-ingest-secret"),
+    });
+    if (secretErr || !secretOk) return reply({ ok: false, message: "unauthorized" }, 401);
 
     const body = await req.json();
-    const idx = Number(body?.idx);
-    const html = typeof body?.html === "string" ? body.html : "";
-    const url = typeof body?.url === "string" ? body.url : "";
-    if (!Number.isFinite(idx) || !html || !url) {
-      return new Response(JSON.stringify({ ok: false, message: "missing idx, html, or url" }), {
-        status: 400,
-        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-      });
+    const op = String(body?.op || "");
+
+    if (op === "todo") {
+      const limit = Math.max(1, Math.min(TODO_MAX, Number(body?.limit) || 30));
+      const today = seoulToday();
+      const { data: rows, error } = await supabase
+        .from("yonsei_jobboard_items")
+        .select("idx, link")
+        .eq("source", "cdc")
+        .is("delisted_at", null)
+        .or(`deadline.gte.${today},and(deadline.is.null,date_posted.gte.${daysBefore(today, 30)})`)
+        .order("idx", { ascending: false })
+        .limit(1000);
+      if (error) throw error;
+      const ids = (rows ?? []).map((r) => r.idx);
+      const have = new Set<number>();
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data: done, error: doneErr } = await supabase
+          .from("yonsei_jobboard_details")
+          .select("idx")
+          .in("idx", ids.slice(i, i + 200));
+        if (doneErr) throw doneErr;
+        (done ?? []).forEach((d) => have.add(Number(d.idx)));
+      }
+      const items = (rows ?? []).filter((r) => !have.has(Number(r.idx))).slice(0, limit);
+      return reply({ ok: true, items, waiting: (rows ?? []).length - have.size });
     }
 
-    const description = extractDescription(html);
-    const next = extractNext(html, url);
-
-    const { error: updateErr, count } = await supabase
+    const idx = Number(body?.idx);
+    if (!Number.isSafeInteger(idx) || idx <= 0) return reply({ ok: false, message: "bad idx" }, 400);
+    const { data: item, error: itemErr } = await supabase
       .from("yonsei_jobboard_items")
-      .update({ full_description: description, updated_at: new Date().toISOString() }, { count: "exact" })
+      .select("idx, deadline, source")
       .eq("idx", idx)
-      // Only the CDC board's own rows have CDC detail pages; rows from the
-      // outside sources (fetch-jobboard-sources) are never touched here.
-      .eq("source", "cdc");
-    if (updateErr) throw updateErr;
+      .maybeSingle();
+    if (itemErr) throw itemErr;
+    if (!item || item.source !== "cdc") return reply({ ok: false, message: "no such CDC posting" }, 404);
 
-    return new Response(JSON.stringify({ ok: true, matched: count ?? 0, descriptionLength: description.length, next }), {
-      headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-    });
+    if (op === "file") {
+      const no = String(body?.no || "");
+      const name = String(body?.name || "").slice(0, 200);
+      if (!/^\d{1,12}$/.test(no) || !name) return reply({ ok: false, message: "bad file" }, 400);
+      const bytes = Uint8Array.from(atob(String(body?.b64 || "")), (c) => c.charCodeAt(0));
+      if (!bytes.length || bytes.length > MAX_FILE_BYTES) return reply({ ok: false, message: "bad size" }, 413);
+      const ext = extOf(name);
+      const given = String(body?.type || "").split(";")[0].trim().toLowerCase();
+      // The CDC sends most files as a generic download; the name says what it is.
+      const type = TYPE_BY_EXT[ext] || (given && given !== "application/octet-stream" ? given : "application/octet-stream");
+      const path = `${idx}/${no}${ext ? "." + ext : ""}`;
+      const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, bytes, { contentType: type, upsert: true });
+      if (upErr) throw upErr;
+      return reply({ ok: true, file: { no, name, ext, path, type, size: bytes.length } });
+    }
+
+    if (op === "store") {
+      const html = stripActive(typeof body?.html === "string" ? body.html : "");
+      const files = (Array.isArray(body?.files) ? body.files : [])
+        .filter((f: Record<string, unknown>) => f && typeof f.path === "string" && f.path.startsWith(`${idx}/`))
+        .map((f: Record<string, unknown>) => ({
+          no: String(f.no || ""),
+          name: String(f.name || "").slice(0, 200),
+          ext: String(f.ext || ""),
+          path: String(f.path),
+          type: String(f.type || ""),
+          size: Number(f.size) || 0,
+        }));
+      const expires = item.deadline
+        ? new Date(`${item.deadline}T23:59:59+09:00`).toISOString()
+        : new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+      const { error: upErr } = await supabase.from("yonsei_jobboard_details").upsert({
+        idx,
+        description_html: html,
+        attachments: files,
+        files_expire_at: files.length ? expires : null,
+        fetched_at: new Date().toISOString(),
+      });
+      if (upErr) throw upErr;
+      return reply({ ok: true, chars: html.length, files: files.length });
+    }
+
+    return reply({ ok: false, message: "unknown op" }, 400);
   } catch (err) {
     const message = err instanceof Error ? err.message : JSON.stringify(err);
-    return new Response(JSON.stringify({ ok: false, message }), {
-      status: 200,
-      headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-    });
+    console.error("ingest-yonsei-jobboard-detail", message);
+    return reply({ ok: false, message }, 500);
   }
 });
