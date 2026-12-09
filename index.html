@@ -5577,7 +5577,12 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .cl-split{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start;}
 .cl-split.with-plan{grid-template-columns:minmax(0,1fr) minmax(260px,330px);}
 .cl-count{font-size:12px;color:var(--ink-soft);margin-bottom:4px;}
-.cl-row{display:grid;grid-template-columns:28px minmax(0,1fr) 150px minmax(70px,auto) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);}
+/* Fixed columns (real-user report, 10 Dec: "this is very conflicting. We
+   should have time to the right, and then next to it the category ... and
+   then next to it "in my courses""): sized to their content, the field and
+   status columns pushed the time to a different place on every row. The
+   status column fits the longest "In my courses" (ja, vi). */
+.cl-row{display:grid;grid-template-columns:28px minmax(0,1fr) 150px 104px 132px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);}
 .cl-row.picked{background:linear-gradient(90deg, color-mix(in srgb, var(--edit) 9%, transparent), transparent 70%);}
 .cl-pick{background:none;border:none;padding:0;font-size:19px;line-height:1;color:var(--ink-soft);cursor:pointer;transition:transform .15s ease;}
 .cl-pick:hover, .cl-pick:focus{background:none;color:var(--edit);transform:scale(1.2);}
@@ -5590,7 +5595,7 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .cl-fields{display:flex;flex-wrap:wrap;gap:4px;}
 .cl-field{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:color-mix(in srgb, var(--ink) 8%, transparent);color:var(--ink);white-space:nowrap;}
 .cl-field.cross{background:none;border:1px solid var(--line);color:var(--ink-soft);font-weight:600;}
-.cl-end{display:flex;align-items:center;gap:6px;justify-content:flex-end;}
+.cl-end{display:flex;align-items:center;gap:6px;justify-content:flex-start;}
 .cl-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;}
 .cl-badge.taken{background:color-mix(in srgb, var(--ink) 8%, transparent);color:var(--ink-soft);}
 .cl-badge.added{background:var(--on-soft);color:var(--on);}
@@ -5607,7 +5612,14 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .cl-day-body{position:relative;border-radius:6px;background:repeating-linear-gradient(to bottom, color-mix(in srgb, var(--ink) 5%, transparent) 0 1px, transparent 1px var(--cl-row));}
 .cl-block{position:absolute;overflow:hidden;border-radius:5px;padding:2px 3px;box-sizing:border-box;font-size:9.5px;line-height:1.15;font-weight:600;
   background:color-mix(in srgb, var(--edit) 22%, var(--paper));color:var(--ink);border:1px solid color-mix(in srgb, var(--edit) 45%, transparent);}
+.cl-block.mine{background:color-mix(in srgb, var(--on) 20%, var(--paper));border-color:color-mix(in srgb, var(--on) 50%, transparent);}
 .cl-block.clash{background:color-mix(in srgb, var(--danger) 18%, var(--paper));border-color:var(--danger);}
+.cl-block.ghost{pointer-events:none;background:color-mix(in srgb, var(--ink) 7%, var(--paper));border:1px dashed color-mix(in srgb, var(--ink) 50%, transparent);}
+.cl-block.ghost.clash{background:color-mix(in srgb, var(--danger) 14%, var(--paper));border-color:var(--danger);}
+.cl-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--ink-soft);}
+.cl-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid transparent;}
+.cl-legend i.mine{background:color-mix(in srgb, var(--on) 20%, var(--paper));border-color:color-mix(in srgb, var(--on) 50%, transparent);}
+.cl-legend i.pick{background:color-mix(in srgb, var(--edit) 22%, var(--paper));border-color:color-mix(in srgb, var(--edit) 45%, transparent);}
 .cl-block span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;}
 .cl-plan-list{list-style:none;margin:10px 0 0;padding:0;}
 .cl-plan-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;align-items:center;padding:5px 0;border-top:1px solid var(--line);font-size:12.5px;}
@@ -5618,7 +5630,7 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .cl-add-all{margin-top:10px;width:100%;}
 @media (max-width: 900px){
   .cl-split.with-plan{grid-template-columns:minmax(0,1fr);}
-  .cl-plan{position:static;}
+  .cl-plan{position:static;order:-1;}
 }
 @media (max-width: 640px){
   .cl-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -4px;padding:1px 4px;}
@@ -5629,7 +5641,7 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
   .cl-main{grid-area:main;}
   .cl-when{grid-area:when;}
   .cl-fields{grid-area:fields;}
-  .cl-end{grid-area:end;align-self:start;}
+  .cl-end{grid-area:end;align-self:start;justify-content:flex-end;}
 }
 @media (prefers-reduced-motion: reduce){ .cl-pick{transition:none;} }
 
@@ -74745,6 +74757,9 @@ function renderCourseList(){
   const mine = clMine();
   const sem = clSplitKey(clSem);
   const picked = rows.filter(r=> clPicks.has(clPickKey(r)));
+  // With a pointer the week is always there (pointing at a course previews it
+  // there); on touch it shows once it has something to show.
+  const showPlan = rows.length > 0 && (matchMedia('(hover: hover) and (pointer: fine)').matches || picked.length > 0 || clWeekEntries(sem, picked, mine).length > 0);
   const fieldSet = new Map();
   rows.forEach(r=> (Array.isArray(r.fields) ? r.fields : []).forEach(f=>{
     if(!f || !f.code) return;
@@ -74814,12 +74829,12 @@ function renderCourseList(){
     + (days.length ? `<div class="cl-chips">${days.map(d=> chip('days', d, clDayShort(d), v.days.includes(d))).join('')}<span class="cl-chip-gap"></span>${CL_SLOTS.filter(([a, b])=> rows.some(r=> clTimes(r).some(x=> x.periods.some(p=> p >= a && p <= b)))).map(([, , label])=> chip('slots', label, label, v.slots.includes(label))).join('')}</div>` : '')
     + `<div class="cl-chips">${chip('picks', '1', t('clPicksOnly'), v.picks)}${picked.length ? chip('clash', '1', t('clHideClash'), v.clash) : ''}${mine.length ? chip('taken', '1', t('clHideTaken'), v.taken) : ''}</div>`
     + `</div>`
-    + `<div class="cl-split${picked.length ? ' with-plan' : ''}"><div class="cl-list-col">`
+    + `<div class="cl-split${showPlan ? ' with-plan' : ''}"><div class="cl-list-col">`
     + `<div class="cl-count">${escapeHtml(tCount('clCount', list.length))}</div>`
     + `<div class="cl-list">${shown.length ? shown.map(rowHtml).join('') : '<div class="empty">\u2013</div>'}</div>`
     + `<div class="cl-pager"></div>`
     + (clFiltered(v) ? `<button type="button" class="linkbtn cl-reset">${escapeHtml(t('clShowAll'))}</button>` : '')
-    + `</div>` + (picked.length ? clPlanHtml(picked, mine) : '') + `</div>`;
+    + `</div>` + (showPlan ? clPlanHtml(picked, mine, sem, rows) : '') + `</div>`;
 
   // Wiring.
   const commitView = next=>{ clSaveView(next); clPage = 1; renderCourseList(); };
@@ -74854,6 +74869,8 @@ function renderCourseList(){
     const r = byKey.get(row.dataset.k);
     if(!r) return;
     row.querySelector('.cl-pick').addEventListener('click', ()=> clTogglePick(r));
+    row.addEventListener('pointerenter', e=>{ if(e.pointerType === 'mouse' && !clPicks.has(clPickKey(r)) && clStateFor(r, mine) !== 'added') clGhost(r); });
+    row.addEventListener('pointerleave', clGhostClear);
     const add = row.querySelector('.cl-add');
     if(add) add.addEventListener('click', ()=> clAddRows([r], add));
   });
@@ -74867,30 +74884,78 @@ function renderCourseList(){
 }
 // The picks on a week: Monday to Friday (Saturday too if a pick needs it),
 // one row per period, clashing blocks side by side and marked.
-function clPlanHtml(picked, mine){
+// The week (real-user request, 10 Dec: "for the course list, you should be
+// able to set up a calendar preview"): the courses already in your courses
+// for this semester, drawn from their own days and times, the starred ones,
+// and, with a pointer, the course under it as a dashed preview that turns red
+// where it clashes. Monday to Friday, Saturday too when the semester has a
+// Saturday class; tall enough for the semester's latest class, so a preview
+// always fits.
+function clWeekEntries(sem, picked, mine){
+  const rank = clSemRank(sem.year, sem.term);
+  const out = [];
+  mine.forEach(c=>{
+    const sm = noteSemesterOf(c);
+    if(!sm || sm.rank !== rank) return;
+    const meets = courseMeetings(c).map(m=>{
+      const p = courseSlotParts(m.slot);
+      return p ? { day: CL_DAYS[m.day], a: p[0] - 8, b: p[1] - 9 } : null;
+    }).filter(x=> x && x.a >= 1 && x.b >= x.a);
+    if(meets.length) out.push({ kind: 'mine', title: c.title, code: clCodeBase(c.code), meets });
+  });
+  picked.forEach(r=>{
+    if(out.some(e=> e.kind === 'mine' && e.code === r.code)) return;
+    out.push({ kind: 'pick', title: impTitleCase(r.title), code: r.code, meets: clTimes(r).map(x=> { const sp = clSpan(x.periods); return { day: x.day, a: sp.a, b: sp.b }; }) });
+  });
+  return out;
+}
+function clPlanHtml(picked, mine, sem, rows){
+  const entries = clWeekEntries(sem, picked, mine);
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-  if(picked.some(r=> clTimes(r).some(x=> x.day === 'Sat'))) days.push('Sat');
+  if(rows.concat(picked).some(r=> clTimes(r).some(x=> x.day === 'Sat')) || entries.some(e=> e.meets.some(x=> x.day === 'Sat'))) days.push('Sat');
   let last = 9;
-  picked.forEach(r=> clTimes(r).forEach(x=>{ last = Math.max(last, ...x.periods); }));
+  rows.forEach(r=> clTimes(r).forEach(x=>{ last = Math.max(last, ...x.periods); }));
+  entries.forEach(e=> e.meets.forEach(x=>{ last = Math.max(last, x.b); }));
   const cols = days.map(d=>{
     const blocks = [];
-    picked.forEach(r=> clTimes(r).filter(x=> x.day === d).forEach(x=> blocks.push({ r, s: clSpan(x.periods) })));
+    entries.forEach(e=> e.meets.filter(x=> x.day === d).forEach(x=> blocks.push({ e, s: x })));
     const html = blocks.map(bk=>{
       const peers = blocks.filter(o=> o.s.a <= bk.s.b && o.s.b >= bk.s.a);
       const lane = peers.indexOf(bk), lanes = peers.length;
-      return `<div class="cl-block${lanes > 1 ? ' clash' : ''}" style="top:calc(${bk.s.a - 1} * var(--cl-row));height:calc(${bk.s.b - bk.s.a + 1} * var(--cl-row) - 2px);left:${lane * 100 / lanes}%;width:calc(${100 / lanes}% - 2px);" title="${escapeHtml(impTitleCase(bk.r.title) + ' \u00b7 ' + bk.s.start + '\u2013' + bk.s.end)}"><span>${escapeHtml(impTitleCase(bk.r.title))}</span></div>`;
+      return `<div class="cl-block ${bk.e.kind}${lanes > 1 ? ' clash' : ''}" data-a="${bk.s.a}" data-b="${bk.s.b}" style="top:calc(${bk.s.a - 1} * var(--cl-row));height:calc(${bk.s.b - bk.s.a + 1} * var(--cl-row) - 2px);left:${lane * 100 / lanes}%;width:calc(${100 / lanes}% - 2px);" title="${escapeHtml(bk.e.title)}"><span>${escapeHtml(bk.e.title)}</span></div>`;
     }).join('');
-    return `<div class="cl-day"><div class="cl-day-name">${escapeHtml(clDayShort(d))}</div><div class="cl-day-body" style="height:calc(${last} * var(--cl-row));">${html}</div></div>`;
+    return `<div class="cl-day" data-day="${d}"><div class="cl-day-name">${escapeHtml(clDayShort(d))}</div><div class="cl-day-body" style="height:calc(${last} * var(--cl-row));">${html}</div></div>`;
   }).join('');
   const hours = Array.from({ length: last }, (_, i)=> `<div class="cl-hour" style="height:var(--cl-row);">${8 + i + 1}</div>`).join('');
   const toAdd = picked.filter(r=> clStateFor(r, mine) !== 'added');
+  const kinds = new Set(entries.map(e=> e.kind));
+  const legend = kinds.size ? `<div class="cl-legend">${kinds.has('mine') ? `<span><i class="mine"></i>${escapeHtml(t('clAdded'))}</span>` : ''}${kinds.has('pick') ? `<span><i class="pick"></i>${escapeHtml(t('clPicksOnly'))}</span>` : ''}</div>` : '';
   return `<aside class="cl-plan" aria-label="${escapeHtml(t('clPlanHead'))}">
-    <div class="cl-plan-head"><h3>${escapeHtml(t('clPlanHead'))}</h3><span class="hint">${escapeHtml(tCount('clPicked', picked.length))}</span></div>
+    <div class="cl-plan-head"><h3>${escapeHtml(t('clPlanHead'))}</h3>${picked.length ? `<span class="hint">${escapeHtml(tCount('clPicked', picked.length))}</span>` : ''}</div>
     <div class="cl-week"><div class="cl-hours"><div class="cl-day-name">&nbsp;</div>${hours}</div>${cols}</div>
-    <ul class="cl-plan-list">${picked.map(r=> `<li><span class="cl-plan-title">${escapeHtml(impTitleCase(r.title))}</span><span class="hint">${escapeHtml(clTimeLabel(r) || '\u2013')}</span><button type="button" class="cl-plan-del tap-word" data-k="${escapeHtml(clPickKey(r))}" title="${escapeHtml(t('tipDelete'))}" aria-label="${escapeHtml(t('tipDelete'))}">✕</button></li>`).join('')}</ul>
+    ${legend}
+    ${picked.length ? `<ul class="cl-plan-list">${picked.map(r=> `<li><span class="cl-plan-title">${escapeHtml(impTitleCase(r.title))}</span><span class="hint">${escapeHtml(clTimeLabel(r) || '\u2013')}</span><button type="button" class="cl-plan-del tap-word" data-k="${escapeHtml(clPickKey(r))}" title="${escapeHtml(t('tipDelete'))}" aria-label="${escapeHtml(t('tipDelete'))}">\u2715</button></li>`).join('')}</ul>` : ''}
     ${toAdd.length && currentUser ? `<button type="button" class="export-btn cl-add-all">${escapeHtml(t('clAddPicked'))}</button>` : ''}
   </aside>`;
 }
+// The course under the pointer, drawn dashed on the week until it leaves.
+function clGhost(r){
+  clGhostClear();
+  const week = document.querySelector('#clBody .cl-week');
+  if(!week || !r) return;
+  clTimes(r).forEach(x=>{
+    const body = week.querySelector(`.cl-day[data-day="${x.day}"] .cl-day-body`);
+    if(!body) return;
+    const sp = clSpan(x.periods);
+    const clash = [...body.querySelectorAll('.cl-block:not(.ghost)')].some(b=> +b.dataset.a <= sp.b && +b.dataset.b >= sp.a);
+    const g = document.createElement('div');
+    g.className = 'cl-block ghost' + (clash ? ' clash' : '');
+    g.style.cssText = `top:calc(${sp.a - 1} * var(--cl-row));height:calc(${sp.b - sp.a + 1} * var(--cl-row) - 2px);left:0;width:calc(100% - 2px);`;
+    g.innerHTML = `<span>${escapeHtml(impTitleCase(r.title))}</span>`;
+    body.appendChild(g);
+  });
+}
+function clGhostClear(){ document.querySelectorAll('#clBody .cl-block.ghost').forEach(g=> g.remove()); }
 async function clTogglePick(r){
   if(!currentUser) return;
   const key = clPickKey(r);
