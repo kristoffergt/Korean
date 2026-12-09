@@ -1814,7 +1814,7 @@ body.no-anim-ui .trip-card:hover, body.no-anim-ui .trip-card:has(> .trip-card-ma
 .trip-card.has-cover .trip-card-main{color:#fff;}
 .trip-card.has-cover .trip-card-when{color:rgba(255,255,255,.86);}
 .trip-card.has-cover .trip-card-main:focus-visible{outline-color:#fff;}
-.trip-card-mark{position:absolute;top:14px;left:14px;color:hsl(var(--h, 210) 45% 42%);opacity:.7;pointer-events:none;}
+.trip-card-mark{position:absolute;top:14px;right:14px;color:hsl(var(--h, 210) 45% 42%);opacity:.7;pointer-events:none;}
 body.dark .trip-card-mark{color:hsl(var(--h, 210) 55% 72%);}
 .trip-card-ask{position:absolute;top:10px;left:10px;right:10px;height:calc(100% - 88px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
   border-radius:11px;background:color-mix(in srgb, var(--paper) 62%, transparent);color:var(--ink-soft);
@@ -1832,6 +1832,30 @@ body.no-anim-ui .trip-card-ask .ui-icon{transition:none;transform:none;}
 .trip-card-edit:active{transform:scale(0.9);transition-duration:0.06s;}
 body.no-anim-ui .trip-card-edit{transition:none;}
 body.no-anim-ui .trip-card-edit:hover, body.no-anim-ui .trip-card-edit:active{transform:none;}
+/* Who made the trip: their initial in their own colour, top left, over the
+   picture ask. Pressing it picks the trip, as the square does. */
+.trip-card-who{position:absolute;top:8px;left:8px;cursor:pointer;min-width:24px;height:24px;padding:0 6px;box-sizing:border-box;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;line-height:1;
+  background:var(--who, var(--ink-soft));color:var(--who-ink, #fff);box-shadow:0 1px 4px rgba(0,0,0,.28);}
+/* Moving the squares: with a mouse, the grip that shows over a square's top
+   while it is pointed at; on touch, a long press on the square itself. */
+.trip-card-grip{position:absolute;z-index:1;top:6px;left:50%;width:34px;height:22px;margin-left:-17px;padding:0;border:none;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;background:none;color:var(--ink-soft);cursor:grab;opacity:0;
+  transition:opacity 0.13s cubic-bezier(0.4,0,0.2,1);}
+.trip-card-grip .ui-icon{transform:rotate(90deg);}
+.trip-card-grip:hover, .trip-card-grip:focus{background:none;color:var(--ink);}
+.trip-card:hover .trip-card-grip, .trip-card-grip:focus-visible{opacity:1;}
+.trip-card-grip:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;}
+.trip-card.has-cover .trip-card-grip{color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));}
+.trip-card.has-cover .trip-card-grip:focus-visible{outline-color:#fff;}
+@media (pointer: coarse){ .trip-card-grip{display:none;} }
+.trip-card.dragging{opacity:.35;}
+.trip-card-ghost{position:fixed;left:0;top:0;z-index:2000;margin:0;pointer-events:none;box-shadow:0 14px 34px rgba(0,0,0,.3);transition:none;}
+.trip-card-ghost .trip-card-grip{opacity:1;}
+.trip-card-drop{position:absolute;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--ink);pointer-events:none;}
+body.trip-card-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing;}
+body.trip-card-dragging .trip-cards{scroll-snap-type:none;}
+body.no-anim-ui .trip-card-grip{transition:none;}
 /* The chosen picture shows at once while it uploads, with the skeleton's
    shimmer over it until it is saved. */
 .trip-card.uploading::after{content:'';position:absolute;inset:0;pointer-events:none;transform:translateX(-100%);
@@ -1970,6 +1994,8 @@ body.no-anim-ui .trip-card-edit:hover, body.no-anim-ui .trip-card-edit:active{tr
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-ask,
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-mark{display:none;}
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-edit{top:5px;right:5px;width:22px;height:22px;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-who{top:5px;left:5px;min-width:20px;height:20px;padding:0 5px;font-size:10.5px;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-grip{top:3px;}
 /* The page ends with the sheet: nothing below it to scroll to. */
 body:has(#panelTravel:not(.hidden) #travelPlanSection.trip-sheet-on:not(.hidden)){padding-bottom:0;}
 .trip-stop-list{position:relative;}
@@ -14827,7 +14853,7 @@ const I18N = {
     noteMenuText:'Text', noteFont:'Font', noteFontDefaultIs:'Default ({font})', noteFontSetDefault:'Default font', noteFontDefaultHint:'Text with no font of its own is written in this one, in every note on this device.', noteLineSpacingCustom:'Custom', noteLineSpacingApply:'Apply', noteTocInsertBtn:'Table of contents', noteTocUpdateBtn:'Update table of contents', noteGoHeading:'Go to a heading', noteMenuPara:'Paragraph', noteMenuInsert:'Insert', noteStrike:'Strikethrough', noteClean:'Clear formatting', noteVideo:'Video', noteAlign:'Alignment', noteAlignLeft:'Align left', noteAlignCenter:'Align center', noteAlignRight:'Align right', noteAlignJustify:'Justify', noteIndent:'Indent', noteIndentLess:'Decrease indent', noteIndentMore:'Increase indent', noteImgLayout:'Layout options', noteImgInline:'In line with text', noteImgWrapping:'With text wrapping', noteImgSquare:'Square', noteImgTight:'Tight', noteImgTopBottom:'Top and bottom', noteImgBehind:'Behind text', noteImgFront:'In front of text', noteImgSide:'Position', noteImgLeft:'Left', noteImgCenter:'Center', noteImgRight:'Right', noteImgMoveHint:'Drag the picture to move it.', noteImgMoveHintTouch:'Hold the picture, then move it.', noteImgDraw:'Draw on it',
     signIn:'Sign in', authLastUsed:'Last used', signUp:'Sign up', yourName:'Your name', email:'Email', password:'Password', createAccount:'Create account',
     signOut:'Sign out',
-    tabStudy:'Korean', tabReading:'Reading', tabJobs:'Jobs', tripAllDays:'All days', tripAddToDay:'Add a stop', tripAddIdeaBtn:'Add an idea', tripSortByTime:'Put in time order', tripBeforePrev:'Planned earlier than the stop above', tripLateText:'Reached about {time}, planned for {plan}', tripAboutTime:'about {time}', tripSheetMore:'Show more of the plan', tripSheetLess:'Show more of the map', tripKindSight:'Sight', tripKindMuseum:'Museum', tripKindFood:'Food', tripKindCafe:'Cafe', tripKindBar:'Bar', tripKindShop:'Shopping', tripKindPark:'Nature', tripKindStay:'Stay', tripKindTransport:'Transport', tripKindOther:'Other', tripStopKind:'Kind of place', tripUseTime:'Use {time}', tripDupOn:'Already on {day}: {name}', tripDupShow:'Show it', tripDupAdd:'Add again', tripStayAnchor:'Start and end each day here', tripFromStay:'From {name}', tripBackTo:'Back to {name}', tripBkOnMap:'On the map', tripOpen24:'Open 24 hours', tripClosedAllDay:'Closed', tripDirFromPrev:'Directions from {name}', tripOpenInMaps:'Open in Google Maps', tripStopLink:'Link', tripHoursTitle:'Opening hours', tripCostTitle:'Cost', tripCostTotal:'Total', tripCostAdd:'Add a cost', tripLinkInvalid:'That link isn\'t a web address.', expForStop:'For {name}', tripLegWalkExact:'{dist}, {time} on foot', tripLegTransitExact:'{dist}, {time} by transit', tripLegCarExact:'{dist}, {time} by car', tripModeWalk:'On foot', tripModeTransit:'Public transport', tripModeCar:'By car', tripLegHow:'How you get there', tripClosedAt:'Usually closed at this time', tripClosedDay:'Usually closed on this day of the week', tripClosesAt:'Usually closes at {time}, before this stop is over', tabTravel:'Travel', travelSubPlan:'Plan', tripShareHead:'View-only link', tripShareToggle:'Anyone with the link can see the plan', tripShareCopy:'Copy link', tripShareQrAlt:'QR code for the view-only link', tripCanEdit:'Can edit', tripViewOnly:'View only', travelSubBookings:'Bookings', tripBkPaste:'Paste an email', tripBkAdd:'Add a booking', tripBkRead:'Fill in the form', tripBkPastePh:'Paste the confirmation email here', tripBkNone:'No bookings yet.', tripBkCopy:'Copy the code', tripBkDraftOf:'Booking {n} of {total}', tripBkKind:'Kind', tripBkCode:'Confirmation code', tripBkNeedsTitle:'Give the booking a name.', tripBkEndBeforeStart:'The end is before the start.', tripBkReadNone:'Nothing in that text looked like a booking. Fill in the form yourself.', tripBkReadFound:'Found {n} bookings. Check each one before saving.', tripBkReadFilled:'Filled in {n} fields. Check them before saving.', tripBkReadFilledOne:'Filled in {n} field. Check it before saving.', tripBkFlightN:'Flight {n}', tripBkSave:'Save', tripBkSkip:'Skip', tripBkNights:'{n} nights', tripBkNightsOne:'{n} night', tripBkFlight:'Flight', tripBkStay:'Stay', tripBkTrain:'Train', tripBkBus:'Bus', tripBkCar:'Rental car', tripBkOther:'Other', tripBkDeparts:'Departs', tripBkArrives:'Arrives', tripBkCheckIn:'Check-in', tripBkCheckOut:'Check-out', tripBkPickUp:'Pick-up', tripBkDropOff:'Drop-off', tripBkStarts:'Starts', tripBkEnds:'Ends', tripBkFrom:'From', tripBkTo:'To', tripBkAddress:'Address', tripBkPickUpAt:'Pick-up place', tripBkDropOffAt:'Drop-off place', tripBkWhere:'Where', lblTripDestination:'Destination', lblTripTimeZone:'Time zone', lblTripCover:'Cover picture', tripCoverRemove:'Remove picture', tripCoverChoose:'Choose a picture', tripIdeas:'Ideas', tripDayN:'Day {n}', tripDayOf:'Day {n} of {total}', tripStartsIn:'Starts in {n} days', tripStartsInOne:'Starts tomorrow', tripEnded:'This trip is over', tripAddPlaceholder:'Add a place or stop', tripAddIdeaPlaceholder:'Add an idea', tripAddBtn:'Add', tripNoStops:'Nothing planned for this day yet.', tripNoIdeas:'Places you might want to visit go here, until they get a day.', tripStopTitle:'Name', tripStopDay:'Day', tripStopTime:'Time', tripStopDuration:'Minutes there', tripStopNote:'Note', tripMarkVisited:'Mark as visited', tripMarkNotVisited:'Mark as not visited', tripVisited:'Visited', tripLegWalk:'{dist}, about {time} on foot', tripLegTransit:'{dist}, about {time} by transit', tripLegCar:'{dist}, about {time} by car', tripLegTip:'Estimated from the distance. Press to change how you get there.', tripMin:'{n} min', tripHourMin:'{h} h {m} min', tripHour:'{h} h', tripDirections:'Directions', tripToday:'Today', tripNext:'Next', tripAllVisited:'Everything planned for today is visited.', tripNothingToday:'Nothing is planned for today.', tripStops:'{n} stops', tripStopsOne:'{n} stop', tripStopNeedsTitle:'Give the stop a name.', tabCalendar:'Calendar', tabHome:'Home', tabOverview:'Overview', lblQuickNav:'Jump to', homeMorning:'Good morning', complimentAnother:'Another compliment', encourageAnother:'More encouragement', homeAfternoon:'Good afternoon', homeEvening:'Good evening', homeToday:'Today', homeTodos:'To-dos', homeTodosNone:'Nothing due today', homeAllDone:'All done for today', homeNextUp:'Next up', homeTodayWord:'Today', homeStreak:'{n}-day streak', homeReading:'Reading', 
+    tabStudy:'Korean', tabReading:'Reading', tabJobs:'Jobs', tripAllDays:'All days', tripAddToDay:'Add a stop', tripAddIdeaBtn:'Add an idea', tripSortByTime:'Put in time order', tripBeforePrev:'Planned earlier than the stop above', tripLateText:'Reached about {time}, planned for {plan}', tripAboutTime:'about {time}', tripSheetMore:'Show more of the plan', tripSheetLess:'Show more of the map', tripKindSight:'Sight', tripKindMuseum:'Museum', tripKindFood:'Food', tripKindCafe:'Cafe', tripKindBar:'Bar', tripKindShop:'Shopping', tripKindPark:'Nature', tripKindStay:'Stay', tripKindTransport:'Transport', tripKindOther:'Other', tripStopKind:'Kind of place', tripUseTime:'Use {time}', tripDupOn:'Already on {day}: {name}', tripDupShow:'Show it', tripDupAdd:'Add again', tripStayAnchor:'Start and end each day here', tripFromStay:'From {name}', tripBackTo:'Back to {name}', tripBkOnMap:'On the map', tripOpen24:'Open 24 hours', tripClosedAllDay:'Closed', tripDirFromPrev:'Directions from {name}', tripOpenInMaps:'Open in Google Maps', tripStopLink:'Link', tripHoursTitle:'Opening hours', tripCostTitle:'Cost', tripCostTotal:'Total', tripCostAdd:'Add a cost', tripLinkInvalid:'That link isn\'t a web address.', expForStop:'For {name}', tripLegWalkExact:'{dist}, {time} on foot', tripLegTransitExact:'{dist}, {time} by transit', tripLegCarExact:'{dist}, {time} by car', tripModeWalk:'On foot', tripModeTransit:'Public transport', tripModeCar:'By car', tripLegHow:'How you get there', tripClosedAt:'Usually closed at this time', tripClosedDay:'Usually closed on this day of the week', tripClosesAt:'Usually closes at {time}, before this stop is over', tabTravel:'Travel', travelSubPlan:'Plan', tripShareHead:'View-only link', tripShareToggle:'Anyone with the link can see the plan', tripShareCopy:'Copy link', tripShareQrAlt:'QR code for the view-only link', tripCanEdit:'Can edit', tripViewOnly:'View only', travelSubBookings:'Bookings', tripBkPaste:'Paste an email', tripBkAdd:'Add a booking', tripBkRead:'Fill in the form', tripBkPastePh:'Paste the confirmation email here', tripBkNone:'No bookings yet.', tripBkCopy:'Copy the code', tripBkDraftOf:'Booking {n} of {total}', tripBkKind:'Kind', tripBkCode:'Confirmation code', tripBkNeedsTitle:'Give the booking a name.', tripBkEndBeforeStart:'The end is before the start.', tripBkReadNone:'Nothing in that text looked like a booking. Fill in the form yourself.', tripBkReadFound:'Found {n} bookings. Check each one before saving.', tripBkReadFilled:'Filled in {n} fields. Check them before saving.', tripBkReadFilledOne:'Filled in {n} field. Check it before saving.', tripBkFlightN:'Flight {n}', tripBkSave:'Save', tripBkSkip:'Skip', tripBkNights:'{n} nights', tripBkNightsOne:'{n} night', tripBkFlight:'Flight', tripBkStay:'Stay', tripBkTrain:'Train', tripBkBus:'Bus', tripBkCar:'Rental car', tripBkOther:'Other', tripBkDeparts:'Departs', tripBkArrives:'Arrives', tripBkCheckIn:'Check-in', tripBkCheckOut:'Check-out', tripBkPickUp:'Pick-up', tripBkDropOff:'Drop-off', tripBkStarts:'Starts', tripBkEnds:'Ends', tripBkFrom:'From', tripBkTo:'To', tripBkAddress:'Address', tripBkPickUpAt:'Pick-up place', tripBkDropOffAt:'Drop-off place', tripBkWhere:'Where', lblTripDestination:'Destination', lblTripTimeZone:'Time zone', lblTripCover:'Cover picture', tripCoverRemove:'Remove picture', tripCoverChoose:'Choose a picture', tripMadeBy:'Made by {name}', tripIdeas:'Ideas', tripDayN:'Day {n}', tripDayOf:'Day {n} of {total}', tripStartsIn:'Starts in {n} days', tripStartsInOne:'Starts tomorrow', tripEnded:'This trip is over', tripAddPlaceholder:'Add a place or stop', tripAddIdeaPlaceholder:'Add an idea', tripAddBtn:'Add', tripNoStops:'Nothing planned for this day yet.', tripNoIdeas:'Places you might want to visit go here, until they get a day.', tripStopTitle:'Name', tripStopDay:'Day', tripStopTime:'Time', tripStopDuration:'Minutes there', tripStopNote:'Note', tripMarkVisited:'Mark as visited', tripMarkNotVisited:'Mark as not visited', tripVisited:'Visited', tripLegWalk:'{dist}, about {time} on foot', tripLegTransit:'{dist}, about {time} by transit', tripLegCar:'{dist}, about {time} by car', tripLegTip:'Estimated from the distance. Press to change how you get there.', tripMin:'{n} min', tripHourMin:'{h} h {m} min', tripHour:'{h} h', tripDirections:'Directions', tripToday:'Today', tripNext:'Next', tripAllVisited:'Everything planned for today is visited.', tripNothingToday:'Nothing is planned for today.', tripStops:'{n} stops', tripStopsOne:'{n} stop', tripStopNeedsTitle:'Give the stop a name.', tabCalendar:'Calendar', tabHome:'Home', tabOverview:'Overview', lblQuickNav:'Jump to', homeMorning:'Good morning', complimentAnother:'Another compliment', encourageAnother:'More encouragement', homeAfternoon:'Good afternoon', homeEvening:'Good evening', homeToday:'Today', homeTodos:'To-dos', homeTodosNone:'Nothing due today', homeAllDone:'All done for today', homeNextUp:'Next up', homeTodayWord:'Today', homeStreak:'{n}-day streak', homeReading:'Reading', 
     leaderboard:'Leaderboard', lbRank:'#', lbName:'Name', lbStreak:'Streak', lbWeek:'Week', lbTotal:'Total',
     logStudy:'Log a study session', date:'Date', activity:'Activity', hours:'Hours', addSession:'Add session',
     studyHint:'This logs to your own account only.',
@@ -14970,7 +14996,7 @@ const I18N = {
     noteMenuText:'글자', noteFont:'글꼴', noteFontDefaultIs:'기본 ({font})', noteFontSetDefault:'기본 글꼴', noteFontDefaultHint:'글꼴을 따로 정하지 않은 글은 이 기기의 모든 노트에서 이 글꼴로 쓰입니다.', noteLineSpacingCustom:'직접 지정', noteLineSpacingApply:'적용', noteTocInsertBtn:'목차', noteTocUpdateBtn:'목차 업데이트', noteGoHeading:'제목으로 이동', noteMenuPara:'단락', noteMenuInsert:'삽입', noteStrike:'취소선', noteClean:'서식 지우기', noteVideo:'동영상', noteAlign:'정렬', noteAlignLeft:'왼쪽 정렬', noteAlignCenter:'가운데 정렬', noteAlignRight:'오른쪽 정렬', noteAlignJustify:'양쪽 정렬', noteIndent:'들여쓰기', noteIndentLess:'내어쓰기', noteIndentMore:'들여쓰기', noteImgLayout:'레이아웃 옵션', noteImgInline:'텍스트 줄 안', noteImgWrapping:'텍스트 배치', noteImgSquare:'정사각형', noteImgTight:'빽빽하게', noteImgTopBottom:'위/아래', noteImgBehind:'텍스트 뒤', noteImgFront:'텍스트 앞', noteImgSide:'위치', noteImgLeft:'왼쪽', noteImgCenter:'가운데', noteImgRight:'오른쪽', noteImgMoveHint:'그림을 끌어서 옮기세요.', noteImgMoveHintTouch:'그림을 길게 누른 뒤 옮기세요.', noteImgDraw:'그림 위에 그리기',
     signIn:'로그인', authLastUsed:'최근 사용', signUp:'회원가입', yourName:'이름', email:'이메일', password:'비밀번호', createAccount:'계정 만들기',
     signOut:'로그아웃',
-    tabStudy:'한국어', tabReading:'독서', tabJobs:'구직', tripAllDays:'전체 일정', tripAddToDay:'장소 추가', tripAddIdeaBtn:'아이디어 추가', tripSortByTime:'시간순으로 정렬', tripBeforePrev:'위 장소보다 이른 시간으로 계획됨', tripLateText:'약 {time} 도착, 계획은 {plan}', tripAboutTime:'약 {time}', tripSheetMore:'일정 더 보기', tripSheetLess:'지도 더 보기', tripKindSight:'명소', tripKindMuseum:'박물관', tripKindFood:'식당', tripKindCafe:'카페', tripKindBar:'바', tripKindShop:'쇼핑', tripKindPark:'자연', tripKindStay:'숙소', tripKindTransport:'교통', tripKindOther:'기타', tripStopKind:'장소 종류', tripUseTime:'{time} 사용', tripDupOn:'이미 {day}에 있어요: {name}', tripDupShow:'보기', tripDupAdd:'다시 추가', tripStayAnchor:'매일 여기서 출발하고 돌아오기', tripFromStay:'{name}에서 출발', tripBackTo:'{name}(으)로 돌아가기', tripBkOnMap:'지도에 표시됨', tripOpen24:'24시간 영업', tripClosedAllDay:'휴무', tripDirFromPrev:'{name}에서 가는 길', tripOpenInMaps:'Google 지도에서 열기', tripStopLink:'링크', tripHoursTitle:'영업시간', tripCostTitle:'비용', tripCostTotal:'합계', tripCostAdd:'비용 추가', tripLinkInvalid:'웹 주소가 아닌 링크예요.', expForStop:'{name} 관련', tripLegWalkExact:'{dist}, 도보 {time}', tripLegTransitExact:'{dist}, 대중교통 {time}', tripLegCarExact:'{dist}, 자동차 {time}', tripModeWalk:'도보', tripModeTransit:'대중교통', tripModeCar:'자동차', tripLegHow:'가는 방법', tripClosedAt:'보통 이 시간에는 문을 닫습니다', tripClosedDay:'보통 이 요일에는 쉽니다', tripClosesAt:'보통 {time}에 문을 닫아 일정이 끝나기 전에 닫힙니다', tabTravel:'여행', travelSubPlan:'일정', tripShareHead:'보기 전용 링크', tripShareToggle:'링크가 있는 사람은 누구나 일정을 볼 수 있습니다', tripShareCopy:'링크 복사', tripShareQrAlt:'보기 전용 링크의 QR 코드', tripCanEdit:'편집 가능', tripViewOnly:'보기만 가능', travelSubBookings:'예약', tripBkPaste:'이메일 붙여넣기', tripBkAdd:'예약 추가', tripBkRead:'양식 채우기', tripBkPastePh:'예약 확인 이메일을 여기에 붙여넣으세요', tripBkNone:'아직 예약이 없습니다.', tripBkCopy:'코드 복사', tripBkDraftOf:'{total}건 중 {n}번째 예약', tripBkKind:'종류', tripBkCode:'예약 번호', tripBkNeedsTitle:'예약 이름을 입력하세요.', tripBkEndBeforeStart:'끝나는 시간이 시작 시간보다 앞서 있습니다.', tripBkReadNone:'붙여넣은 내용에서 예약 정보를 찾지 못했습니다. 양식을 직접 채워 주세요.', tripBkReadFound:'예약 {n}건을 찾았습니다. 저장하기 전에 하나씩 확인하세요.', tripBkReadFilled:'{n}개 항목을 채웠습니다. 저장하기 전에 확인하세요.', tripBkFlightN:'{n}편', tripBkSave:'저장', tripBkSkip:'건너뛰기', tripBkNights:'{n}박', tripBkFlight:'항공편', tripBkStay:'숙소', tripBkTrain:'기차', tripBkBus:'버스', tripBkCar:'렌터카', tripBkOther:'기타', tripBkDeparts:'출발', tripBkArrives:'도착', tripBkCheckIn:'체크인', tripBkCheckOut:'체크아웃', tripBkPickUp:'인수', tripBkDropOff:'반납', tripBkStarts:'시작', tripBkEnds:'종료', tripBkFrom:'출발지', tripBkTo:'도착지', tripBkAddress:'주소', tripBkPickUpAt:'인수 장소', tripBkDropOffAt:'반납 장소', tripBkWhere:'장소', lblTripDestination:'여행지', lblTripTimeZone:'시간대', lblTripCover:'커버 사진', tripCoverRemove:'사진 삭제', tripCoverChoose:'사진 선택', tripIdeas:'아이디어', tripDayN:'{n}일차', tripDayOf:'{total}일 중 {n}일차', tripStartsIn:'{n}일 후 시작', tripEnded:'끝난 여행입니다', tripAddPlaceholder:'장소나 일정 추가', tripAddIdeaPlaceholder:'아이디어 추가', tripAddBtn:'추가', tripNoStops:'이 날은 아직 계획이 없습니다.', tripNoIdeas:'가 보고 싶은 곳을 여기에 모아 두었다가 날짜를 정하세요.', tripStopTitle:'이름', tripStopDay:'날짜', tripStopTime:'시간', tripStopDuration:'머무는 시간(분)', tripStopNote:'메모', tripMarkVisited:'방문함으로 표시', tripMarkNotVisited:'방문 표시 해제', tripVisited:'방문함', tripLegWalk:'{dist}, 도보 약 {time}', tripLegTransit:'{dist}, 대중교통 약 {time}', tripLegCar:'{dist}, 자동차 약 {time}', tripLegTip:'거리로 어림한 값입니다. 눌러서 이동 수단을 바꾸세요.', tripMin:'{n}분', tripHourMin:'{h}시간 {m}분', tripHour:'{h}시간', tripDirections:'길찾기', tripToday:'오늘', tripNext:'다음', tripAllVisited:'오늘 계획한 곳을 모두 방문했습니다.', tripNothingToday:'오늘은 계획된 일정이 없습니다.', tripStops:'{n}곳', tripStopNeedsTitle:'이름을 입력하세요.', tabCalendar:'캘린더', tabHome:'홈', tabOverview:'개요', lblQuickNav:'바로가기', homeMorning:'좋은 아침이에요', complimentAnother:'다른 칭찬 보기', encourageAnother:'응원 하나 더', homeAfternoon:'좋은 오후예요', homeEvening:'좋은 저녁이에요', homeToday:'오늘', homeTodos:'할 일', homeTodosNone:'오늘 할 일이 없어요', homeAllDone:'오늘 할 일을 다 했어요', homeNextUp:'다음 일정', homeTodayWord:'오늘', homeStreak:'{n}일 연속', homeReading:'읽는 중', 
+    tabStudy:'한국어', tabReading:'독서', tabJobs:'구직', tripAllDays:'전체 일정', tripAddToDay:'장소 추가', tripAddIdeaBtn:'아이디어 추가', tripSortByTime:'시간순으로 정렬', tripBeforePrev:'위 장소보다 이른 시간으로 계획됨', tripLateText:'약 {time} 도착, 계획은 {plan}', tripAboutTime:'약 {time}', tripSheetMore:'일정 더 보기', tripSheetLess:'지도 더 보기', tripKindSight:'명소', tripKindMuseum:'박물관', tripKindFood:'식당', tripKindCafe:'카페', tripKindBar:'바', tripKindShop:'쇼핑', tripKindPark:'자연', tripKindStay:'숙소', tripKindTransport:'교통', tripKindOther:'기타', tripStopKind:'장소 종류', tripUseTime:'{time} 사용', tripDupOn:'이미 {day}에 있어요: {name}', tripDupShow:'보기', tripDupAdd:'다시 추가', tripStayAnchor:'매일 여기서 출발하고 돌아오기', tripFromStay:'{name}에서 출발', tripBackTo:'{name}(으)로 돌아가기', tripBkOnMap:'지도에 표시됨', tripOpen24:'24시간 영업', tripClosedAllDay:'휴무', tripDirFromPrev:'{name}에서 가는 길', tripOpenInMaps:'Google 지도에서 열기', tripStopLink:'링크', tripHoursTitle:'영업시간', tripCostTitle:'비용', tripCostTotal:'합계', tripCostAdd:'비용 추가', tripLinkInvalid:'웹 주소가 아닌 링크예요.', expForStop:'{name} 관련', tripLegWalkExact:'{dist}, 도보 {time}', tripLegTransitExact:'{dist}, 대중교통 {time}', tripLegCarExact:'{dist}, 자동차 {time}', tripModeWalk:'도보', tripModeTransit:'대중교통', tripModeCar:'자동차', tripLegHow:'가는 방법', tripClosedAt:'보통 이 시간에는 문을 닫습니다', tripClosedDay:'보통 이 요일에는 쉽니다', tripClosesAt:'보통 {time}에 문을 닫아 일정이 끝나기 전에 닫힙니다', tabTravel:'여행', travelSubPlan:'일정', tripShareHead:'보기 전용 링크', tripShareToggle:'링크가 있는 사람은 누구나 일정을 볼 수 있습니다', tripShareCopy:'링크 복사', tripShareQrAlt:'보기 전용 링크의 QR 코드', tripCanEdit:'편집 가능', tripViewOnly:'보기만 가능', travelSubBookings:'예약', tripBkPaste:'이메일 붙여넣기', tripBkAdd:'예약 추가', tripBkRead:'양식 채우기', tripBkPastePh:'예약 확인 이메일을 여기에 붙여넣으세요', tripBkNone:'아직 예약이 없습니다.', tripBkCopy:'코드 복사', tripBkDraftOf:'{total}건 중 {n}번째 예약', tripBkKind:'종류', tripBkCode:'예약 번호', tripBkNeedsTitle:'예약 이름을 입력하세요.', tripBkEndBeforeStart:'끝나는 시간이 시작 시간보다 앞서 있습니다.', tripBkReadNone:'붙여넣은 내용에서 예약 정보를 찾지 못했습니다. 양식을 직접 채워 주세요.', tripBkReadFound:'예약 {n}건을 찾았습니다. 저장하기 전에 하나씩 확인하세요.', tripBkReadFilled:'{n}개 항목을 채웠습니다. 저장하기 전에 확인하세요.', tripBkFlightN:'{n}편', tripBkSave:'저장', tripBkSkip:'건너뛰기', tripBkNights:'{n}박', tripBkFlight:'항공편', tripBkStay:'숙소', tripBkTrain:'기차', tripBkBus:'버스', tripBkCar:'렌터카', tripBkOther:'기타', tripBkDeparts:'출발', tripBkArrives:'도착', tripBkCheckIn:'체크인', tripBkCheckOut:'체크아웃', tripBkPickUp:'인수', tripBkDropOff:'반납', tripBkStarts:'시작', tripBkEnds:'종료', tripBkFrom:'출발지', tripBkTo:'도착지', tripBkAddress:'주소', tripBkPickUpAt:'인수 장소', tripBkDropOffAt:'반납 장소', tripBkWhere:'장소', lblTripDestination:'여행지', lblTripTimeZone:'시간대', lblTripCover:'커버 사진', tripCoverRemove:'사진 삭제', tripCoverChoose:'사진 선택', tripMadeBy:'만든 사람: {name}', tripIdeas:'아이디어', tripDayN:'{n}일차', tripDayOf:'{total}일 중 {n}일차', tripStartsIn:'{n}일 후 시작', tripEnded:'끝난 여행입니다', tripAddPlaceholder:'장소나 일정 추가', tripAddIdeaPlaceholder:'아이디어 추가', tripAddBtn:'추가', tripNoStops:'이 날은 아직 계획이 없습니다.', tripNoIdeas:'가 보고 싶은 곳을 여기에 모아 두었다가 날짜를 정하세요.', tripStopTitle:'이름', tripStopDay:'날짜', tripStopTime:'시간', tripStopDuration:'머무는 시간(분)', tripStopNote:'메모', tripMarkVisited:'방문함으로 표시', tripMarkNotVisited:'방문 표시 해제', tripVisited:'방문함', tripLegWalk:'{dist}, 도보 약 {time}', tripLegTransit:'{dist}, 대중교통 약 {time}', tripLegCar:'{dist}, 자동차 약 {time}', tripLegTip:'거리로 어림한 값입니다. 눌러서 이동 수단을 바꾸세요.', tripMin:'{n}분', tripHourMin:'{h}시간 {m}분', tripHour:'{h}시간', tripDirections:'길찾기', tripToday:'오늘', tripNext:'다음', tripAllVisited:'오늘 계획한 곳을 모두 방문했습니다.', tripNothingToday:'오늘은 계획된 일정이 없습니다.', tripStops:'{n}곳', tripStopNeedsTitle:'이름을 입력하세요.', tabCalendar:'캘린더', tabHome:'홈', tabOverview:'개요', lblQuickNav:'바로가기', homeMorning:'좋은 아침이에요', complimentAnother:'다른 칭찬 보기', encourageAnother:'응원 하나 더', homeAfternoon:'좋은 오후예요', homeEvening:'좋은 저녁이에요', homeToday:'오늘', homeTodos:'할 일', homeTodosNone:'오늘 할 일이 없어요', homeAllDone:'오늘 할 일을 다 했어요', homeNextUp:'다음 일정', homeTodayWord:'오늘', homeStreak:'{n}일 연속', homeReading:'읽는 중', 
     leaderboard:'순위표', lbRank:'#', lbName:'이름', lbStreak:'연속', lbWeek:'이번 주', lbTotal:'총합',
     logStudy:'공부 시간 기록', date:'날짜', activity:'활동', hours:'시간', addSession:'기록 추가',
     studyHint:'본인 계정에만 기록됩니다.',
@@ -15111,7 +15137,7 @@ const I18N = {
     noteMenuText:'Chữ', noteFont:'Phông chữ', noteFontDefaultIs:'Mặc định ({font})', noteFontSetDefault:'Phông chữ mặc định', noteFontDefaultHint:'Chữ không có phông riêng sẽ dùng phông này, trong mọi ghi chú trên thiết bị này.', noteLineSpacingCustom:'Tùy chỉnh', noteLineSpacingApply:'Áp dụng', noteTocInsertBtn:'Mục lục', noteTocUpdateBtn:'Cập nhật mục lục', noteGoHeading:'Đi tới tiêu đề', noteMenuPara:'Đoạn văn', noteMenuInsert:'Chèn', noteStrike:'Gạch ngang', noteClean:'Xóa định dạng', noteVideo:'Video', noteAlign:'Căn lề', noteAlignLeft:'Căn trái', noteAlignCenter:'Căn giữa', noteAlignRight:'Căn phải', noteAlignJustify:'Căn đều hai bên', noteIndent:'Thụt lề', noteIndentLess:'Giảm thụt lề', noteIndentMore:'Tăng thụt lề', noteImgLayout:'Tùy chọn bố cục', noteImgInline:'Cùng dòng với văn bản', noteImgWrapping:'Văn bản bao quanh', noteImgSquare:'Hình vuông', noteImgTight:'Khít', noteImgTopBottom:'Trên và dưới', noteImgBehind:'Sau văn bản', noteImgFront:'Trước văn bản', noteImgSide:'Vị trí', noteImgLeft:'Trái', noteImgCenter:'Giữa', noteImgRight:'Phải', noteImgMoveHint:'Kéo hình để di chuyển.', noteImgMoveHintTouch:'Nhấn giữ hình rồi di chuyển.', noteImgDraw:'Vẽ lên hình',
     signIn:'Đăng nhập', authLastUsed:'Dùng gần đây', signUp:'Đăng ký', yourName:'Tên của bạn', email:'Email', password:'Mật khẩu', createAccount:'Tạo tài khoản',
     signOut:'Đăng xuất',
-    tabStudy:'Tiếng Hàn', tabReading:'Đọc sách', tabJobs:'Xin việc', tripAllDays:'Tất cả các ngày', tripAddToDay:'Thêm điểm dừng', tripAddIdeaBtn:'Thêm ý tưởng', tripSortByTime:'Xếp theo giờ', tripBeforePrev:'Sớm hơn điểm dừng phía trên', tripLateText:'Đến khoảng {time}, dự kiến {plan}', tripAboutTime:'khoảng {time}', tripSheetMore:'Xem thêm lịch trình', tripSheetLess:'Xem thêm bản đồ', tripKindSight:'Điểm tham quan', tripKindMuseum:'Bảo tàng', tripKindFood:'Ăn uống', tripKindCafe:'Cà phê', tripKindBar:'Quán bar', tripKindShop:'Mua sắm', tripKindPark:'Thiên nhiên', tripKindStay:'Lưu trú', tripKindTransport:'Di chuyển', tripKindOther:'Khác', tripStopKind:'Loại địa điểm', tripUseTime:'Dùng {time}', tripDupOn:'Đã có ở {day}: {name}', tripDupShow:'Xem', tripDupAdd:'Thêm lần nữa', tripStayAnchor:'Mỗi ngày bắt đầu và kết thúc ở đây', tripFromStay:'Từ {name}', tripBackTo:'Về {name}', tripBkOnMap:'Có trên bản đồ', tripOpen24:'Mở cửa 24 giờ', tripClosedAllDay:'Đóng cửa', tripDirFromPrev:'Chỉ đường từ {name}', tripOpenInMaps:'Mở trong Google Maps', tripStopLink:'Liên kết', tripHoursTitle:'Giờ mở cửa', tripCostTitle:'Chi phí', tripCostTotal:'Tổng', tripCostAdd:'Thêm chi phí', tripLinkInvalid:'Liên kết này không phải địa chỉ web.', expForStop:'Cho {name}', tripLegWalkExact:'{dist}, đi bộ {time}', tripLegTransitExact:'{dist}, phương tiện công cộng {time}', tripLegCarExact:'{dist}, ô tô {time}', tripModeWalk:'Đi bộ', tripModeTransit:'Phương tiện công cộng', tripModeCar:'Ô tô', tripLegHow:'Cách đi', tripClosedAt:'Thường đóng cửa vào giờ này', tripClosedDay:'Thường đóng cửa vào thứ này', tripClosesAt:'Thường đóng cửa lúc {time}, trước khi điểm dừng này kết thúc', tabTravel:'Du lịch', travelSubPlan:'Lịch trình', tripShareHead:'Liên kết chỉ xem', tripShareToggle:'Ai có liên kết đều xem được lịch trình', tripShareCopy:'Sao chép liên kết', tripShareQrAlt:'Mã QR của liên kết chỉ xem', tripCanEdit:'Được chỉnh sửa', tripViewOnly:'Chỉ xem', travelSubBookings:'Đặt chỗ', tripBkPaste:'Dán email', tripBkAdd:'Thêm đặt chỗ', tripBkRead:'Điền vào biểu mẫu', tripBkPastePh:'Dán email xác nhận vào đây', tripBkNone:'Chưa có đặt chỗ nào.', tripBkCopy:'Sao chép mã', tripBkDraftOf:'Đặt chỗ {n}/{total}', tripBkKind:'Loại', tripBkCode:'Mã đặt chỗ', tripBkNeedsTitle:'Hãy đặt tên cho đặt chỗ.', tripBkEndBeforeStart:'Thời điểm kết thúc đang ở trước thời điểm bắt đầu.', tripBkReadNone:'Không tìm thấy thông tin đặt chỗ trong đoạn văn bản đó. Hãy tự điền vào biểu mẫu.', tripBkReadFound:'Đã tìm thấy {n} đặt chỗ. Hãy kiểm tra từng cái trước khi lưu.', tripBkReadFilled:'Đã điền {n} mục. Hãy kiểm tra trước khi lưu.', tripBkFlightN:'Chuyến bay {n}', tripBkSave:'Lưu', tripBkSkip:'Bỏ qua', tripBkNights:'{n} đêm', tripBkFlight:'Chuyến bay', tripBkStay:'Chỗ ở', tripBkTrain:'Tàu hỏa', tripBkBus:'Xe buýt', tripBkCar:'Xe thuê', tripBkOther:'Khác', tripBkDeparts:'Khởi hành', tripBkArrives:'Đến nơi', tripBkCheckIn:'Nhận phòng', tripBkCheckOut:'Trả phòng', tripBkPickUp:'Nhận xe', tripBkDropOff:'Trả xe', tripBkStarts:'Bắt đầu', tripBkEnds:'Kết thúc', tripBkFrom:'Từ', tripBkTo:'Đến', tripBkAddress:'Địa chỉ', tripBkPickUpAt:'Nơi nhận xe', tripBkDropOffAt:'Nơi trả xe', tripBkWhere:'Địa điểm', lblTripDestination:'Điểm đến', lblTripTimeZone:'Múi giờ', lblTripCover:'Ảnh bìa', tripCoverRemove:'Xóa ảnh', tripCoverChoose:'Chọn ảnh', tripIdeas:'Ý tưởng', tripDayN:'Ngày {n}', tripDayOf:'Ngày {n}/{total}', tripStartsIn:'Bắt đầu sau {n} ngày', tripEnded:'Chuyến đi đã kết thúc', tripAddPlaceholder:'Thêm địa điểm hoặc điểm dừng', tripAddIdeaPlaceholder:'Thêm ý tưởng', tripAddBtn:'Thêm', tripNoStops:'Chưa có kế hoạch cho ngày này.', tripNoIdeas:'Những nơi bạn muốn ghé sẽ nằm ở đây cho đến khi được xếp ngày.', tripStopTitle:'Tên', tripStopDay:'Ngày', tripStopTime:'Giờ', tripStopDuration:'Số phút ở đó', tripStopNote:'Ghi chú', tripMarkVisited:'Đánh dấu đã ghé', tripMarkNotVisited:'Bỏ đánh dấu đã ghé', tripVisited:'Đã ghé', tripLegWalk:'{dist}, đi bộ khoảng {time}', tripLegTransit:'{dist}, phương tiện công cộng khoảng {time}', tripLegCar:'{dist}, ô tô khoảng {time}', tripLegTip:'Ước tính theo khoảng cách. Nhấn để đổi cách di chuyển.', tripMin:'{n} phút', tripHourMin:'{h} giờ {m} phút', tripHour:'{h} giờ', tripDirections:'Chỉ đường', tripToday:'Hôm nay', tripNext:'Tiếp theo', tripAllVisited:'Bạn đã ghé hết những nơi đã định cho hôm nay.', tripNothingToday:'Hôm nay chưa có kế hoạch nào.', tripStops:'{n} điểm dừng', tripStopNeedsTitle:'Hãy đặt tên cho điểm dừng.', tabCalendar:'Lịch', tabHome:'Trang chủ', tabOverview:'Tổng quan', lblQuickNav:'Đi đến', homeMorning:'Chào buổi sáng', complimentAnother:'Xem lời khen khác', encourageAnother:'Thêm lời động viên', homeAfternoon:'Chào buổi chiều', homeEvening:'Chào buổi tối', homeToday:'Hôm nay', homeTodos:'Việc cần làm', homeTodosNone:'Hôm nay không có việc gì', homeAllDone:'Đã xong hết hôm nay', homeNextUp:'Sắp tới', homeTodayWord:'Hôm nay', homeStreak:'Chuỗi {n} ngày', homeReading:'Đang đọc', 
+    tabStudy:'Tiếng Hàn', tabReading:'Đọc sách', tabJobs:'Xin việc', tripAllDays:'Tất cả các ngày', tripAddToDay:'Thêm điểm dừng', tripAddIdeaBtn:'Thêm ý tưởng', tripSortByTime:'Xếp theo giờ', tripBeforePrev:'Sớm hơn điểm dừng phía trên', tripLateText:'Đến khoảng {time}, dự kiến {plan}', tripAboutTime:'khoảng {time}', tripSheetMore:'Xem thêm lịch trình', tripSheetLess:'Xem thêm bản đồ', tripKindSight:'Điểm tham quan', tripKindMuseum:'Bảo tàng', tripKindFood:'Ăn uống', tripKindCafe:'Cà phê', tripKindBar:'Quán bar', tripKindShop:'Mua sắm', tripKindPark:'Thiên nhiên', tripKindStay:'Lưu trú', tripKindTransport:'Di chuyển', tripKindOther:'Khác', tripStopKind:'Loại địa điểm', tripUseTime:'Dùng {time}', tripDupOn:'Đã có ở {day}: {name}', tripDupShow:'Xem', tripDupAdd:'Thêm lần nữa', tripStayAnchor:'Mỗi ngày bắt đầu và kết thúc ở đây', tripFromStay:'Từ {name}', tripBackTo:'Về {name}', tripBkOnMap:'Có trên bản đồ', tripOpen24:'Mở cửa 24 giờ', tripClosedAllDay:'Đóng cửa', tripDirFromPrev:'Chỉ đường từ {name}', tripOpenInMaps:'Mở trong Google Maps', tripStopLink:'Liên kết', tripHoursTitle:'Giờ mở cửa', tripCostTitle:'Chi phí', tripCostTotal:'Tổng', tripCostAdd:'Thêm chi phí', tripLinkInvalid:'Liên kết này không phải địa chỉ web.', expForStop:'Cho {name}', tripLegWalkExact:'{dist}, đi bộ {time}', tripLegTransitExact:'{dist}, phương tiện công cộng {time}', tripLegCarExact:'{dist}, ô tô {time}', tripModeWalk:'Đi bộ', tripModeTransit:'Phương tiện công cộng', tripModeCar:'Ô tô', tripLegHow:'Cách đi', tripClosedAt:'Thường đóng cửa vào giờ này', tripClosedDay:'Thường đóng cửa vào thứ này', tripClosesAt:'Thường đóng cửa lúc {time}, trước khi điểm dừng này kết thúc', tabTravel:'Du lịch', travelSubPlan:'Lịch trình', tripShareHead:'Liên kết chỉ xem', tripShareToggle:'Ai có liên kết đều xem được lịch trình', tripShareCopy:'Sao chép liên kết', tripShareQrAlt:'Mã QR của liên kết chỉ xem', tripCanEdit:'Được chỉnh sửa', tripViewOnly:'Chỉ xem', travelSubBookings:'Đặt chỗ', tripBkPaste:'Dán email', tripBkAdd:'Thêm đặt chỗ', tripBkRead:'Điền vào biểu mẫu', tripBkPastePh:'Dán email xác nhận vào đây', tripBkNone:'Chưa có đặt chỗ nào.', tripBkCopy:'Sao chép mã', tripBkDraftOf:'Đặt chỗ {n}/{total}', tripBkKind:'Loại', tripBkCode:'Mã đặt chỗ', tripBkNeedsTitle:'Hãy đặt tên cho đặt chỗ.', tripBkEndBeforeStart:'Thời điểm kết thúc đang ở trước thời điểm bắt đầu.', tripBkReadNone:'Không tìm thấy thông tin đặt chỗ trong đoạn văn bản đó. Hãy tự điền vào biểu mẫu.', tripBkReadFound:'Đã tìm thấy {n} đặt chỗ. Hãy kiểm tra từng cái trước khi lưu.', tripBkReadFilled:'Đã điền {n} mục. Hãy kiểm tra trước khi lưu.', tripBkFlightN:'Chuyến bay {n}', tripBkSave:'Lưu', tripBkSkip:'Bỏ qua', tripBkNights:'{n} đêm', tripBkFlight:'Chuyến bay', tripBkStay:'Chỗ ở', tripBkTrain:'Tàu hỏa', tripBkBus:'Xe buýt', tripBkCar:'Xe thuê', tripBkOther:'Khác', tripBkDeparts:'Khởi hành', tripBkArrives:'Đến nơi', tripBkCheckIn:'Nhận phòng', tripBkCheckOut:'Trả phòng', tripBkPickUp:'Nhận xe', tripBkDropOff:'Trả xe', tripBkStarts:'Bắt đầu', tripBkEnds:'Kết thúc', tripBkFrom:'Từ', tripBkTo:'Đến', tripBkAddress:'Địa chỉ', tripBkPickUpAt:'Nơi nhận xe', tripBkDropOffAt:'Nơi trả xe', tripBkWhere:'Địa điểm', lblTripDestination:'Điểm đến', lblTripTimeZone:'Múi giờ', lblTripCover:'Ảnh bìa', tripCoverRemove:'Xóa ảnh', tripCoverChoose:'Chọn ảnh', tripMadeBy:'Người tạo: {name}', tripIdeas:'Ý tưởng', tripDayN:'Ngày {n}', tripDayOf:'Ngày {n}/{total}', tripStartsIn:'Bắt đầu sau {n} ngày', tripEnded:'Chuyến đi đã kết thúc', tripAddPlaceholder:'Thêm địa điểm hoặc điểm dừng', tripAddIdeaPlaceholder:'Thêm ý tưởng', tripAddBtn:'Thêm', tripNoStops:'Chưa có kế hoạch cho ngày này.', tripNoIdeas:'Những nơi bạn muốn ghé sẽ nằm ở đây cho đến khi được xếp ngày.', tripStopTitle:'Tên', tripStopDay:'Ngày', tripStopTime:'Giờ', tripStopDuration:'Số phút ở đó', tripStopNote:'Ghi chú', tripMarkVisited:'Đánh dấu đã ghé', tripMarkNotVisited:'Bỏ đánh dấu đã ghé', tripVisited:'Đã ghé', tripLegWalk:'{dist}, đi bộ khoảng {time}', tripLegTransit:'{dist}, phương tiện công cộng khoảng {time}', tripLegCar:'{dist}, ô tô khoảng {time}', tripLegTip:'Ước tính theo khoảng cách. Nhấn để đổi cách di chuyển.', tripMin:'{n} phút', tripHourMin:'{h} giờ {m} phút', tripHour:'{h} giờ', tripDirections:'Chỉ đường', tripToday:'Hôm nay', tripNext:'Tiếp theo', tripAllVisited:'Bạn đã ghé hết những nơi đã định cho hôm nay.', tripNothingToday:'Hôm nay chưa có kế hoạch nào.', tripStops:'{n} điểm dừng', tripStopNeedsTitle:'Hãy đặt tên cho điểm dừng.', tabCalendar:'Lịch', tabHome:'Trang chủ', tabOverview:'Tổng quan', lblQuickNav:'Đi đến', homeMorning:'Chào buổi sáng', complimentAnother:'Xem lời khen khác', encourageAnother:'Thêm lời động viên', homeAfternoon:'Chào buổi chiều', homeEvening:'Chào buổi tối', homeToday:'Hôm nay', homeTodos:'Việc cần làm', homeTodosNone:'Hôm nay không có việc gì', homeAllDone:'Đã xong hết hôm nay', homeNextUp:'Sắp tới', homeTodayWord:'Hôm nay', homeStreak:'Chuỗi {n} ngày', homeReading:'Đang đọc', 
     leaderboard:'Bảng xếp hạng', lbRank:'#', lbName:'Tên', lbStreak:'Chuỗi ngày', lbWeek:'Tuần này', lbTotal:'Tổng cộng',
     logStudy:'Ghi lại buổi học', date:'Ngày', activity:'Hoạt động', hours:'Số giờ', addSession:'Thêm buổi học',
     studyHint:'Chỉ ghi vào tài khoản của bạn.',
@@ -25037,6 +25063,9 @@ function shareKeyAt(target, touch){
   // On touch a hold on a note that can be moved lifts it; the send menu
   // opens when it is let go without moving (wireNoteLongPress).
   if(touch && noteLongPressTarget(target)) return null;
+  // The same for a trip's square: the hold lifts it to move, and letting go
+  // without moving opens this menu (wireTripCardLongPress).
+  if(touch && target.closest('#expVacationSwitcher .trip-card')) return null;
   if(el.dataset.share) return el.dataset.share;
   if(el.matches('.todo-row')){
     // On touch a hold on your own to-do picks it up to drag; its Edit panel
@@ -65138,7 +65167,10 @@ function tripCardHue(name){
 function renderExpVacationSwitcher(){
   const wrap = document.getElementById('expVacationSwitcher');
   if(!wrap) return;
-  const accepted = expVacations.filter(v=>v.myStatus==='accepted' && !v.archived);
+  // A square being carried is not redrawn out from under the finger; the row
+  // is drawn once it is put down.
+  if(tripCardDrag){ tripCardDrag.redraw = true; return; }
+  const accepted = tripCardOrdered(expVacations.filter(v=>v.myStatus==='accepted' && !v.archived));
   // Realtime redraws this every few hundred milliseconds of echo, so the row
   // keeps where it was scrolled to.
   const keepLeft = wrap.scrollLeft;
@@ -65149,19 +65181,25 @@ function renderExpVacationSwitcher(){
   // picture.
   const editTip = escapeHtml(t('editBtn'));
   const askTip = escapeHtml(t('tripCoverChoose'));
+  const gripTip = escapeHtml(t('noteDragTip'));
   wrap.innerHTML = accepted.map(v=>{
     const id = escapeHtml(String(v.id));
     const on = v.id === expActiveVacationId;
     const uploading = tripCardUploads[v.id];
     const cover = uploading || tripCoverUrl(v);
     const canEdit = tripCanEdit(v);
+    const maker = v.created_by ? nameFor(v.created_by) : '';
+    const makerCol = v.created_by ? colorForUser(v.created_by) : '';
+    const makerTip = maker ? escapeHtml(t('tripMadeBy').replace('{name}', maker)) : '';
     return `<div class="trip-card${on ? ' active' : ''}${cover ? ' has-cover' : ''}${uploading ? ' uploading' : ''}" data-id="${id}" data-share="trip:${id}">
       <button type="button" class="trip-card-main" data-id="${id}" aria-pressed="${on ? 'true' : 'false'}">
         <span class="trip-card-name">${escapeHtml(v.name)}</span>
         ${v.date_start && v.date_end ? `<span class="trip-card-when">${escapeHtml(tripRangeText(v))}</span>` : ''}
       </button>
+      <button type="button" class="trip-card-grip" data-id="${id}" title="${gripTip}" aria-label="${gripTip}">${ICON.grip(16)}</button>
       ${!cover && !canEdit ? `<span class="trip-card-mark" aria-hidden="true">${ICON.plane(22)}</span>` : ''}
       ${!cover && canEdit ? `<label class="trip-card-ask" for="tripCardCoverInput" data-id="${id}" tabindex="0">${ICON.image(26)}<span>${askTip}</span></label>` : ''}
+      ${maker ? `<span class="trip-card-who" data-id="${id}" role="img" aria-label="${makerTip}" title="${makerTip}" style="--who:${escapeHtml(makerCol)};--who-ink:${escapeHtml(textColorFor(makerCol))}">${escapeHtml(whoInitial(maker))}</span>` : ''}
       ${canEdit ? `<button type="button" class="trip-card-edit" data-id="${id}" title="${editTip}" aria-label="${editTip}">${ICON.pencil(13)}</button>` : ''}
     </div>`;
   }).join('') || `<span class="hint">${escapeHtml(t('expNoVacationsHint'))}</span>`;
@@ -65171,11 +65209,30 @@ function renderExpVacationSwitcher(){
     if(cover) card.style.setProperty('--cover', `url("${cover.replace(/"/g, '%22')}")`);
     else if(v) card.style.setProperty('--h', String(tripCardHue(v.name)));
   });
-  wrap.querySelectorAll('.trip-card-main').forEach(btn=>{
+  wrap.querySelectorAll('.trip-card-main, .trip-card-who').forEach(btn=>{
     btn.addEventListener('click', ()=> switchActiveVacation(btn.dataset.id));
   });
   wrap.querySelectorAll('.trip-card-edit').forEach(btn=>{
     btn.addEventListener('click', ()=> openNewVacationModal(expVacations.find(v=> String(v.id) === btn.dataset.id)));
+  });
+  wrap.querySelectorAll('.trip-card-grip').forEach(grip=>{
+    grip.addEventListener('pointerdown', e=>{
+      if(e.pointerType !== 'mouse' || e.button !== 0) return;
+      e.preventDefault();
+      tripCardDragBegin(grip.closest('.trip-card'), e.clientX, e.clientY, false);
+    });
+    // From the keyboard the grip moves its square one place left or right.
+    grip.addEventListener('keydown', e=>{
+      if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const ids = tripCardIds();
+      const i = ids.indexOf(grip.dataset.id);
+      const j = i + (e.key === 'ArrowLeft' ? -1 : 1);
+      if(i === -1 || j < 0 || j >= ids.length) return;
+      tripCardMove(grip.dataset.id, e.key === 'ArrowLeft' ? ids[j] : (ids[j + 1] || null));
+      const again = wrap.querySelector('.trip-card-grip[data-id="' + CSS.escape(grip.dataset.id) + '"]');
+      if(again) again.focus();
+    });
   });
   wrap.querySelectorAll('.trip-card-ask').forEach(ask=>{
     ask.addEventListener('click', ()=>{ tripCardCoverFor = ask.dataset.id; });
@@ -65222,6 +65279,170 @@ document.getElementById('tripCardCoverInput').addEventListener('change', async e
     renderExpenditure();
   }
 });
+// ---- The trips' squares: in date order, or in the order dragged by hand ----
+// Newest on the left (real-user request, 9 Dec: "be (by default) ordered by
+// date, newest furthest to the left"), by the day a trip starts; a trip with
+// no dates goes after the dated ones. An order dragged by hand ("be pullable
+// to move them around") is kept on this device, like the other display
+// choices, and a trip it has not seen yet slots in by its date.
+function tripCardByDate(a, b){
+  const d = String(b.date_start || '').localeCompare(String(a.date_start || ''));
+  return d || String(b.created_at || '').localeCompare(String(a.created_at || ''));
+}
+function tripCardOrderKey(){ return 'tripCardOrder_v1:' + (currentUser ? currentUser.id : 'guest-local'); }
+function tripCardOrdered(list){
+  const byDate = list.slice().sort(tripCardByDate);
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(tripCardOrderKey()) || '[]'); } catch(e){}
+  if(!Array.isArray(saved) || !saved.length) return byDate;
+  const at = new Map(saved.map((id, i)=> [String(id), i]));
+  const out = byDate.filter(v=> at.has(String(v.id))).sort((a, b)=> at.get(String(a.id)) - at.get(String(b.id)));
+  byDate.filter(v=> !at.has(String(v.id))).forEach(v=>{
+    const i = out.findIndex(o=> tripCardByDate(v, o) < 0);
+    if(i === -1) out.push(v); else out.splice(i, 0, v);
+  });
+  return out;
+}
+function tripCardIds(){
+  const wrap = document.getElementById('expVacationSwitcher');
+  return wrap ? Array.from(wrap.querySelectorAll('.trip-card')).map(c=> c.dataset.id) : [];
+}
+// Puts a trip before another (null: at the end) and keeps the whole row's
+// order from then on.
+function tripCardMove(id, beforeId){
+  const ids = tripCardIds().filter(x=> x !== id);
+  const at = beforeId === null ? -1 : ids.indexOf(beforeId);
+  ids.splice(at === -1 ? ids.length : at, 0, id);
+  try { localStorage.setItem(tripCardOrderKey(), JSON.stringify(ids)); } catch(e){}
+  renderExpVacationSwitcher();
+}
+var tripCardDrag = null;
+// The gap the square would go into: before the first square whose middle is
+// right of the pointer. Where it already is shows no line.
+function tripCardDropAt(x){
+  const d = tripCardDrag;
+  const cards = Array.from(d.wrap.querySelectorAll('.trip-card')).filter(c=> c !== d.card);
+  const before = cards.find(c=>{ const b = c.getBoundingClientRect(); return x < b.left + b.width / 2; }) || null;
+  d.target = before ? before.dataset.id : null;
+  const ids = tripCardIds();
+  const i = ids.indexOf(d.id);
+  const same = d.target === null ? i === ids.length - 1 : ids[i + 1] === d.target;
+  if(!d.line){ d.line = document.createElement('div'); d.line.className = 'trip-card-drop'; d.wrap.appendChild(d.line); }
+  d.line.hidden = same;
+  const ref = before || cards[cards.length - 1];
+  if(same || !ref) return;
+  // Half the row's 12px gap either side of a square.
+  d.line.style.left = (before ? ref.offsetLeft - 6 : ref.offsetLeft + ref.offsetWidth + 6) + 'px';
+  d.line.style.top = ref.offsetTop + 'px';
+  d.line.style.height = ref.offsetHeight + 'px';
+}
+// Near either end of the row it scrolls, so a square can be carried to a
+// trip that is off screen.
+function tripCardAutoScroll(){
+  const d = tripCardDrag;
+  if(!d) return;
+  const r = d.wrap.getBoundingClientRect();
+  const edge = 44;
+  let v = 0;
+  if(d.px < r.left + edge) v = -Math.ceil((r.left + edge - d.px) / 4);
+  else if(d.px > r.right - edge) v = Math.ceil((d.px - (r.right - edge)) / 4);
+  if(v){
+    const was = d.wrap.scrollLeft;
+    d.wrap.scrollLeft = was + v;
+    if(d.wrap.scrollLeft !== was) tripCardDropAt(d.px);
+  }
+  d.raf = requestAnimationFrame(tripCardAutoScroll);
+}
+function tripCardDragBegin(card, x, y, touch){
+  if(!card || tripCardDrag) return;
+  const wrap = document.getElementById('expVacationSwitcher');
+  const r = card.getBoundingClientRect();
+  const ghost = card.cloneNode(true);
+  ghost.classList.add('trip-card-ghost');
+  ghost.removeAttribute('data-share');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.style.width = r.width + 'px';
+  ghost.style.height = r.height + 'px';
+  document.body.appendChild(ghost);
+  card.classList.add('dragging');
+  document.body.classList.add('trip-card-dragging');
+  tripCardDrag = { id: card.dataset.id, card, wrap, ghost, line: null, target: null, touch, moved: false,
+    x0: x, y0: y, dx: x - r.left, dy: y - r.top, px: x, raf: 0, redraw: false };
+  tripCardDragMove(x, y);
+  tripCardAutoScroll();
+}
+function tripCardDragMove(x, y){
+  const d = tripCardDrag;
+  if(!d) return;
+  if(Math.hypot(x - d.x0, y - d.y0) >= LIFT_SLOP_PX) d.moved = true;
+  d.px = x;
+  d.ghost.style.transform = `translate(${Math.round(x - d.dx)}px, ${Math.round(y - d.dy)}px)`;
+  tripCardDropAt(x);
+}
+function tripCardDragEnd(cancel){
+  const d = tripCardDrag;
+  if(!d) return null;
+  tripCardDrag = null;
+  cancelAnimationFrame(d.raf);
+  d.ghost.remove();
+  const into = !cancel && d.moved && d.line && !d.line.hidden;
+  if(d.line) d.line.remove();
+  d.card.classList.remove('dragging');
+  document.body.classList.remove('trip-card-dragging');
+  if(into) tripCardMove(d.id, d.target);
+  else if(d.redraw) renderExpVacationSwitcher();
+  return d;
+}
+document.addEventListener('pointermove', e=>{ if(tripCardDrag && !tripCardDrag.touch) tripCardDragMove(e.clientX, e.clientY); });
+document.addEventListener('pointerup', ()=>{ if(tripCardDrag && !tripCardDrag.touch) tripCardDragEnd(false); });
+document.addEventListener('keydown', e=>{ if(tripCardDrag && e.key === 'Escape'){ e.preventDefault(); tripCardDragEnd(true); } });
+(function wireTripCardLongPress(){
+  const wrap = document.getElementById('expVacationSwitcher');
+  if(!wrap) return;
+  let hold = null;
+  wrap.addEventListener('touchstart', e=>{
+    if(hold){ clearTimeout(hold.timer); hold = null; }
+    if(e.touches.length !== 1 || tripCardDrag) return;
+    const t0 = e.touches[0];
+    if(t0.clientX <= EDGE_BACK_PX) return;
+    const card = e.target.closest('.trip-card');
+    if(!card || e.target.closest('.trip-card-edit, .trip-card-grip')) return;
+    hold = { x: t0.clientX, y: t0.clientY, timer: setTimeout(()=>{
+      const h = hold;
+      hold = null;
+      if(!h || tripCardDrag || !card.isConnected) return;
+      tripCardDragBegin(card, h.x, h.y, true);
+      try { if(navigator.vibrate) navigator.vibrate(8); } catch(err){}
+    }, LIFT_HOLD_MS) };
+  }, { passive: true });
+  document.addEventListener('touchmove', e=>{
+    const t0 = e.touches[0];
+    if(!t0) return;
+    if(hold){
+      if(Math.hypot(t0.clientX - hold.x, t0.clientY - hold.y) >= LIFT_SLOP_PX){ clearTimeout(hold.timer); hold = null; }
+      return;
+    }
+    if(!tripCardDrag || !tripCardDrag.touch) return;
+    e.preventDefault();
+    tripCardDragMove(t0.clientX, t0.clientY);
+  }, { passive: false });
+  const end = e=>{
+    if(hold){ clearTimeout(hold.timer); hold = null; }
+    if(!tripCardDrag || !tripCardDrag.touch) return;
+    if(e.cancelable) e.preventDefault();
+    const d = tripCardDragEnd(e.type === 'touchcancel');
+    // Held and let go without moving: the send menu, which is what a hold
+    // on a square opened before the squares could be moved.
+    if(d && !d.moved && e.type !== 'touchcancel'){
+      const key = shareKeyAt(d.card, false);
+      if(key) openShareMenu(key, d.x0, d.y0);
+    }
+  };
+  document.addEventListener('touchend', end, { passive: false });
+  document.addEventListener('touchcancel', end);
+  document.addEventListener('contextmenu', e=>{ if(hold || (tripCardDrag && tripCardDrag.touch)) e.preventDefault(); }, true);
+})();
+
 // Pressing the trip you are already on LETS GO of it. With two trips you can
 // always leave one by picking the other; with one there was no way off it at
 // all (real-user report: "when there is only 1, I can't unselect it"). It is
