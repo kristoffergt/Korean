@@ -201,3 +201,77 @@ export function parseYonseiBoardHtml(html: string, maxItems = 1000): BoardItem[]
   }
   return items.sort(compareDateDesc);
 }
+
+// ---- One notice's own page (?mode=view&articleNo=N) ----
+//
+// The page lays a notice out as a run of <dl class="board-write-box ...">
+// boxes: Title (a <span class="category"> then the text), Date, Writer, the
+// body (<div class="fr-view"> from the site's editor) and, when there are
+// any, Attachments (<a class="file-down-btn <ext>" href="?mode=download&
+// articleNo=N&attachNo=M">name</a>). Checked against the live board on
+// 9 Dec 2026 (articles 486099, 486693). Only the body keeps its markup; the
+// app runs it through DOMPurify before showing it.
+export type BoardFile = { no: string; name: string; ext: string };
+export type BoardArticle = {
+  articleNo: string;
+  title: string;
+  category: string;
+  date: string;
+  writer: string;
+  html: string;
+  files: BoardFile[];
+  link: string;
+};
+
+function boxText(html: string, label: string): string {
+  const re = new RegExp("<dt>\\s*" + label + "\\s*</dt>\\s*<dd>([\\s\\S]*?)</dd>", "i");
+  const m = re.exec(html);
+  return m ? m[1] : "";
+}
+
+// Relative image and link addresses in the body point at Yonsei's site.
+function absolutizeBody(html: string): string {
+  return html.replace(/\b(src|href)="(?!https?:|mailto:|tel:|data:|#)([^"]*)"/gi, (_m, attr, url) =>
+    `${attr}="${absolutize(url.replace(/&amp;/g, "&"))}"`
+  );
+}
+
+export function parseYonseiArticleHtml(html: string, articleNo: string): BoardArticle | null {
+  const titleInner = boxText(html, "Title");
+  if (!titleInner) return null;
+  const catM = /<span\b[^>]*class="[^"]*category[^"]*"[^>]*>([\s\S]*?)<\/span>/i.exec(titleInner);
+  const category = catM ? decodeEntities(catM[1].replace(TAG_RE, "")).replace(/^\s*\[|\]\s*$/g, "").trim() : "";
+  const title = decodeEntities(titleInner.replace(/<span\b[^>]*class="[^"]*category[^"]*"[^>]*>[\s\S]*?<\/span>/i, " ").replace(TAG_RE, " "))
+    .replace(/\s+/g, " ").trim();
+  const dateM = /<dd>\s*(\d{4}\.\d{2}\.\d{2})\s*<\/dd>/.exec(html);
+  const writer = decodeEntities(boxText(html, "Writer").replace(TAG_RE, " ")).replace(/\s+/g, " ").trim();
+  // The body runs from the editor's block to the end of its own box, which
+  // is where the next box (Attachments) or the end of the notice begins.
+  let body = "";
+  const start = html.indexOf('<div class="fr-view">');
+  if (start >= 0) {
+    let end = html.indexOf('<dl class="board-write-box', start);
+    if (end < 0) end = html.indexOf('<div class="board-btn', start);
+    if (end < 0) end = Math.min(html.length, start + 200000);
+    body = html.slice(start, end).replace(/<\/dd>\s*<\/dl>\s*$/i, "").trim();
+    body = body.replace(/<script\b[\s\S]*?<\/script>/gi, "").replace(/<style\b[\s\S]*?<\/style>/gi, "");
+    body = absolutizeBody(body);
+  }
+  const files: BoardFile[] = [];
+  const fileRe = /<a\b[^>]*class="file-down-btn\s*([a-z0-9]*)"[^>]*href="[^"]*attachNo=(\d+)[^"]*"[^>]*>([\s\S]*?)<\/a>/gi;
+  let fm: RegExpExecArray | null;
+  while ((fm = fileRe.exec(html))) {
+    const name = decodeEntities(fm[3].replace(TAG_RE, " ")).replace(/\s+/g, " ").trim();
+    if (name && !files.some((f) => f.no === fm![2])) files.push({ no: fm[2], name, ext: (fm[1] || "").toLowerCase() });
+  }
+  return {
+    articleNo,
+    title,
+    category,
+    date: dateM ? dateM[1] : "",
+    writer,
+    html: body,
+    files,
+    link: `${YONSEI_BOARD_URL}?mode=view&articleNo=${articleNo}`,
+  };
+}

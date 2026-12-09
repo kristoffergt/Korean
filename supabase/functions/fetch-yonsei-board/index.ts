@@ -6,7 +6,7 @@
 // function does no writes -- it only proxies+parses a public page. Deployed
 // with verify_jwt disabled for that reason.
 
-import { parseYonseiBoardHtml, YONSEI_BOARD_URL } from "./parse.ts";
+import { parseYonseiArticleHtml, parseYonseiBoardHtml, YONSEI_BOARD_URL } from "./parse.ts";
 
 // Only this site may use it from a browser: without that, anyone's page
 // could use this function as a free proxy onto Yonsei's server.
@@ -24,10 +24,64 @@ function corsFor(req: Request): Record<string, string> {
     : { "Vary": "Origin" };
 }
 
+// Yonsei's server has been observed serving a different (non-list) response
+// to requests with no browser-like User-Agent.
+const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+const INLINE_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp"];
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
 Deno.serve(async (req: Request) => {
   const CORS_HEADERS = corsFor(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: CORS_HEADERS });
+  }
+
+  // One notice, read inside the app: ?article=N gives its title, date, body
+  // and file list; ?article=N&file=M passes one of its files through (PDFs
+  // and pictures only, which the app draws inline; other files link to
+  // Yonsei's own download, which needs no login). Nothing is stored.
+  const params = new URL(req.url).searchParams;
+  const article = params.get("article") || "";
+  if (article) {
+    if (!/^\d{1,10}$/.test(article)) return new Response("bad article", { status: 400, headers: CORS_HEADERS });
+    const file = params.get("file") || "";
+    try {
+      if (file) {
+        if (!/^\d{1,10}$/.test(file)) return new Response("bad file", { status: 400, headers: CORS_HEADERS });
+        const up = await fetch(`${YONSEI_BOARD_URL}?mode=download&articleNo=${article}&attachNo=${file}`, { headers: { "User-Agent": UA } });
+        if (!up.ok || !up.body) return new Response("not found", { status: 404, headers: CORS_HEADERS });
+        const type = (up.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+        if (!INLINE_TYPES.includes(type)) {
+          await up.body.cancel();
+          return new Response("not viewable", { status: 415, headers: CORS_HEADERS });
+        }
+        const size = Number(up.headers.get("Content-Length") || "0");
+        if (size > MAX_FILE_BYTES) {
+          await up.body.cancel();
+          return new Response("too large", { status: 413, headers: CORS_HEADERS });
+        }
+        const out: Record<string, string> = {
+          ...CORS_HEADERS,
+          "Content-Type": type,
+          "Content-Disposition": "inline",
+          "Cache-Control": "public, max-age=3600",
+          "X-Content-Type-Options": "nosniff",
+        };
+        if (size) out["Content-Length"] = String(size);
+        return new Response(up.body, { headers: out });
+      }
+      const res = await fetch(`${YONSEI_BOARD_URL}?mode=view&articleNo=${article}`, { headers: { "User-Agent": UA } });
+      if (!res.ok) throw new Error(`upstream status ${res.status}`);
+      const parsed = parseYonseiArticleHtml(await res.text(), article);
+      return new Response(JSON.stringify({ article: parsed, error: !parsed }), {
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "public, max-age=300" },
+      });
+    } catch (err) {
+      console.error("fetch-yonsei-board article", err);
+      return new Response(JSON.stringify({ article: null, error: true }), {
+        status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
   }
 
   try {
