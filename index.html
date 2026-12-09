@@ -1723,14 +1723,30 @@ body.no-anim-ui .home-compliment-text.swap{animation:none;}
 .dock-more-wrap > .tab-icon, .dock-more-wrap > .tab-icon-korea, .dock-more-wrap > .tab-icon-yonsei, .dock-more-wrap > .tab-icon-custom{width:calc(23px * var(--dock-s, 1));height:calc(23px * var(--dock-s, 1));flex:none;}
 .dock-more-dots{position:absolute;right:calc(-8px * var(--dock-s, 1));bottom:calc(-3px * var(--dock-s, 1));display:flex;gap:1.5px;}
 .dock-more-dots i{width:3px;height:3px;border-radius:50%;background:currentColor;}
-#moreScrim{position:fixed;inset:0;z-index:69;background:rgba(0,0,0,.32);opacity:0;transition:opacity .22s ease;}
+/* The sheet comes out from underneath the bar (real-user requests: "make
+   these attached, so it really looks like it comes out of the bottom bar",
+   "It should be a bit less wide than the bottom bar", "some drop shadow or
+   something. At least slightly different tone. It should look like it comes
+   out from underneath it"): narrower than the bar, its foot tucked behind
+   the bar's top edge, its own tone and shadow, and it slides up out of the
+   slot behind the bar (the clip keeps its lower part from showing below). */
+#moreScrim{position:fixed;inset:0;z-index:68;background:rgba(0,0,0,.32);opacity:0;transition:opacity .22s ease;touch-action:none;}
 #moreScrim.open{opacity:1;}
-#moreSheet{position:fixed;z-index:71;left:12px;right:12px;margin-inline:auto;max-width:420px;box-sizing:border-box;
-  bottom:calc(var(--dock-bottom, 10px) + var(--dock-space, 58px) + 8px);
-  padding:8px 12px 12px;border-radius:20px;background:var(--paper);border:1px solid var(--line);box-shadow:0 -6px 24px rgba(0,0,0,.18);
-  transform:translateY(calc(100% + 120px));transition:transform .26s cubic-bezier(.2,.9,.3,1);}
-#moreSheet.open{transform:none;}
+#moreSheet{--tuck:calc(22px * var(--dock-s, 1));position:fixed;z-index:69;box-sizing:border-box;margin-inline:auto;
+  left:calc(12px + 14px * var(--dock-s, 1));right:calc(12px + 14px * var(--dock-s, 1));max-width:calc(420px - 28px * var(--dock-s, 1));
+  bottom:calc(var(--dock-bottom, 10px) + var(--dock-space, 58px) - var(--tuck));
+  padding:calc(8px * var(--dock-s, 1)) calc(6px * var(--dock-s, 1)) calc(var(--tuck) + 6px * var(--dock-s, 1));
+  background:var(--paper);border:1px solid var(--line);border-radius:calc(24px * var(--dock-s, 1));
+  box-shadow:0 -4px 20px rgba(0,0,0,.2), 0 1px 3px rgba(0,0,0,.08);touch-action:none;
+  transform:translateY(100%);clip-path:inset(0 0 100% 0);
+  transition:transform .28s cubic-bezier(.2,.9,.3,1), clip-path .28s cubic-bezier(.2,.9,.3,1);}
+#moreSheet.open{transform:none;clip-path:inset(-40px -40px 0 -40px);}
 #moreSheet.dragging{transition:none;}
+body.dark #moreSheet{box-shadow:0 -4px 22px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.3);}
+body.more-sheet-open #subDock{visibility:hidden;}
+/* In the app the system bar is the bar, over the page, so the sheet tucks
+   under it the same way. */
+html.in-app #moreSheet{--tuck:14px;left:10px;right:10px;max-width:none;bottom:calc(var(--app-bar, 0px) - var(--tuck));}
 .more-grip{width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px;}
 .more-grid{display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:6px;}
 .more-item{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:10px 4px 8px;border:none;border-radius:14px;
@@ -28385,10 +28401,11 @@ function syncSubDock(){
     if(row && !phone) requestAnimationFrame(()=>{ try{ moveRowSlider(row, { instant:true }); }catch(e){} });
   });
 }
-// The bar's order and what sits under More. A tab in neither list (a new one)
-// goes after the four, before More.
+// The bar's order and what sits under More, Reading last ("Reading should be
+// the last one"). A tab in neither list (a new one) goes after the four,
+// before More. Home's Jump to follows the same order.
 var DOCK_MAIN = ['yonsei', 'jobs', 'calendar', 'study'];
-var DOCK_MORE = ['reading', 'travel'];
+var DOCK_MORE = ['travel', 'reading'];
 var MORE_TAB_SVG = '<svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg>';
 var moreSheetOpen = false;
 function dockMainOrder(keys){
@@ -28456,6 +28473,11 @@ function ensureMoreSheet(){
   app.appendChild(scrim);
   app.appendChild(sheet);
   scrim.addEventListener('click', ()=> closeMoreSheet());
+  // The page stays still under it: a scroll would shrink the bar out from
+  // under the sheet.
+  scrim.addEventListener('wheel', e=> e.preventDefault(), { passive: false });
+  scrim.addEventListener('touchmove', e=> e.preventDefault(), { passive: false });
+  sheet.addEventListener('wheel', e=> e.preventDefault(), { passive: false });
   sheet.addEventListener('click', e=>{
     const b = e.target.closest('.more-item');
     if(!b) return;
@@ -28466,11 +28488,13 @@ function ensureMoreSheet(){
   let y0 = null;
   sheet.addEventListener('touchstart', e=>{ y0 = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
   sheet.addEventListener('touchmove', e=>{
+    if(e.cancelable) e.preventDefault();
     if(y0 === null) return;
     const dy = e.touches[0].clientY - y0;
     sheet.classList.add('dragging');
     sheet.style.transform = dy > 0 ? `translateY(${dy}px)` : '';
-  }, { passive: true });
+    sheet.style.clipPath = dy > 0 ? `inset(-40px -40px ${dy}px -40px)` : '';
+  }, { passive: false });
   const end = e=>{
     if(y0 === null) return;
     const t0 = e.changedTouches && e.changedTouches[0];
@@ -28478,6 +28502,7 @@ function ensureMoreSheet(){
     y0 = null;
     sheet.classList.remove('dragging');
     sheet.style.transform = '';
+    sheet.style.clipPath = '';
     if(dy > 50) closeMoreSheet();
   };
   sheet.addEventListener('touchend', end);
@@ -28512,6 +28537,10 @@ function openMoreSheet(){
   });
   sheet.setAttribute('aria-label', t('tabMore'));
   moreSheetOpen = true;
+  // The bar at full size, so the sheet comes out from behind all of it.
+  const dock = document.getElementById('tabDock');
+  if(dock){ dockScrollRun = 0; dockAimK(dock, 1); }
+  document.body.classList.add('more-sheet-open');
   sheet.classList.remove('hidden');
   scrim.classList.remove('hidden');
   void sheet.offsetWidth;
@@ -28528,7 +28557,12 @@ function closeMoreSheet(chosen){
   const scrim = document.getElementById('moreScrim');
   sheet.classList.remove('open');
   scrim.classList.remove('open');
-  const shut = ()=>{ if(!moreSheetOpen){ sheet.classList.add('hidden'); scrim.classList.add('hidden'); } };
+  const shut = ()=>{
+    if(moreSheetOpen) return;
+    sheet.classList.add('hidden');
+    scrim.classList.add('hidden');
+    document.body.classList.remove('more-sheet-open');
+  };
   if(swAnimOk()) setTimeout(shut, 270); else shut();
   syncTabDock();
   if(!chosen) appMoreSync();
@@ -30651,7 +30685,11 @@ const QUICK_NAV_ICONS = {
 function renderCalendarQuickNav(){
   const wrap = document.getElementById('calendarQuickNav');
   if(!wrap) return;
-  const groups = TAB_STRUCTURE.filter(top=> top.key !== 'calendar' && !isTabHidden(top.key)).map(top=>
+  // In the bottom bar's order, left to right and then top to bottom (real-user
+  // request: "order these ... same was at the bottom bar").
+  const barOrder = dockMainOrder(TAB_STRUCTURE.map(top=> top.key)).concat(DOCK_MORE);
+  const groups = barOrder.map(k=> TAB_STRUCTURE.find(top=> top.key === k))
+    .filter(top=> top && top.key !== 'calendar' && !isTabHidden(top.key)).map(top=>
     ({ top, subs: (top.subs||[]).filter(s=> !isTabHidden(s.key)) })
   );
   // One card per space, the way an app's home lists its sections: a mark in
