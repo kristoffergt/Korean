@@ -30,8 +30,25 @@ function filled(v){ return v != null && String(v).trim() !== ''; }
 // Operations" -- kept as a separate plain-text field rather than expecting
 // title to carry hand-authored <em> markup, since title comes from an
 // AI-driven paste-in and every other field is plain text + escaped.
+// Small pictures under one bullet (Kristoffer, 9 Dec: "add small versions of
+// these dean list certificates to my resume on the site"): entry.images =
+// { match: 'Dean', items: [{ src, full, alt, caption }] }. They go under the
+// first bullet containing `match` (after the bullets if none does), so a
+// re-sync that moves the bullet keeps them in place. Only the site's own
+// /resume/img/ files are shown; pressing one opens the full picture.
+const IMG_RE = /^\/resume\/img\/[a-z0-9-]+\.(jpg|png|webp)$/;
+function imagesHtml(images){
+  const items = (images && Array.isArray(images.items) ? images.items : []).filter(i=> i && IMG_RE.test(i.src) && IMG_RE.test(i.full || i.src));
+  if(!items.length) return '';
+  return `<span class="r-pics">${items.map(i=> `<a class="r-pic" href="${escapeHtml(i.full || i.src)}" data-pic="${escapeHtml(i.full || i.src)}" target="_blank" rel="noopener"><img src="${escapeHtml(i.src)}" alt="${escapeHtml(i.alt || i.caption)}" loading="lazy" width="46" height="65">${filled(i.caption) ? `<span>${escapeHtml(i.caption)}</span>` : ''}</a>`).join('')}</span>`;
+}
 function renderEntry(entry){
   const bullets = entry.bullets || [];
+  const pics = imagesHtml(entry.images);
+  const match = pics && filled(entry.images.match) ? String(entry.images.match).toLowerCase() : null;
+  const picAt = match ? bullets.findIndex(b=> String(b).toLowerCase().includes(match)) : -1;
+  const li = (b, i)=> escapeHtml(b) + (i === picAt ? pics : '');
+  const after = pics && picAt < 0 ? pics : '';
   const hasSubtitle = filled(entry.subtitle);
   const hasRole = filled(entry.role);
   const titleHtml = escapeHtml(entry.title) + (hasRole ? ` – <em>${escapeHtml(entry.role)}</em>` : '');
@@ -40,7 +57,7 @@ function renderEntry(entry){
   let bulletsHtml = '';
   if(hasSubtitle){
     subHtml = `<div class="r-sub"><span>${escapeHtml(entry.subtitle)}</span><span class="r-right">${escapeHtml(entry.date)}</span></div>`;
-    bulletsHtml = bullets.length ? `<ul>${bullets.map(b=>`<li>${escapeHtml(b)}</li>`).join('')}</ul>` : '';
+    bulletsHtml = bullets.length ? `<ul>${bullets.map((b, i)=>`<li>${li(b, i)}</li>`).join('')}</ul>` : '';
   } else if(bullets.length){
     const [first, ...rest] = bullets;
     // Two renderings of the same date: r-date-float (desktop, floated into
@@ -51,14 +68,34 @@ function renderEntry(entry){
     // too broke the bullet marker's position (see the r-date-float mobile
     // rule in resume.css), so mobile gets its own non-bulleted line instead.
     subHtml = `<div class="r-date-mobile">${escapeHtml(entry.date)}</div>`;
-    bulletsHtml = `<ul><li><span class="r-date-float">${escapeHtml(entry.date)}</span>${escapeHtml(first)}</li>${rest.map(b=>`<li>${escapeHtml(b)}</li>`).join('')}</ul>`;
+    bulletsHtml = `<ul><li><span class="r-date-float">${escapeHtml(entry.date)}</span>${li(first, 0)}</li>${rest.map((b, i)=>`<li>${li(b, i + 1)}</li>`).join('')}</ul>`;
   } else if(entry.date){
     // No subtitle and no bullets to float the date into -- fall back to a
     // plain right-aligned line rather than silently dropping the date.
     bulletsHtml = `<div style="text-align:right;font-style:italic;">${escapeHtml(entry.date)}</div>`;
   }
-  return `<div class="r-entry">${rowHtml}${subHtml}${bulletsHtml}</div>`;
+  return `<div class="r-entry">${rowHtml}${subHtml}${bulletsHtml}${after}</div>`;
 }
+// The full picture over the page; a press anywhere or Escape closes it.
+function openPic(src, alt){
+  const box = document.createElement('div');
+  box.className = 'r-pic-view';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.innerHTML = `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}">`;
+  const close = ()=>{ box.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e=>{ if(e.key === 'Escape') close(); };
+  box.addEventListener('click', close);
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(box);
+}
+document.addEventListener('click', e=>{
+  const a = e.target.closest && e.target.closest('a.r-pic');
+  if(!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  const img = a.querySelector('img');
+  openPic(a.dataset.pic, img ? img.alt : '');
+});
 function renderInfoSection(section){
   return (section.info || []).map(i=>
     `<div class="r-info-row"><span class="r-info-label">${escapeHtml(i.label)}:</span><span>${escapeHtml(i.value)}</span></div>`

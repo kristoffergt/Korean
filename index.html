@@ -18930,6 +18930,20 @@ document.getElementById('resumeSyncSaveBtn').addEventListener('click', async ()=
   // Same stale-background-tab-token race the resume PDF upload had -- see
   // the comment on resumeUploadBtn's handler.
   await supabaseClient.auth.getSession();
+  // Pictures put under an entry's bullet (entry.images, e.g. the Dean's List
+  // certificates) are not in the pasted text: carry them over to the entry
+  // with the same title.
+  try {
+    const { data: old } = await supabaseClient.from('resume_content').select('content').eq('id', resumeVersion()).maybeSingle();
+    const pics = {};
+    ((old && old.content && old.content.sections) || []).forEach(sec=> (sec.entries || []).forEach(en=>{
+      if(en && en.images && en.title) pics[String(en.title).trim().toLowerCase()] = en.images;
+    }));
+    (data.sections || []).forEach(sec=> (sec.entries || []).forEach(en=>{
+      const keep = en && en.title && pics[String(en.title).trim().toLowerCase()];
+      if(keep) en.images = keep;
+    }));
+  } catch(e){}
   const { error } = await supabaseClient.from('resume_content').upsert({ id: resumeVersion(), content: data, updated_at: new Date().toISOString() });
   if(error){
     msg.textContent = `${t('resumeSyncFailed')} ${error.message || ''}`.trim();
