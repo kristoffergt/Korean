@@ -5610,11 +5610,15 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .tr-bar-text{font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;}
 .tr-plan{font-size:11.5px;font-weight:600;color:var(--ink-soft);}
 .tr-sel{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);max-width:100%;}
-.tr-h3{font-size:13px;margin:14px 0 6px;}
+.tr-h3{font-size:13px;margin:0;font-weight:700;}
+.tr-fold{display:flex;align-items:center;gap:6px;width:100%;background:none;border:none;padding:8px 0 6px;margin-top:6px;color:var(--ink);font:inherit;text-align:left;cursor:pointer;}
+.tr-fold:hover, .tr-fold:focus{background:none;color:var(--ink);}
+.tr-fields[hidden], .tr-mixes[hidden]{display:none;}
 .tr-fields{display:grid;grid-template-columns:repeat(auto-fill, minmax(150px, 1fr));gap:8px;}
 .tr-field{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;}
-.tr-field-head{display:flex;justify-content:space-between;gap:6px;font-weight:700;padding:1px 0;}
-.tr-field-sub{display:flex;justify-content:space-between;gap:6px;color:var(--ink-soft);padding:1px 0;}
+.tr-field-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-weight:700;padding:1px 0;}
+.tr-field-sub{display:flex;justify-content:space-between;align-items:baseline;gap:6px;color:var(--ink-soft);padding:1px 0;}
+.tr-field-head > span:first-child, .tr-field-sub > span:first-child, .tr-num{white-space:nowrap;}
 .tr-field-sub b, .tr-field-head b{font-variant-numeric:tabular-nums;color:var(--ink);}
 .tr-field-sub.major span:first-child, .tr-field-sub.minor span:first-child{color:var(--ink);font-weight:700;}
 .tr-unlisted{margin-top:8px;}
@@ -5623,21 +5627,21 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .tr-mix.on{border-color:var(--on);}
 .tr-mix-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 240px;font-size:13px;}
 .tr-mix-use{flex:none;}
-.tr-sem{margin-top:16px;}
-.tr-sem-head{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;padding-bottom:6px;border-bottom:1px solid var(--line);}
-.tr-sem-head h3{margin:0;font-size:15px;}
-.tr-sem-gpa{font-size:12.5px;color:var(--ink-soft);font-weight:600;font-variant-numeric:tabular-nums;}
-.tr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);}
-.tr-main .cl-sub{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;}
-.tr-ctrls{display:grid;grid-template-columns:86px 86px 58px 92px;gap:6px 10px;align-items:end;}
-.tr-ctrls .tr-sel{width:100%;}
+.tr-sem{margin-top:10px;}
+.tr-sem-head{flex-wrap:wrap;gap:4px 8px;padding:8px 0;border-bottom:1px solid var(--line);}
+.tr-sem-name{font-size:15px;font-weight:700;}
+.tr-sem-gpa{margin-left:auto;font-size:12.5px;color:var(--ink-soft);font-weight:600;font-variant-numeric:tabular-nums;}
+.tr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);}
+.tr-main .cl-sub{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;}
+.tr-end{display:flex;align-items:center;gap:4px;}
+.tr-end .tr-sel{min-width:64px;}
+.tr-projected{font-style:italic;color:var(--ink-soft);}
+.tr-projected.set{color:var(--ink);}
+.tr-edit{color:var(--edit);}
+.tr-more{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:flex-end;padding:2px 0 4px;}
 .tr-ctl{display:flex;flex-direction:column;gap:2px;font-size:10.5px;font-weight:700;color:var(--ink-soft);}
 .tr-cr{width:58px;font:inherit;font-size:13px;padding:5px 6px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums;}
 @media (max-width: 640px){
-  .tr-row{grid-template-columns:minmax(0,1fr);}
-  .tr-ctrls{display:flex;flex-wrap:wrap;}
-  .tr-ctrls .tr-sel{width:auto;min-width:76px;}
-  .tr-ctl-gap{display:none;}
   .tr-fields{grid-template-columns:repeat(2, minmax(0, 1fr));}
   .tr-big{font-size:22px;}
 }
@@ -70130,6 +70134,15 @@ function trShown(){
   return !!sec && !sec.classList.contains('hidden');
 }
 function trRefreshIfShown(){ if(trShown()) renderTranscript(); }
+// What is folded on this device (real-user note: "hopefully it's not just a
+// loooooooong list"): { key: true (open) | false (shut) }, keys being a
+// semester key, 'fields' or 'mixes'; a key not there takes its default.
+function trFolds(){ try { const o = JSON.parse(localStorage.getItem('transcriptFolds_v1') || '{}'); return o && typeof o === 'object' ? o : {}; } catch(e){ return {}; } }
+function trSetFold(key, open){ const o = trFolds(); o[key] = !!open; try { localStorage.setItem('transcriptFolds_v1', JSON.stringify(o)); } catch(e){} }
+function trFoldHead(key, open, inner, cls){
+  return `<button type="button" class="tr-fold tap-word${cls ? ' ' + cls : ''}" data-fold="${escapeHtml(key)}" data-open="${open ? '1' : ''}" aria-expanded="${open ? 'true' : 'false'}">${ddChevHtml(12, open, 'trfold:' + key)}${inner}</button>`;
+}
+var trOpenRows = new Set();   // courses whose details are open
 
 async function trLoad(){
   const uid = currentUser ? currentUser.id : null;
@@ -70397,8 +70410,10 @@ function renderTranscript(){
 
   // Courses by field.
   const cnt = (pred)=>{ const l = items.filter(it=> it.live && pred(it)); return { done: l.filter(it=> it.done).length, live: l.length }; };
-  const numHtml = (c)=> `<b>${c.done}</b>` + (c.live > c.done ? ` <span class="tr-plan">${escapeHtml(t('trPlanned').replace('{n}', String(c.live - c.done)))}</span>` : '');
-  html += `<h3 class="tr-h3">${escapeHtml(t('trFieldsHead'))}</h3><div class="tr-fields">`;
+  const numHtml = (c)=> `<span class="tr-num">` + (c.live > c.done ? `<span class="tr-plan">${escapeHtml(t('trPlanned').replace('{n}', String(c.live - c.done)))}</span> ` : '') + `<b>${c.done}</b></span>`;
+  const folds = trFolds();
+  const fieldsOpen = folds.fields !== undefined ? folds.fields : !isMobileDevice();
+  html += trFoldHead('fields', fieldsOpen, `<span class="tr-h3">${escapeHtml(t('trFieldsHead'))}</span>`) + `<div class="tr-fields"${fieldsOpen ? '' : ' hidden'}>`;
   Object.entries(TR_FIELDS).forEach(([f, subs])=>{
     const total = cnt(it=> trFieldOf(it.sub) === f || (f === 'KSP' && !it.sub && it.codes.includes('KSP R')));
     html += `<div class="tr-field"><div class="tr-field-head"><span>${f}</span>${numHtml(total)}</div>`
@@ -70410,7 +70425,7 @@ function renderTranscript(){
     + `<div class="tr-field-head"><span>${escapeHtml(t('trElective'))}</span>${numHtml(cnt(it=> !it.sub && it.codes.includes('ELECTIVE')))}</div></div>`;
   html += `</div>`;
   const unlisted = items.filter(it=> !it.l && !it.counts_as).length;
-  if(unlisted) html += `<p class="hint tr-unlisted">${escapeHtml(tCount('trUnlisted', unlisted))}</p>`;
+  if(unlisted && fieldsOpen) html += `<p class="hint tr-unlisted">${escapeHtml(tCount('trUnlisted', unlisted))}</p>`;
 
   // The best mixes, when a course could count for more than one subfield.
   if(items.some(it=> it.live && it.opts.length > 1)){
@@ -70422,7 +70437,11 @@ function renderTranscript(){
       return true;
     }).slice(0, 3);
     if(mixes.length){
-      html += `<h3 class="tr-h3">${escapeHtml(t('trMixesHead'))}</h3><div class="tr-mixes">`;
+      // Open by itself only while the best mix is not the one in use.
+      const m0 = mixes[0];
+      const bestInUse = majorSub === m0.A && minorSub === m0.B && majorCnt.live === m0.na && minorCnt.live === m0.nb;
+      const mixesOpen = folds.mixes !== undefined ? folds.mixes : !bestInUse;
+      html += trFoldHead('mixes', mixesOpen, `<span class="tr-h3">${escapeHtml(t('trMixesHead'))}</span>`) + `<div class="tr-mixes"${mixesOpen ? '' : ' hidden'}>`;
       mixes.forEach((m, i)=>{
         const inUse = majorSub === m.A && minorSub === m.B && majorCnt.live === m.na && minorCnt.live === m.nb;
         const moves = m.inA.filter(it=> it.opts.length > 1).map(it=> [it, m.A]).concat(m.inB.filter(it=> it.opts.length > 1).map(it=> [it, m.B]));
@@ -70437,7 +70456,8 @@ function renderTranscript(){
   }
   html += `</div>`;
 
-  // The semesters, newest first.
+  // The semesters, newest first; the ones with courses still to come are
+  // open (or the newest, when none are), the rest folded to their averages.
   const groups = new Map();
   items.forEach(it=>{
     const k = it.sm ? it.sm.key : '';
@@ -70448,31 +70468,40 @@ function renderTranscript(){
   try { typed = (noteLayout && noteLayout.course && noteLayout.course.sems) || {}; } catch(e){}
   const numbers = noteSemesterNumbers([...groups.values()].map(g=> g.sm).filter(Boolean), typed);
   const order = [...groups.values()].sort((a, b)=> (b.sm ? b.sm.rank : -1) - (a.sm ? a.sm.rank : -1));
-  order.forEach(g=>{
+  const anyPending = order.some(g=> g.items.some(it=> it.pending));
+  order.forEach((g, gi)=>{
+    const key = 'sem:' + (g.sm ? g.sm.key : 'other');
+    const open = folds[key] !== undefined ? folds[key] : (anyPending ? g.items.some(it=> it.pending) : gi === 0);
     const name = g.sm ? noteSemesterLabel(g.sm) : t('trSemOther');
     const num = g.sm ? numbers[g.sm.key] : null;
     const sNow = trGpa(g.items, false), sProj = trGpa(g.items, true);
     const sHasProj = g.items.some(it=> it.pending && it.projected);
-    const attempted = g.items.filter(it=> it.grade !== 'W' && it.grade !== 'WE').reduce((s, it)=> s + it.credits, 0);
+    const attempted = g.items.filter(it=> it.grade !== 'W' && it.grade !== 'WE').reduce((sum, it)=> sum + it.credits, 0);
     const right = [sNow.gpa != null ? t('trSemGpa').replace('{gpa}', trFmt(sNow.gpa)) : '',
       sHasProj && sProj.gpa != null ? t('trSemProjected').replace('{gpa}', trFmt(sProj.gpa)) : '',
       tCount('trCreditsN', attempted)].filter(Boolean).join(' · ');
-    html += `<div class="tr-sem"><div class="tr-sem-head"><h3>${escapeHtml(name + (num ? ' (' + t('semNumber').replace('{n}', num) + ')' : ''))}</h3><span class="tr-sem-gpa">${escapeHtml(right)}</span></div>`;
-    g.items.sort((a, b)=> String(a.c.title).localeCompare(String(b.c.title))).forEach(it=>{
+    html += `<div class="tr-sem">` + trFoldHead(key, open, `<span class="tr-sem-name">${escapeHtml(name + (num ? ' (' + t('semNumber').replace('{n}', num) + ')' : ''))}</span><span class="tr-sem-gpa">${escapeHtml(right)}</span>`, 'tr-sem-head');
+    if(open) g.items.sort((x, y)=> String(x.c.title).localeCompare(String(y.c.title))).forEach(it=>{
       const id = it.c.id;
-      const sub = [it.c.code || (it.l ? it.l.code : '')].filter(Boolean).join('');
-      const chips = it.codes.map(x=> `<span class="cl-field">${escapeHtml(x === 'KSP R' ? 'KSP ' + t('trRequired') : trSubLabel(x))}</span>`).join('');
-      const showCounts = it.choices.length > 1 || (!it.l && it.choices.length);
-      html += `<div class="tr-row" data-id="${escapeHtml(id)}"><div class="tr-main"><div class="cl-title">${escapeHtml(it.c.title)}</div>`
-        + `<div class="cl-sub">${sub ? `<span class="cl-code">${escapeHtml(sub)}</span>` : ''}${chips ? `<span class="cl-fields tr-chips">${chips}</span>` : ''}</div></div>`
-        + `<div class="tr-ctrls">`
-        + `<label class="tr-ctl"><span>${escapeHtml(t('trGrade'))}</span><select class="tr-sel tr-grade" data-tr-focus="g${escapeHtml(id)}">${trGradeOpts(it.grade, 'trNoGrade')}</select></label>`
-        + (it.pending ? `<label class="tr-ctl"><span>${escapeHtml(t('trProjected'))}</span><select class="tr-sel tr-projected" data-tr-focus="p${escapeHtml(id)}">${trGradeOpts(it.projected, 'trNoGrade')}</select></label>` : '<span class="tr-ctl tr-ctl-gap"></span>')
-        + `<label class="tr-ctl"><span>${escapeHtml(t('trCredits'))}</span><input type="number" class="tr-cr" min="0" max="12" step="0.5" inputmode="decimal" value="${it.credits}" data-tr-focus="c${escapeHtml(id)}"></label>`
-        + (showCounts ? `<label class="tr-ctl"><span>${escapeHtml(t('trCountsAs'))}</span><select class="tr-sel tr-counts" data-tr-focus="a${escapeHtml(id)}">`
-          + (it.l ? '' : `<option value="">${escapeHtml(t('trCountsNone'))}</option>`)
-          + it.choices.map(s=> `<option value="${s}"${s === (it.l ? it.sub : it.counts_as) ? ' selected' : ''}>${trSubLabel(s)}</option>`).join('') + `</select></label>` : '<span class="tr-ctl tr-ctl-gap"></span>')
-        + `</div></div>`;
+      const code = it.c.code || (it.l ? it.l.code : '');
+      const chips = it.codes.map(x=> `<span class="cl-field${it.sub && x !== it.sub && it.subs.length > 1 && TR_SUBS.includes(x) ? ' cross' : ''}">${escapeHtml(x === 'KSP R' ? 'KSP ' + t('trRequired') : trSubLabel(x))}</span>`).join('')
+        || (!it.l && it.counts_as ? `<span class="cl-field">${escapeHtml(trSubLabel(it.counts_as))}</span>` : '');
+      const more = trOpenRows.has(id);
+      const showCounts = it.choices.length > 1;
+      const primary = it.pending
+        ? `<select class="tr-sel tr-projected${it.projected ? ' set' : ''}" data-tr-focus="p${escapeHtml(id)}" aria-label="${escapeHtml(t('trProjected'))}">${trGradeOpts(it.projected, 'trProjected')}</select>`
+        : `<select class="tr-sel tr-grade" data-tr-focus="g${escapeHtml(id)}" aria-label="${escapeHtml(t('trGrade'))}">${trGradeOpts(it.grade, 'trNoGrade')}</select>`;
+      html += `<div class="tr-row${more ? ' more' : ''}" data-id="${escapeHtml(id)}"><div class="tr-main"><div class="cl-title">${escapeHtml(it.c.title)}</div>`
+        + `<div class="cl-sub">${code ? `<span class="cl-code">${escapeHtml(code)}</span>` : ''}${chips ? `<span class="cl-fields tr-chips">${chips}</span>` : ''}<span>${escapeHtml(tCount('trCreditsN', it.credits))}</span></div></div>`
+        + `<div class="tr-end">${primary}<button type="button" class="linkbtn act-icon tr-edit" data-tr-focus="e${escapeHtml(id)}" aria-expanded="${more ? 'true' : 'false'}" title="${escapeHtml(t('editBtn'))}" aria-label="${escapeHtml(t('editBtn'))}">${ICON.pencil(15)}</button></div>`
+        + (more ? `<div class="tr-more">`
+          + (it.pending ? `<label class="tr-ctl"><span>${escapeHtml(t('trGrade'))}</span><select class="tr-sel tr-grade" data-tr-focus="g${escapeHtml(id)}">${trGradeOpts(it.grade, 'trNoGrade')}</select></label>` : '')
+          + `<label class="tr-ctl"><span>${escapeHtml(t('trCredits'))}</span><input type="number" class="tr-cr" min="0" max="12" step="0.5" inputmode="decimal" value="${it.credits}" data-tr-focus="c${escapeHtml(id)}"></label>`
+          + (showCounts ? `<label class="tr-ctl"><span>${escapeHtml(t('trCountsAs'))}</span><select class="tr-sel tr-counts" data-tr-focus="a${escapeHtml(id)}">`
+            + (it.l ? '' : `<option value="">${escapeHtml(t('trCountsNone'))}</option>`)
+            + it.choices.map(x=> `<option value="${x}"${x === (it.l ? it.sub : it.counts_as) ? ' selected' : ''}>${trSubLabel(x)}</option>`).join('') + `</select></label>` : '')
+          + `</div>` : '')
+        + `</div>`;
     });
     html += `</div>`;
   });
@@ -70494,13 +70523,21 @@ function renderTranscript(){
     const m = (body._trMixes || [])[+b.dataset.i];
     if(m){ b.disabled = true; trUseMix(m); }
   }));
+  body.querySelectorAll('.tr-fold').forEach(b=> b.addEventListener('click', ()=>{
+    trSetFold(b.dataset.fold, !b.dataset.open);
+    renderTranscript();
+  }));
   body.querySelectorAll('.tr-row').forEach(row=>{
     const id = row.dataset.id;
-    row.querySelector('.tr-grade').addEventListener('change', e=> trSaveGrade(id, { grade: e.target.value || null }));
+    row.querySelector('.tr-edit').addEventListener('click', ()=>{
+      if(trOpenRows.has(id)) trOpenRows.delete(id); else trOpenRows.add(id);
+      renderTranscript();
+    });
+    row.querySelectorAll('.tr-grade').forEach(g=> g.addEventListener('change', e=> trSaveGrade(id, { grade: e.target.value || null })));
     const p = row.querySelector('.tr-projected');
     if(p) p.addEventListener('change', e=> trSaveGrade(id, { projected: e.target.value || null }));
     const cr = row.querySelector('.tr-cr');
-    cr.addEventListener('change', ()=>{
+    if(cr) cr.addEventListener('change', ()=>{
       const v = Math.round(parseFloat(cr.value) * 2) / 2;
       if(!(v >= 0 && v <= 12)){ cr.value = (trGrades[id] && trGrades[id].credits != null) ? trGrades[id].credits : 3; return; }
       trSaveGrade(id, { credits: v });
