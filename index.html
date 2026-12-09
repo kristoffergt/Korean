@@ -41434,6 +41434,30 @@ async function openJobPost(item){
   bpRender(meta, row.description_html, links.map(l=> l.f), src);
 }
 document.getElementById('bpBackBtn').addEventListener('click', closeBoardPost);
+// Clicking away closes it, the way a window's backdrop does (real-user
+// report, 10 Dec: "you should be able to click out of it ... instead of only
+// the arrow"). The page around the reading column is its outside: only where
+// there is room beside the column (on a phone the column is the page, so the
+// arrow and the edge swipe stay the way out), and only for a press that began
+// there as well, so a text selection dragged past the column keeps it open.
+(()=>{
+  const body = document.getElementById('bpBody');
+  const outside = e=>{
+    const head = e.target && e.target.classList && e.target.classList.contains('wg-page-head');
+    if(e.target !== body && !head) return false;
+    const stage = document.getElementById('bpStage');
+    if(body.clientWidth - stage.offsetWidth < 120) return false;
+    const r = stage.getBoundingClientRect();
+    return !(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+  };
+  let began = false;
+  body.addEventListener('pointerdown', e=>{ began = outside(e); });
+  body.addEventListener('click', e=>{
+    const away = began && outside(e);
+    began = false;
+    if(away) closeBoardPost();
+  });
+})();
 document.getElementById('yonseiBoardsList').addEventListener('click', e=>{
   const row = e.target.closest('a.yonsei-board-row');
   if(!row || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
