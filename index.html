@@ -5614,11 +5614,16 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .tr-fold{display:flex;align-items:center;gap:6px;width:100%;background:none;border:none;padding:8px 0 6px;margin-top:6px;color:var(--ink);font:inherit;text-align:left;cursor:pointer;}
 .tr-fold:hover, .tr-fold:focus{background:none;color:var(--ink);}
 .tr-fields[hidden], .tr-mixes[hidden]{display:none;}
-.tr-fields{display:grid;grid-template-columns:repeat(auto-fill, minmax(150px, 1fr));gap:8px;}
-.tr-field{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;}
-.tr-field-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-weight:700;padding:1px 0;}
-.tr-field-sub{display:flex;justify-content:space-between;align-items:baseline;gap:6px;color:var(--ink-soft);padding:1px 0;}
-.tr-field-head > span:first-child, .tr-field-sub > span:first-child, .tr-num{white-space:nowrap;}
+.tr-fields{display:grid;grid-template-columns:repeat(auto-fill, minmax(190px, 1fr));gap:8px;}
+.tr-field{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;min-width:0;container-type:inline-size;}
+.tr-field-head, .tr-field-sub{display:grid;grid-template-columns:minmax(0,1fr) auto 3ch;align-items:baseline;gap:6px;padding:1px 0;}
+.tr-field-head{font-weight:700;}
+.tr-field-sub{color:var(--ink-soft);}
+.tr-field-head > span:first-child, .tr-field-sub > span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tr-pc{white-space:nowrap;text-align:right;}
+.tr-n{text-align:right;font-variant-numeric:tabular-nums;}
+.tr-ps{display:none;}
+@container (max-width: 180px){ .tr-pl{display:none;} .tr-ps{display:inline;} }
 .tr-field-sub b, .tr-field-head b{font-variant-numeric:tabular-nums;color:var(--ink);}
 .tr-field-sub.major span:first-child, .tr-field-sub.minor span:first-child{color:var(--ink);font-weight:700;}
 .tr-unlisted{margin-top:8px;}
@@ -5643,6 +5648,11 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .tr-cr{width:58px;font:inherit;font-size:13px;padding:5px 6px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums;}
 @media (max-width: 640px){
   .tr-fields{grid-template-columns:repeat(2, minmax(0, 1fr));}
+}
+@media (max-width: 360px){
+  .tr-fields{gap:6px;}
+  .tr-field{padding:7px 8px;}
+  .tr-field-head, .tr-field-sub{gap:4px;grid-template-columns:minmax(0,1fr) auto 2.4ch;}
   .tr-big{font-size:22px;}
 }
 .course-sem-head{margin:16px 0 2px;}
@@ -70410,7 +70420,12 @@ function renderTranscript(){
 
   // Courses by field.
   const cnt = (pred)=>{ const l = items.filter(it=> it.live && pred(it)); return { done: l.filter(it=> it.done).length, live: l.length }; };
-  const numHtml = (c)=> `<span class="tr-num">` + (c.live > c.done ? `<span class="tr-plan">${escapeHtml(t('trPlanned').replace('{n}', String(c.live - c.done)))}</span> ` : '') + `<b>${c.done}</b></span>`;
+  // Three cells per line: the name, what is planned, the count (in its own
+  // right-aligned column). A narrow box shows "+1" for "+1 planned".
+  const numHtml = (c)=>{
+    const plan = c.live > c.done ? t('trPlanned').replace('{n}', String(c.live - c.done)) : '';
+    return `<span class="tr-pc">${plan ? `<span class="tr-plan" title="${escapeHtml(plan)}"><span class="tr-pl">${escapeHtml(plan)}</span><span class="tr-ps">+${c.live - c.done}</span></span>` : ''}</span><b class="tr-n">${c.done}</b>`;
+  };
   const folds = trFolds();
   const fieldsOpen = folds.fields !== undefined ? folds.fields : !isMobileDevice();
   html += trFoldHead('fields', fieldsOpen, `<span class="tr-h3">${escapeHtml(t('trFieldsHead'))}</span>`) + `<div class="tr-fields"${fieldsOpen ? '' : ' hidden'}>`;
