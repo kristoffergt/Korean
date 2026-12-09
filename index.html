@@ -69745,9 +69745,10 @@ const wkNum = v=> typeof v === 'number' && isFinite(v) ? v : null;
 // "2027-03-01T13:05+01:00" is kept as the time where it happens, as the
 // booking form keeps it.
 const wkLocal = v=>{ const m = typeof v === 'string' && v.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/); return m ? m[1] + 'T' + m[2] + ':00' : null; };
-const WK_STOP_KIND = { sight:'sight', attraction:'sight', landmark:'sight', temple:'sight', palace:'sight', museum:'museum', gallery:'museum',
-  food:'food', restaurant:'food', meal:'food', cafe:'cafe', coffee:'cafe', bar:'bar', nightlife:'bar', shop:'shop', shopping:'shop', market:'shop',
-  park:'park', nature:'park', hike:'park', beach:'park', stay:'stay', hotel:'stay', transport:'transport', transit:'transport', station:'transport', other:'other' };
+// Welcome Korea's kinds (sent 9 Dec): attraction, culture, food, cafe,
+// nightlife, shopping, nature, lodging, transit, flight, other.
+const WK_STOP_KIND = { attraction:'sight', culture:'museum', food:'food', cafe:'cafe', nightlife:'bar', shopping:'shop', nature:'park',
+  lodging:'stay', transit:'transport', flight:'transport', other:'other' };
 const WK_BOOK_KIND = { train:'train', bus:'bus', car:'car' };
 function wkWhere(o){
   const lat = wkNum(o.lat), lng = wkNum(o.lng);
@@ -69786,10 +69787,16 @@ function wkPlanFrom(data, token){
   const isTrip = data.kind === 'trip';
   const stops = [];
   if(isTrip){
+    // A stop that is one of the trip's flights or stays shown in its day
+    // (flightId, stayId) is left to the booking, which the plan already slots
+    // into that day, so it is not there twice.
+    const ids = l=> new Set((Array.isArray(l) ? l : []).map(x=> x && x.id).filter(Boolean));
+    const flightIds = ids(data.flights), stayIds = ids(data.stays);
     (Array.isArray(data.days) ? data.days : []).forEach(d=>{
       const day = wkDate(d && d.date);
       if(!day) return;
-      (Array.isArray(d.stops) ? d.stops : []).forEach((st, i)=>{ const r = wkStopRow(st, day, i + 1); if(r) stops.push(r); });
+      (Array.isArray(d.stops) ? d.stops : []).filter(st=> !(st && ((st.flightId && flightIds.has(st.flightId)) || (st.stayId && stayIds.has(st.stayId)))))
+        .forEach((st, i)=>{ const r = wkStopRow(st, day, i + 1); if(r) stops.push(r); });
     });
     (Array.isArray(data.ideas) ? data.ideas : []).forEach((st, i)=>{ const r = wkStopRow(st, null, i + 1); if(r) stops.push(r); });
   }
