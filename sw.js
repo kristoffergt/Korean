@@ -5,7 +5,7 @@
 // offline, the to-do list, keeps its own copy and its queue of changes in the
 // page (index.html, TO-DOS WITHOUT A CONNECTION); this worker only makes sure
 // the page itself can open.
-const CACHE = 'productivity-tracker-shell-v5';
+const CACHE = 'productivity-tracker-shell-v6';
 const SHELL_URLS = [
   './',
   'index.html',
@@ -254,7 +254,8 @@ async function readNotifI18n() {
 function pushDate(iso, lang) {
   const parts = String(iso).split('-');
   if (parts.length !== 3) return String(iso);
-  return lang === 'ko' ? parts[0] + '/' + parts[1] + '/' + parts[2] : parts[2] + '/' + parts[1] + '/' + parts[0];
+  // Year first in Korean, Japanese and Chinese, as the page writes it.
+  return ['ko', 'ja', 'zh-Hans', 'zh-Hant'].includes(lang) ? parts[0] + '/' + parts[1] + '/' + parts[2] : parts[2] + '/' + parts[1] + '/' + parts[0];
 }
 
 function pushText(n, i18n) {
@@ -272,7 +273,7 @@ function pushText(n, i18n) {
   // A reminder written to the app: what it said, then the time it was for.
   // localeTag mirrors LOCALE_TAGS in index.html.
   if (n.type === 'pt_reminder') {
-    const localeTag = lang === 'ko' ? 'ko-KR' : lang === 'vi' ? 'vi-VN' : 'en-US';
+    const localeTag = ({ ko: 'ko-KR', ja: 'ja-JP', vi: 'vi-VN', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' })[lang] || 'en-US';
     let time = '';
     try { if (p.at) time = new Date(p.at).toLocaleTimeString(localeTag, { hour: '2-digit', minute: '2-digit' }); } catch (_) {}
     const word = s.ptReminderTitle || 'Reminder';

@@ -82,7 +82,7 @@ async function providerToken(admin: any, renew = false): Promise<string> {
 function pushDate(iso: string, lang: string): string {
   const parts = String(iso).split("-");
   if (parts.length !== 3) return String(iso);
-  return lang === "ko" ? parts[0] + "/" + parts[1] + "/" + parts[2] : parts[2] + "/" + parts[1] + "/" + parts[0];
+  return ["ko", "ja", "zh-Hans", "zh-Hant"].includes(lang) ? parts[0] + "/" + parts[1] + "/" + parts[2] : parts[2] + "/" + parts[1] + "/" + parts[0];
 }
 
 export interface PushRow { id?: number; type: string; title?: string | null; body?: string | null; params?: any; }
@@ -98,7 +98,7 @@ export function pushText(n: PushRow, s: Record<string, string>, lang: string, tz
     return { title: p.count > 1 ? s.yonseiMany : s.yonseiOne, body: n.body || "" };
   }
   if (n.type === "pt_reminder") {
-    const localeTag = lang === "ko" ? "ko-KR" : lang === "vi" ? "vi-VN" : "en-US";
+    const localeTag = ({ ko: "ko-KR", ja: "ja-JP", vi: "vi-VN", "zh-Hans": "zh-CN", "zh-Hant": "zh-TW" } as Record<string, string>)[lang] || "en-US";
     let time = "";
     try {
       if (p.at) time = new Date(p.at).toLocaleTimeString(localeTag, { hour: "2-digit", minute: "2-digit", ...(tz ? { timeZone: tz } : {}) });
