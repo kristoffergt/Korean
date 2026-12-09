@@ -48,9 +48,11 @@ import re
 import ssl
 import sys
 import json
+import time
 import base64
 import subprocess
 import urllib.request
+import urllib.error
 
 from playwright.sync_api import sync_playwright
 
@@ -156,18 +158,31 @@ def post_html_to_ingest(html: str):
 
 
 def post_detail(payload: dict) -> dict:
-    req = urllib.request.Request(
-        DETAIL_URL,
-        data=json.dumps(payload).encode("utf-8"),
-        method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "apikey": SUPABASE_ANON_KEY,
-            "X-Ingest-Secret": INGEST_SECRET,
-        },
-    )
-    with urllib.request.urlopen(req, timeout=120, context=SSL_CONTEXT) as resp:
-        result = json.loads(resp.read().decode("utf-8"))
+    data = json.dumps(payload).encode("utf-8")
+    # A connection that drops or a handshake that times out is tried again
+    # (seen once on the first catch-up run, 9 Dec); a refusal is not.
+    for attempt in range(3):
+        req = urllib.request.Request(
+            DETAIL_URL,
+            data=data,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "apikey": SUPABASE_ANON_KEY,
+                "X-Ingest-Secret": INGEST_SECRET,
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120, context=SSL_CONTEXT) as resp:
+                result = json.loads(resp.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as err:
+            if attempt == 2:
+                raise
+            log(f"posting details: network error ({err}), trying again")
+            time.sleep(3 * (attempt + 1))
     if not result.get("ok"):
         raise RuntimeError(f"detail endpoint reported failure: {result.get('message')}")
     return result
@@ -206,41 +221,60 @@ def sync_details(page) -> None:
         log("posting details: nothing new to copy")
         return
     log(f"posting details: copying {len(items)} of {todo.get('waiting', len(items))} waiting")
-    done = misses = 0
+    done = misses = failed = 0
     for it in items:
-        idx = it["idx"]
-        page.goto(it["link"], wait_until="networkidle")
-        if not is_logged_in(page):
+        try:
+            outcome = copy_posting(page, it)
+        except Exception as err:  # one posting never stops the others
+            failed += 1
+            log(f"posting details: {it['idx']} failed: {err}")
+            if failed >= 3:
+                log("posting details: three postings failed, stopping until the next sync")
+                break
+            continue
+        if outcome == "signed-out":
             log("posting details: signed out of the CDC partway, stopping")
             break
-        data = page.evaluate(DETAIL_JS)
-        if not data.get("found"):
+        if outcome == "no-content":
             misses += 1
-            log(f"posting details: {idx} has no content box, skipped")
+            log(f"posting details: {it['idx']} has no content box, skipped")
             if misses >= 3:
                 log("posting details: three pages without content, stopping (layout change?)")
                 break
             continue
-        files = []
-        for f in data.get("files", []):
-            try:
-                resp = page.context.request.get(f["href"], timeout=60000)
-                body = resp.body() if resp.ok else b""
-                if not body or len(body) > DETAIL_MAX_FILE_BYTES:
-                    log(f"posting details: {idx} file {f['no']} skipped ({len(body)} bytes, status {resp.status})")
-                    continue
-                stored = post_detail({
-                    "op": "file", "idx": idx, "no": f["no"], "name": f["name"],
-                    "type": resp.headers.get("content-type", ""),
-                    "b64": base64.b64encode(body).decode("ascii"),
-                })
-                files.append(stored["file"])
-            except Exception as err:  # one file never stops the posting
-                log(f"posting details: {idx} file {f['no']} failed: {err}")
-        post_detail({"op": "store", "idx": idx, "html": data.get("html", ""), "files": files})
+        failed = 0
         done += 1
         page.wait_for_timeout(400)
     log(f"posting details: copied {done}")
+
+
+def copy_posting(page, it) -> str:
+    """Copies one posting; returns "done", "signed-out" or "no-content"."""
+    idx = it["idx"]
+    page.goto(it["link"], wait_until="networkidle")
+    if not is_logged_in(page):
+        return "signed-out"
+    data = page.evaluate(DETAIL_JS)
+    if not data.get("found"):
+        return "no-content"
+    files = []
+    for f in data.get("files", []):
+        try:
+            resp = page.context.request.get(f["href"], timeout=60000)
+            body = resp.body() if resp.ok else b""
+            if not body or len(body) > DETAIL_MAX_FILE_BYTES:
+                log(f"posting details: {idx} file {f['no']} skipped ({len(body)} bytes, status {resp.status})")
+                continue
+            stored = post_detail({
+                "op": "file", "idx": idx, "no": f["no"], "name": f["name"],
+                "type": resp.headers.get("content-type", ""),
+                "b64": base64.b64encode(body).decode("ascii"),
+            })
+            files.append(stored["file"])
+        except Exception as err:  # one file never stops the posting
+            log(f"posting details: {idx} file {f['no']} failed: {err}")
+    post_detail({"op": "store", "idx": idx, "html": data.get("html", ""), "files": files})
+    return "done"
 
 
 def is_logged_in(page) -> bool:
