@@ -35,12 +35,18 @@ function filled(v){ return v != null && String(v).trim() !== ''; }
 // { match: 'Dean', items: [{ src, full, alt, caption }] }. They go under the
 // first bullet containing `match` (after the bullets if none does), so a
 // re-sync that moves the bullet keeps them in place. Only the site's own
-// /resume/img/ files are shown; pressing one opens the full picture.
+// /resume/img/ files are shown; pressing one opens the full picture, or, for
+// a picture with an https `href` (a publication's title page), that page.
 const IMG_RE = /^\/resume\/img\/[a-z0-9-]+\.(jpg|png|webp)$/;
+const HREF_RE = /^https:\/\/[^\s"<>]+$/;
 function imagesHtml(images){
   const items = (images && Array.isArray(images.items) ? images.items : []).filter(i=> i && IMG_RE.test(i.src) && IMG_RE.test(i.full || i.src));
   if(!items.length) return '';
-  return `<span class="r-pics">${items.map(i=> `<a class="r-pic" href="${escapeHtml(i.full || i.src)}" data-pic="${escapeHtml(i.full || i.src)}" target="_blank" rel="noopener"><img src="${escapeHtml(i.src)}" alt="${escapeHtml(i.alt || i.caption)}" loading="lazy" width="46" height="65">${filled(i.caption) ? `<span>${escapeHtml(i.caption)}</span>` : ''}</a>`).join('')}</span>`;
+  return `<span class="r-pics">${items.map(i=>{
+    const link = typeof i.href === 'string' && HREF_RE.test(i.href) ? i.href : null;
+    const target = link || i.full || i.src;
+    return `<a class="r-pic${link ? ' r-pic-link' : ''}" href="${escapeHtml(target)}"${link ? '' : ` data-pic="${escapeHtml(target)}"`} target="_blank" rel="noopener"><img src="${escapeHtml(i.src)}" alt="${escapeHtml(i.alt || i.caption)}" loading="lazy" width="46" height="65">${filled(i.caption) ? `<span>${escapeHtml(i.caption)}</span>` : ''}</a>`;
+  }).join('')}</span>`;
 }
 function renderEntry(entry){
   const bullets = entry.bullets || [];
@@ -90,7 +96,7 @@ function openPic(src, alt){
   document.body.appendChild(box);
 }
 document.addEventListener('click', e=>{
-  const a = e.target.closest && e.target.closest('a.r-pic');
+  const a = e.target.closest && e.target.closest('a.r-pic[data-pic]');
   if(!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   const img = a.querySelector('img');
