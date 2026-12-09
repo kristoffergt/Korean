@@ -1337,6 +1337,8 @@ h1{font-family:'Noto Serif KR',serif;font-weight:700;font-size:clamp(15px,2vw + 
    the two. Flush, that comes to a 10px push with 4px of real air and two to
    spare against the cap. */
 .tab-flyout.visible{transform:none;opacity:1;pointer-events:auto;}
+/* The page's own sub-tab row while a fly-out takes its place (coverSubBar). */
+.flyout-covered{opacity:0;transform:translateY(-4px);pointer-events:none;}
 /* Scoped to .tab-flyout .tab-flyout-item (not just .tab-flyout-item) on
    purpose -- these buttons live inside .tabs in the DOM (so the flyout can
    be positioned relative to it), which means the plain ".tabs button" rule
@@ -34960,24 +34962,24 @@ function switchTopLevelTab(view){
   // while it was hidden, so they place themselves now.
   refreshRowSliders(false);
   // A fly-out held open ACROSS a tab change is now hanging over a different
-  // panel's sub bar -- one that has never been pushed, since the push went
-  // with the panel that has just been hidden (real-user report: "if I go back
+  // panel's sub bar -- one that was never faded, since the fade went with the
+  // panel that has just been hidden (real-user report: "if I go back
   // to Home or Korean, while having it hovered, it overlaps with the sub
   // tabs"). A frame later, so the row that just appeared has been laid out.
   if(tabFlyoutBtn){
-    releaseSubBar();
+    uncoverSubBar();
     // Retried for a few frames rather than run once: the panel was unhidden in
     // this same tick, so its sub bar can still measure nothing at all on the
     // next one, and subBarUnderNav answers null for a row with no height.
     let tries = 10;
     const again = ()=>{
       if(!tabFlyoutBtn) return;
-      if(subBarUnderNav() || --tries <= 0){ applyTabFlyoutPush(); return; }
+      if(subBarUnderNav() || --tries <= 0){ applyTabFlyoutCover(); return; }
       requestAnimationFrame(again);
     };
     requestAnimationFrame(again);
   } else {
-    releaseSubBar();
+    uncoverSubBar();
   }
   appPost('tab', { key: appBarKey() });
   // The More slot wears the page's mark while you are on one of its pages.
@@ -41625,14 +41627,8 @@ const TAB_STRUCTURE = [
 // or their order (reorderMobileTabs() re-appends #tabNav's own <button>
 // children directly and would rip them out of any wrapper).
 let tabFlyoutHideTimer = null;
-// The sub-tab row currently stepped out of the fly-out's way, and HOW FAR it
-// is being held down. The distance has to be remembered rather than measured
-// back off the element: getBoundingClientRect() reports the box after the
-// transform, so asking a second fly-out how much further the row had to move
-// answered "none at all" and let it snap straight back up under the new one
-// (real-user report: "when moving from one to another, it goes back up, so it
-// still covers it").
-let tabFlyoutPushedBar = null;
+// The sub-tab row currently faded out of the fly-out's place.
+let tabFlyoutCoveredBar = null;
 // How far down the row is at this instant, INTERPOLATED value and all. The
 // target distance cannot be reasoned back off the row's rect -- the row is
 // mid-glide whenever one fly-out follows another, so its box is somewhere
@@ -41643,10 +41639,9 @@ function tabFlyoutHeld(el){
   if(!tr || tr === 'none') return 0;
   try { return new DOMMatrixReadOnly(tr).m42; } catch(e){ return 0; }
 }
-// Real air kept beyond the fly-out's own shadow, which is what was still
-// landing on the row after its BOX had been cleared: a 0 4px 12px shadow is
-// sixteen pixels of grey past the border edge, so a row sitting eight below
-// it is inside all of it (real-user report: "it still cuts over").
+// Air beyond the fly-out's own shadow: a row inside the shadow's reach (a
+// 0 4px 12px shadow is sixteen pixels of grey past the border edge) counts as
+// landed on.
 const FLYOUT_GAP = 4;
 // And the same again ABOVE it. Flush against the tab, the row's own top border
 // draws on the tab's bottom one, so the two read as one object and the pills
@@ -41655,9 +41650,6 @@ const FLYOUT_GAP = 4;
 // gulp's peak the tab is scaled 1.11 on the y, which on a 34px tab is 1.9px
 // past its own bottom edge -- so anything under 2 would be eaten by the
 // animation every time it plays.
-// It costs the row under it exactly this much more push, which the cap in
-// applyTabFlyoutPush already bounds, and the parked state added on the pass
-// before this one is what gives that row somewhere to sit.
 const FLYOUT_TOP_GAP = 4;
 // How far the fly-out's shadow reaches below its box, read off the CSS rather
 // than written here as a number, so the two cannot drift apart the moment the
@@ -41669,48 +41661,6 @@ function flyoutShadowReach(flyout){
   if(!px || px.length < 3) return 0;
   const n = px.map(parseFloat);
   return Math.max(0, n[1] + n[2] + (n[3] || 0));
-}
-// How far the row can travel before it lands ON something. It stops at the
-// first element below that DRAWS A BOX -- a background or a border -- rather
-// than at the first one with any height at all: a bare wrapper is room the
-// row can move through, and a card is not. Walking past the card to its own
-// heading is what reported 33px of room where there were 12, and drove the
-// row nineteen pixels into it (real-user report: "we push down the subtabs
-// over the 'jump to' for example or other boxes below them in the other
-// tabs").
-function paintsABox(el){
-  const cs = getComputedStyle(el);
-  const bg = cs.backgroundColor;
-  if(bg && bg !== 'transparent' && !/^rgba\(0, 0, 0, 0\)$/.test(bg)) return true;
-  if(cs.backgroundImage && cs.backgroundImage !== 'none') return true;
-  return parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none';
-}
-function subBarRoomBelow(bar){
-  // A HIDDEN sibling is not the floor, it is nothing at all. display:none
-  // reports a 0,0 rect, so measuring the room against the top of the VIEWPORT
-  // answered about minus two hundred pixels and the push threw the row up off
-  // the screen (real-user report: "the subtabs still fly out of the screen due
-  // to the pop-out sub tabs when you have the Korean tab selected (only that
-  // one for some reason)"). Every panel is laid out this way -- sub bar, then
-  // its first sub-view -- so what really decides it is WHICH sub-view is open:
-  // on the first one the sibling is visible and the room is real, on any other
-  // it is display:none. That is why it reads as being about one tab. Measured
-  // on the Notebook view, which is the state the screenshot was in: the old
-  // expression answered -184 and the row went 184px UP, off the screen.
-  let next = bar.nextElementSibling;
-  while(next && !next.getBoundingClientRect().height) next = next.nextElementSibling;
-  if(!next) return Infinity;
-  let el = next, guard = 0;
-  while(guard++ < 8 && !paintsABox(el)){
-    const kid = [...el.children].find(k=> k.getBoundingClientRect().height > 0);
-    if(!kid) break;
-    el = kid;
-  }
-  // And never negative whatever is measured: this is how far the row may be
-  // pushed DOWN, so the one thing it must never express is moving it up into
-  // the tabs it is hanging from.
-  return Math.max(0, el.getBoundingClientRect().top
-       - (bar.getBoundingClientRect().bottom - tabFlyoutHeld(bar)));
 }
 // The row of sub-tabs sitting directly under the nav, if that is what the
 // visible panel opens with. Found by MEASUREMENT rather than by a class list:
@@ -41737,7 +41687,7 @@ function subBarUnderNav(){
 // "the right tabs usually don't need to do it, because they don't touch
 // anything"). Read back to where the row really sits, so a row already held
 // down measures the same as one that is not. Only the vertical is read back:
-// the push is a translateY, so nothing it does can move the pills sideways.
+// the fade's nudge is a translateY, so nothing it does moves the pills sideways.
 function subBarInkRect(bar){
   const held = tabFlyoutHeld(bar);
   const parts = bar.querySelectorAll('button, a');
@@ -41771,28 +41721,28 @@ function tabFlyoutLandingRect(flyout){
   const top = pr.top + p.clientTop + flyout.offsetTop;
   return { left, right: left + flyout.offsetWidth, top, bottom: top + flyout.offsetHeight };
 }
-// The row moves by TRANSFORM, so nothing else on the page moves with it: the
-// gap under it is already exactly deep enough (real-user request: "we dont
-// have to move anything else ... there is EXACTLY enough space for the sub
-// bars to move down"). Hovering the row itself keeps the fly-out open, or
-// stepping from one to the other would snap it shut and shift the row back
-// under the pointer.
-function pushSubBar(bar, toY){
+// The page's own sub-tab row makes way for a fly-out by fading out of its
+// place while the fly-out drops in, and fades back when it goes (real-user
+// request, 10 Dec, a screenshot of Home's fly-out above Home's own pushed-down
+// row: "instead of pushing those out of the way, we should probably just have
+// a nice animation hiding them when hovering over the bar at the top with
+// those options, so we dont get duplicate views like this"). Pushing it down
+// showed the same pills twice and moved the row under the pointer. Nothing is
+// moved now, so nothing below it can be run into either.
+function coverSubBar(bar){
   if(!bar) return;
-  if(tabFlyoutPushedBar && tabFlyoutPushedBar !== bar) releaseSubBar();
-  bar.style.transition = 'transform 0.22s cubic-bezier(.3,.9,.4,1)';
-  bar.style.transform = 'translateY(' + toY + 'px)';
-  if(!bar.dataset.flyoutHover){
-    bar.dataset.flyoutHover = '1';
-    bar.addEventListener('mouseenter', ()=> clearTimeout(tabFlyoutHideTimer));
-    bar.addEventListener('mouseleave', scheduleTabFlyoutHide);
-  }
-  tabFlyoutPushedBar = bar;
+  if(tabFlyoutCoveredBar && tabFlyoutCoveredBar !== bar) uncoverSubBar();
+  const still = !animEnabled('ui') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  bar.style.transition = still ? 'none' : 'opacity 0.18s ease, transform 0.22s cubic-bezier(.3,.9,.4,1)';
+  bar.classList.add('flyout-covered');
+  bar.setAttribute('aria-hidden', 'true');
+  tabFlyoutCoveredBar = bar;
 }
-function releaseSubBar(){
-  if(!tabFlyoutPushedBar) return;
-  tabFlyoutPushedBar.style.transform = '';
-  tabFlyoutPushedBar = null;
+function uncoverSubBar(){
+  if(!tabFlyoutCoveredBar) return;
+  tabFlyoutCoveredBar.classList.remove('flyout-covered');
+  tabFlyoutCoveredBar.removeAttribute('aria-hidden');
+  tabFlyoutCoveredBar = null;
 }
 // Which tab the row is currently out of, so the one that has to swallow it can
 // be found again when it goes -- and so a hover that moves straight to another
@@ -41814,35 +41764,23 @@ function playTabChomp(btn, cls){
   void btn.offsetWidth;
   btn.classList.add(cls);
 }
-// Only a row the fly-out really lands ON is moved, and only by the distance
-// that clears it. A fly-out under one of the tabs at the right end hangs over
-// empty page beside the pills, so it moves nothing.
-// Its own function because it has to run TWICE: once when the fly-out opens,
-// and again if the top-level tab changes while it is still held open, since
-// by then it is hanging over a different panel's sub bar (see
+// The row fades out when the fly-out lands on it, or when the fly-out is the
+// open tab's own (the same pills twice, wherever they sit). A fly-out under
+// one of the tabs at the right end hangs over empty page beside another tab's
+// pills, so that row stays (real-user request: "the right tabs usually don't
+// need to do it, because they don't touch anything"). Its own function
+// because it runs again if the top-level tab changes while a fly-out is held
+// open, since by then it is hanging over a different panel's row (see
 // switchTopLevelTab).
-// PARKING THE ROW DOWN WAS TRIED AND IS OUT. For one pass a tab opened by
-// pressing it with its own fly-out up left that panel's row parked where the
-// fly-out had put it, so it could not spring back between one hover and the
-// next. Reverted on the same person's word once it was on screen: "they should
-// push. Just like before. Literally the only problem was the pop-out sub tabs
-// that were overlaying the main tabs ever so slightly" -- which is what
-// FLYOUT_TOP_GAP fixes, and the row is better moving than sitting low.
-function applyTabFlyoutPush(){
+function applyTabFlyoutCover(){
   const flyout = document.getElementById('tabFlyout');
-  if(!tabFlyoutBtn || !flyout){ releaseSubBar(); return; }
+  if(!tabFlyoutBtn || !flyout){ uncoverSubBar(); return; }
   const bar = subBarUnderNav();
-  const land = tabFlyoutLandingRect(flyout);
-  const ink = bar && land ? subBarInkRect(bar) : null;
-  const clear = ink ? land.bottom + flyoutShadowReach(flyout) + FLYOUT_GAP - ink.top : 0;
-  if(ink && clear > 0 && land.right > ink.left && land.left < ink.right){
-    // Never further than there is room for, so a panel with less space under
-    // its sub bar than this one gets as much of the way as it can rather than
-    // being driven into its own content.
-    pushSubBar(bar, Math.round(Math.min(clear, subBarRoomBelow(bar))));
-  } else {
-    releaseSubBar();
-  }
+  const land = bar ? tabFlyoutLandingRect(flyout) : null;
+  const ink = land ? subBarInkRect(bar) : null;
+  const lands = !!ink && land.bottom + flyoutShadowReach(flyout) + FLYOUT_GAP > ink.top && land.right > ink.left && land.left < ink.right;
+  if(bar && (lands || tabFlyoutBtn.classList.contains('active'))) coverSubBar(bar);
+  else uncoverSubBar();
 }
 function showTabFlyout(btn, top){
   // Held open, and no other tab's fly-out in its place, while one of its
@@ -41910,7 +41848,7 @@ function showTabFlyout(btn, top){
   if(land) flyout.style.transformOrigin =
     Math.round(Math.max(0, Math.min(btnRect.left + btnRect.width / 2 - land.left,
                                     land.right - land.left))) + 'px 0';
-  applyTabFlyoutPush();
+  applyTabFlyoutCover();
   // Two rAFs: the items were just innerHTML'd in at their resting
   // transform, so adding .visible on the very same frame can get
   // coalesced by the browser into one style recalc and skip the
@@ -41929,7 +41867,7 @@ function hideTabFlyout(){
   if(flyout.classList.contains('visible')) playTabChomp(tabFlyoutBtn, 'tab-gulp');
   tabFlyoutBtn = null;
   flyout.classList.remove('visible');
-  releaseSubBar();
+  uncoverSubBar();
 }
 function scheduleTabFlyoutHide(){
   if(splitFlyoutHold) return;
