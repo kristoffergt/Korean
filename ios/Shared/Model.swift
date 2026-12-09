@@ -321,9 +321,12 @@ enum Clock {
     static func duration(hours: Double, lang: String) -> String {
         let minutes = Int((hours * 60).rounded())
         let h = minutes / 60, m = minutes % 60
-        switch lang {
+        switch lang.lowercased() {
         case "ko": return h > 0 ? (m > 0 ? "\(h)시간 \(m)분" : "\(h)시간") : "\(m)분"
         case "vi": return h > 0 ? (m > 0 ? "\(h) giờ \(m) phút" : "\(h) giờ") : "\(m) phút"
+        case "ja": return h > 0 ? (m > 0 ? "\(h)時間\(m)分" : "\(h)時間") : "\(m)分"
+        case "zh-hans": return h > 0 ? (m > 0 ? "\(h)小时\(m)分钟" : "\(h)小时") : "\(m)分钟"
+        case "zh-hant": return h > 0 ? (m > 0 ? "\(h)小時\(m)分鐘" : "\(h)小時") : "\(m)分鐘"
         default: return h > 0 ? (m > 0 ? "\(h)h \(m)m" : "\(h)h") : "\(m)m"
         }
     }
