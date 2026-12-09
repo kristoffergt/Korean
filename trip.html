@@ -84,12 +84,30 @@
       viewOnly: 'Chỉ xem', gone: 'Liên kết này không còn dùng được. Hãy xin người đã chia sẻ một liên kết mới.',
       failed: 'Không tải được chuyến đi. Hãy kiểm tra kết nối rồi thử lại.', retry: 'Thử lại', language: 'Ngôn ngữ',
       shared: 'Được chia sẻ từ Productivity Tracker',
-      departs: 'Khởi hành', arrives: 'Đến nơi', checkIn: 'Nhận phòng', checkOut: 'Trả phòng', pickUp: 'Nhận xe', dropOff: 'Trả xe', starts: 'Bắt đầu', ends: 'Kết thúc' }
+      departs: 'Khởi hành', arrives: 'Đến nơi', checkIn: 'Nhận phòng', checkOut: 'Trả phòng', pickUp: 'Nhận xe', dropOff: 'Trả xe', starts: 'Bắt đầu', ends: 'Kết thúc' },
+    ja: { title: '旅行', dayN: '{n}日目', dayOf: '{total}日間の{n}日目', startsIn: '{n}日後に開始',
+      ended: 'この旅行は終了しました', today: '今日', nothing: 'この日の予定はまだありません。', directions: '経路', visited: '訪問済み',
+      viewOnly: '閲覧のみ', gone: 'このリンクはもう使えません。共有した人に新しいリンクを頼んでください。',
+      failed: '旅行を読み込めませんでした。接続を確認して、もう一度お試しください。', retry: '再試行', language: '言語',
+      shared: 'Productivity Trackerから共有',
+      departs: '出発', arrives: '到着', checkIn: 'チェックイン', checkOut: 'チェックアウト', pickUp: '受け取り', dropOff: '返却', starts: '開始', ends: '終了' },
+    'zh-Hans': { title: '旅行', dayN: '第 {n} 天', dayOf: '共 {total} 天中的第 {n} 天', startsIn: '{n} 天后开始',
+      ended: '这次旅行已结束', today: '今天', nothing: '这一天还没有安排。', directions: '路线', visited: '已到访',
+      viewOnly: '仅供查看', gone: '此链接已失效。请向分享者索取新链接。',
+      failed: '无法加载旅行。请检查网络连接后重试。', retry: '重试', language: '语言',
+      shared: '来自 Productivity Tracker 的分享',
+      departs: '出发', arrives: '到达', checkIn: '入住', checkOut: '退房', pickUp: '取车', dropOff: '还车', starts: '开始', ends: '结束' },
+    'zh-Hant': { title: '旅行', dayN: '第 {n} 天', dayOf: '共 {total} 天中的第 {n} 天', startsIn: '{n} 天後開始',
+      ended: '這趟旅行已結束', today: '今天', nothing: '這一天還沒有安排。', directions: '路線', visited: '已造訪',
+      viewOnly: '僅供檢視', gone: '這個連結已失效。請向分享者索取新連結。',
+      failed: '無法載入旅行。請檢查網路連線後再試一次。', retry: '再試一次', language: '語言',
+      shared: '來自 Productivity Tracker 的分享',
+      departs: '出發', arrives: '抵達', checkIn: '入住', checkOut: '退房', pickUp: '取車', dropOff: '還車', starts: '開始', ends: '結束' }
   };
   // What a booking's start and end are called, as on the Plan.
   var BOOK_WORDS = { flight: ['departs', 'arrives'], train: ['departs', 'arrives'], bus: ['departs', 'arrives'],
     stay: ['checkIn', 'checkOut'], car: ['pickUp', 'dropOff'], other: ['starts', 'ends'] };
-  var LOCALES = { en: 'en-US', ko: 'ko-KR', vi: 'vi-VN' };
+  var LOCALES = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', vi: 'vi-VN', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' };
   // The site's own check mark (no emoji or text ticks anywhere in the UI).
   var CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><polyline points="20 6 9 17 4 12"></polyline></svg>';
 
@@ -97,7 +115,12 @@
   var lang = (function(){
     try { var saved = localStorage.getItem('tripPageLang'); if(STR[saved]) return saved; } catch(e){}
     var list = navigator.languages || [navigator.language || 'en'];
-    for(var i = 0; i < list.length; i++){ var k = String(list[i]).slice(0, 2).toLowerCase(); if(STR[k]) return k; }
+    for(var i = 0; i < list.length; i++){
+      // Any zh-TW, zh-HK, zh-MO or Hant tag is Traditional, every other zh is Simplified.
+      var v = String(list[i]).toLowerCase(), k = v.slice(0, 2);
+      if(k === 'zh') return (v.indexOf('hant') > -1 || /^zh-(tw|hk|mo)\b/.test(v)) ? 'zh-Hant' : 'zh-Hans';
+      if(STR[k]) return k;
+    }
     return 'en';
   })();
   function t(k){ return (STR[lang] && STR[lang][k] != null) ? STR[lang][k] : STR.en[k]; }
@@ -139,7 +162,7 @@
   function coverUrl(u){ return (u && u.indexOf(SUPABASE_URL + '/storage/v1/object/public/note-media/') === 0) ? u : ''; }
 
   function footer(){
-    var opts = [['en', 'English'], ['ko', '한국어'], ['vi', 'Tiếng Việt']].map(function(o){
+    var opts = [['en', 'English'], ['ko', '한국어'], ['ja', '日本語'], ['vi', 'Tiếng Việt'], ['zh-Hans', '简体中文'], ['zh-Hant', '繁體中文']].map(function(o){
       return '<option value="' + o[0] + '"' + (o[0] === lang ? ' selected' : '') + '>' + o[1] + '</option>';
     }).join('');
     return '<footer><span>' + esc(t('shared')) + '</span><label><span class="sr">' + esc(t('language')) + '</span><select id="langSel" aria-label="' + esc(t('language')) + '">' + opts + '</select></label></footer>';

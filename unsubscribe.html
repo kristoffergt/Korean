@@ -38,7 +38,7 @@
    checks the signature and switches off that one kind only. */
 (function(){
   var FUNCTION_URL = 'https://kbqwitmxpmkueryjsyip.supabase.co/functions/v1/unsubscribe';
-  /* In the app's own three languages. The app's choice on this device wins,
+  /* In the app's own six languages. The app's choice on this device wins,
      then the browser's; an email opened on a device that has never had the
      app falls back to the browser. */
   var L = {
@@ -68,15 +68,51 @@
       done: 'Bạn đã hủy đăng ký', doneMsg: 'Sẽ không còn {kind} nữa. Bạn có thể bật lại ở Cài đặt tài khoản, mục Thông báo và tin nhắn.',
       failed: 'Không thực hiện được', failedMsg: 'Liên kết có thể đã cũ. Bạn có thể tắt email trong ứng dụng, ở Cài đặt tài khoản, mục Thông báo và tin nhắn.',
       network: 'Không thể kết nối máy chủ. Hãy kiểm tra kết nối rồi thử lại.'
+    },
+    ja: {
+      doc: '配信停止 · Productivity Tracker', ask: 'このメールの配信を停止しますか？', btn: '配信を停止する', open: 'アプリを開く',
+      kinds: { daily_recap: '日次まとめメール', weekly_recap: '週次まとめメール', reminder: '予定のリマインダーメール', todo_reminder: 'ToDoのリマインダーメール', yonsei_board: '延世のお知らせメール' },
+      incomplete: 'このリンクは不完全です', offInApp: 'メールは、アプリのアカウント設定の「通知とメッセージ」でオフにできます。',
+      willStop: '{kind}は、Productivity Trackerから届かなくなります。アカウント設定の「通知とメッセージ」で、いつでもオンに戻せます。',
+      done: '配信を停止しました', doneMsg: '{kind}はもう届きません。アカウント設定の「通知とメッセージ」で、オンに戻せます。',
+      failed: '完了できませんでした', failedMsg: 'リンクが古い可能性があります。メールは、アプリのアカウント設定の「通知とメッセージ」でオフにできます。',
+      network: 'サーバーに接続できませんでした。接続を確認して、もう一度お試しください。'
+    },
+    'zh-Hans': {
+      doc: '退订 · Productivity Tracker', ask: '不再接收这些邮件？', btn: '退订', open: '打开应用',
+      kinds: { daily_recap: '每日汇总邮件', weekly_recap: '每周汇总邮件', reminder: '日程提醒邮件', todo_reminder: '待办提醒邮件', yonsei_board: '延世通知邮件' },
+      incomplete: '此链接不完整', offInApp: '你可以在应用的“账号设置”里，通过“通知和消息”关闭邮件。',
+      willStop: '你将不再收到 Productivity Tracker 发来的{kind}。你可以在“账号设置”的“通知和消息”中重新开启。',
+      done: '已退订', doneMsg: '不会再发送{kind}。你可以在“账号设置”的“通知和消息”中重新开启。',
+      failed: '操作未成功', failedMsg: '链接可能已过期。你可以在应用的“账号设置”里，通过“通知和消息”关闭邮件。',
+      network: '无法连接服务器。请检查网络连接后重试。'
+    },
+    'zh-Hant': {
+      doc: '取消訂閱 · Productivity Tracker', ask: '不再收到這些郵件？', btn: '取消訂閱', open: '開啟應用程式',
+      kinds: { daily_recap: '每日摘要郵件', weekly_recap: '每週摘要郵件', reminder: '活動提醒郵件', todo_reminder: '待辦提醒郵件', yonsei_board: '延世公告郵件' },
+      incomplete: '這個連結不完整', offInApp: '你可以在應用程式的「帳號設定」裡，透過「通知與訊息」關閉電子郵件。',
+      willStop: '你將不會再收到 Productivity Tracker 寄來的{kind}。你可以在「帳號設定」的「通知與訊息」中重新開啟。',
+      done: '已取消訂閱', doneMsg: '不會再寄送{kind}。你可以在「帳號設定」的「通知與訊息」中重新開啟。',
+      failed: '操作未成功', failedMsg: '連結可能已過期。你可以在應用程式的「帳號設定」裡，透過「通知與訊息」關閉電子郵件。',
+      network: '無法連線到伺服器。請檢查網路連線後再試一次。'
     }
   };
   var lang = (function(){
-    var ok = { en: 1, ko: 1, vi: 1 };
+    var OK = { en: 1, ko: 1, ja: 1, vi: 1, 'zh-Hans': 1, 'zh-Hant': 1 };
+    /* A language tag from the browser or the address, mapped to one of ours: any zh-TW, zh-HK, zh-MO or
+       Hant tag is Traditional, every other zh is Simplified. */
+    function norm(v){
+      var s = String(v || '').toLowerCase();
+      if(s.slice(0, 2) === 'zh') return (s.indexOf('hant') > -1 || /^zh-(tw|hk|mo)\b/.test(s)) ? 'zh-Hant' : 'zh-Hans';
+      var p = s.slice(0, 2);
+      return OK[p] ? p : null;
+    }
+    var ok = OK;
     var q = new URLSearchParams(location.search).get('lang');
-    if(q && ok[q]) return q;
+    if(q){ if(ok[q]) return q; var nq = norm(q); if(nq) return nq; }
     try { var s = localStorage.getItem('trackerLang'); if(s && ok[s]) return s; } catch(e){}
     var navs = navigator.languages || [navigator.language || 'en'];
-    for(var i = 0; i < navs.length; i++){ var p = String(navs[i]).slice(0, 2).toLowerCase(); if(ok[p]) return p; }
+    for(var i = 0; i < navs.length; i++){ var p = norm(navs[i]); if(p) return p; }
     return 'en';
   })();
   var T = L[lang];
