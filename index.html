@@ -76258,20 +76258,28 @@ function wkTargets(plan, token){
     return { vac: v, linked, whole, ov };
   }).filter(Boolean).sort((x, y)=> x.vac.date_start.localeCompare(y.vac.date_start));
 }
-function wkCoversAll(plan, ov){ return !!ov && ov.a === plan.trip.date_start && ov.b === plan.trip.date_end; }
+// Which of the plan's rows a trip of yours takes (null = the row has no
+// date). Stops by their day. A stay by its NIGHTS: the hotel you check out of
+// on the trip's first day, and the one you check into on its last day, belong
+// to the trips on either side of it. A flight when it leaves or lands within
+// a day of the trip, since the flight there often leaves the evening before
+// and the one home lands the morning after (his real plan: a connecting
+// flight on the 25th for a visit that starts on the 26th). Anything else by
+// the days it touches.
+function wkStopIn(vac, r){ return r.day ? r.day >= vac.date_start && r.day <= vac.date_end : null; }
+function wkBookIn(vac, r){
+  const s0 = r.starts_at ? r.starts_at.slice(0, 10) : null, e0 = r.ends_at ? r.ends_at.slice(0, 10) : null;
+  if(!s0 && !e0) return null;
+  const a = s0 || e0, b = e0 || s0;
+  if(r.kind === 'stay' && s0 && e0 && vac.date_start < vac.date_end) return a < vac.date_end && b > vac.date_start;
+  if(r.kind === 'flight') return a <= dateKeyAddDays(vac.date_end, 1) && b >= dateKeyAddDays(vac.date_start, -1);
+  return a <= vac.date_end && b >= vac.date_start;
+}
+// Every dated stop and booking of the plan would land in this trip.
+function wkTakesAll(plan, vac){ return plan.stops.every(r=> wkStopIn(vac, r) !== false) && plan.books.every(r=> wkBookIn(vac, r) !== false); }
 async function wkApply(plan, token, picks, targets){
   const full = p=> p.whole || p.isNew ? Infinity : p.ov.days;
   const main = picks.reduce((best, p)=> !best || full(p) > full(best) ? p : best, null);
-  const inDates = (vac, day)=> day >= vac.date_start && day <= vac.date_end;
-  // A stay belongs to a trip by its NIGHTS: the hotel you check out of on the
-  // trip's first day, and the one you check into on its last day, are the
-  // trips on either side of it. Anything else by the days it touches.
-  const bookIn = (vac, r)=>{
-    const s0 = r.starts_at ? r.starts_at.slice(0, 10) : null, e0 = r.ends_at ? r.ends_at.slice(0, 10) : null;
-    if(!s0 && !e0) return null;
-    if(r.kind === 'stay' && s0 && e0 && vac.date_start < vac.date_end) return s0 < vac.date_end && e0 > vac.date_start;
-    return (s0 || e0) <= vac.date_end && (e0 || s0) >= vac.date_start;
-  };
   const done = [];
   for(const p of picks){
     let vid = p.vac ? p.vac.id : null;
@@ -76295,8 +76303,8 @@ async function wkApply(plan, token, picks, targets){
     let stops = plan.stops, books = plan.books;
     if(!(p.whole || p.isNew)){
       const vac = p.vac;
-      stops = plan.stops.filter(r=> r.day ? inDates(vac, r.day) : p === main);
-      books = plan.books.filter(r=>{ const k = bookIn(vac, r); return k === null ? p === main : k; });
+      stops = plan.stops.filter(r=>{ const k = wkStopIn(vac, r); return k === null ? p === main : k; });
+      books = plan.books.filter(r=>{ const k = wkBookIn(vac, r); return k === null ? p === main : k; });
     }
     const [sRes, bRes] = await Promise.all([
       Promise.resolve(supabaseClient.from('trip_stops').select('id,import_id').eq('vacation_id', vid)),
@@ -76334,7 +76342,7 @@ function wkRenderPick(){
   const row = (key, checked, name, sub)=> `<label class="wk-pick-row tap-row"><input type="checkbox" data-k="${key}"${checked ? ' checked' : ''}><span class="wk-pick-name tap-row-word">${escapeHtml(name)}</span><span class="hint">${escapeHtml(sub)}</span></label>`;
   // The same dates are not written twice: a trip that takes exactly its own
   // days says so in words.
-  const part = tg=> tg.whole || wkCoversAll(plan, tg.ov) ? t('wkPartWhole')
+  const part = tg=> tg.whole || wkTakesAll(plan, tg.vac) ? t('wkPartWhole')
     : tg.ov.a === tg.vac.date_start && tg.ov.b === tg.vac.date_end ? t('wkPartTrip')
     : t('wkPartOnly').replace('{range}', tripRangeText({ date_start: tg.ov.a, date_end: tg.ov.b }));
   box.innerHTML = `<div class="wk-pick-head">${escapeHtml(t('wkPickHead'))}</div>`
