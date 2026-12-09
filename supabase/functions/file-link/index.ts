@@ -9,7 +9,10 @@
 // no other, with a signed URL rather than a permanent one.
 //
 // verify_jwt is off: the visitor has no session, and the slug is the whole
-// point of a link somebody was sent.
+// point of a link somebody was sent. So the slug has to be impossible to
+// guess (every one ends in 8 random characters since 9 Dec 2026), and a link
+// only ever opens a file in its owner's own folder of a bucket that has
+// short links: a row pointing anywhere else is answered as not found.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -19,6 +22,7 @@ const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY
 });
 const STORAGE_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/`;
 const SIGNED_TTL_SECONDS = 3600;
+const LINKABLE_BUCKETS = new Set(["job-application-files", "syllabi"]);
 
 const ALLOWED_ORIGINS = ["https://kristoffergt.com", "https://www.kristoffergt.com"];
 function corsFor(req: Request): Record<string, string> {
@@ -47,7 +51,7 @@ Deno.serve(async (req) => {
   const slug = (new URL(req.url).searchParams.get("slug") || "").toLowerCase();
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug)) return json({ error: "not_found" }, 404);
 
-  const { data: row } = await admin.from("file_links").select("url, label").eq("slug", slug).maybeSingle();
+  const { data: row } = await admin.from("file_links").select("url, label, owner_id").eq("slug", slug).maybeSingle();
   if (!row || typeof row.url !== "string" || !row.url.startsWith(STORAGE_PREFIX)) {
     return json({ error: "not_found" }, 404);
   }
@@ -58,6 +62,9 @@ Deno.serve(async (req) => {
   const bucket = rest.slice(0, slash);
   let path: string;
   try { path = decodeURIComponent(rest.slice(slash + 1)); } catch { path = rest.slice(slash + 1); }
+  if (!LINKABLE_BUCKETS.has(bucket) || !row.owner_id || path.split("/")[0] !== String(row.owner_id)) {
+    return json({ error: "not_found" }, 404);
+  }
 
   const { data: signed, error } = await admin.storage.from(bucket).createSignedUrl(path, SIGNED_TTL_SECONDS);
   if (error || !signed?.signedUrl) return json({ error: "not_found" }, 404);

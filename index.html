@@ -1814,6 +1814,7 @@ body.no-anim-ui .trip-card:hover, body.no-anim-ui .trip-card:has(> .trip-card-ma
 .trip-card.has-cover .trip-card-main{color:#fff;}
 .trip-card.has-cover .trip-card-when{color:rgba(255,255,255,.86);}
 .trip-card.has-cover .trip-card-main:focus-visible{outline-color:#fff;}
+.slug-tail{font-size:12px;color:var(--ink-soft);margin-left:-3px;}
 .trip-card-mark{position:absolute;top:14px;right:14px;color:hsl(var(--h, 210) 45% 42%);opacity:.7;pointer-events:none;}
 body.dark .trip-card-mark{color:hsl(var(--h, 210) 55% 72%);}
 .trip-card-ask{position:absolute;top:10px;left:10px;right:10px;height:calc(100% - 88px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
@@ -21203,9 +21204,10 @@ const SHORT_LINK_PATH = '/f/';
 // from the one that gets made.
 function shortLinkPickerHtml(cls, from, base){
   const preview = base ? slugify(base, '') : '';
+  const tail = randomSlugTail();
   return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
     <span style="font-size:12px;color:var(--ink-soft);">${location.host}${SHORT_LINK_PATH}</span>
-    <input type="text" class="${cls} slug-preview" data-slug-from="${from}" placeholder="${preview || t('shortLinkAutoPlaceholder')}" style="width:190px;font-size:12px;padding:4px 7px;">
+    <input type="text" class="${cls} slug-preview" data-slug-from="${from}" data-tail="${tail}" placeholder="${preview || t('shortLinkAutoPlaceholder')}" style="width:190px;font-size:12px;padding:4px 7px;"><span class="slug-tail">-${tail}</span>
   </div>`;
 }
 // One place decides what the auto-name for a course syllabus is, so the
@@ -21213,6 +21215,7 @@ function shortLinkPickerHtml(cls, from, base){
 function syllabusSlugBase(title){ return (title || '') + '-syllabus'; }
 function refreshSlugPreview(input, base){
   if(!input) return;
+  slugTail(input);
   const slug = slugify(base, '');
   input.placeholder = slug || t('shortLinkAutoPlaceholder');
 }
@@ -21228,28 +21231,63 @@ function slugify(text, fallback){
     .replace(/-+$/, '');
   return s || fallback || '';
 }
+// Every link ends in 8 random characters (40 bits), so none can be guessed
+// from a company or course name: file-link opens the file for anyone who
+// names its slug, signed out, and private CVs were reachable that way (found
+// 9 Dec 2026). The database refuses a slug without the ending.
+var SLUG_TAIL_CHARS = '0123456789abcdefghjkmnpqrstvwxyz';
+var SLUG_TAIL_RE = /-[0-9a-hjkmnp-tv-z]{8}$/;
+function randomSlugTail(){
+  const b = new Uint8Array(8);
+  crypto.getRandomValues(b);
+  return Array.from(b, x=> SLUG_TAIL_CHARS[x % 32]).join('');
+}
+function slugWithTail(root, tail){
+  return root.slice(0, 55).replace(/-+$/, '') + '-' + (tail || randomSlugTail());
+}
+// A link box shows the ending its link will get, so the address it previews
+// is the one that gets made. The ending stays on the box until a link is
+// made with it.
+function slugTail(input){
+  if(!input) return '';
+  if(!input.dataset.tail) input.dataset.tail = randomSlugTail();
+  let span = input.nextElementSibling;
+  if(!span || !span.classList.contains('slug-tail')){
+    span = document.createElement('span');
+    span.className = 'slug-tail';
+    input.insertAdjacentElement('afterend', span);
+  }
+  span.textContent = '-' + input.dataset.tail;
+  return input.dataset.tail;
+}
+function slugTailUsed(tail){
+  if(!tail) return;
+  document.querySelectorAll('.slug-preview').forEach(i=>{
+    if(i.dataset.tail === tail){ delete i.dataset.tail; slugTail(i); }
+  });
+}
+['courseSyllabusSlug', 'jobResumeSlug', 'jobCoverLetterSlug'].forEach(id=> slugTail(document.getElementById(id)));
 async function loadFileLinks(){
   fileLinksByUrl = {};
   if(!currentUser || guestMode) return;
   const { data } = await supabaseClient.from('file_links').select('slug,url').eq('owner_id', currentUser.id);
   (data||[]).forEach(r=>{ fileLinksByUrl[r.url] = r.slug; });
 }
-// Auto-names from `base`, appending -2, -3 ... on a uniqueness clash. 23505
-// is Postgres' unique_violation: anything else is a real failure and must
-// not be retried under a different name.
-// `preferred` is a name typed into the upload form. It is used as the root
-// rather than as a hard requirement: the -2/-3 fallback still applies, so a
-// clash gives a usable link instead of silently dropping the choice.
-async function createShortLink(url, base, label, preferred){
+// Names from `preferred` (a name typed into the upload form) or else `base`,
+// plus the random ending: `tail` is the one the form's box showed. 23505 is
+// Postgres' unique_violation (a clash of the whole name, which the ending
+// makes all but impossible): it is retried with a new ending; anything else
+// is a real failure.
+async function createShortLink(url, base, label, preferred, tail){
   if(!url || !currentUser || guestMode) return null;
   const already = shortLinkForUrl(url);
   if(already) return already;
   const root = slugify(preferred, '') || slugify(base, 'file');
-  for(let i = 0; i < 25; i++){
-    const candidate = i === 0 ? root : root + '-' + (i + 1);
+  for(let i = 0; i < 5; i++){
+    const candidate = slugWithTail(root, i === 0 ? tail : '');
     const { error } = await supabaseClient.from('file_links')
       .insert({ slug: candidate, url, owner_id: currentUser.id, label: label || null });
-    if(!error){ fileLinksByUrl[url] = candidate; return candidate; }
+    if(!error){ fileLinksByUrl[url] = candidate; slugTailUsed(tail); return candidate; }
     if(error.code !== '23505') return null;
   }
   return null;
@@ -21386,8 +21424,11 @@ async function pruneOrphanShortLinks(referenced){
 // than being dropped on the way to a failed rename.
 async function renameShortLink(url, rawSlug){
   if(!currentUser || guestMode) return { ok:false, reason:'error' };
-  const slug = slugify(rawSlug, '');
-  if(!slug) return { ok:false, reason:'invalid' };
+  const raw = slugify(rawSlug, '');
+  if(!raw) return { ok:false, reason:'invalid' };
+  // Editing the words in front keeps the link's ending; a name typed without
+  // one gets a new one.
+  const slug = SLUG_TAIL_RE.test(raw) && raw.length <= 64 ? raw : slugWithTail(raw);
   const current = shortLinkForUrl(url);
   if(slug === current) return { ok:true, slug };
   const { error } = await supabaseClient.from('file_links')
@@ -32558,7 +32599,7 @@ document.getElementById('jobCompany').addEventListener('paste', (e)=>{
 // { url, name } or null if no file was given; alerts and returns null if a
 // non-PDF file was chosen (belt-and-suspenders alongside the input's accept
 // filter and the bucket's own allowed_mime_types).
-async function uploadJobPdfFile(file, preferredSlug){
+async function uploadJobPdfFile(file, preferredSlug, tail){
   if(!file) return null;
   if(file.type !== 'application/pdf'){
     alert(t('jobPdfOnlyMsg'));
@@ -32568,13 +32609,13 @@ async function uploadJobPdfFile(file, preferredSlug){
   const { error: uploadError } = await supabaseClient.storage.from('job-application-files').upload(path, file);
   if(uploadError) return null;
   const { data: urlData } = supabaseClient.storage.from('job-application-files').getPublicUrl(path);
-  await createShortLink(urlData.publicUrl, file.name.replace(/\.pdf$/i, ''), file.name, preferredSlug);
+  await createShortLink(urlData.publicUrl, file.name.replace(/\.pdf$/i, ''), file.name, preferredSlug, tail);
   return { url: urlData.publicUrl, name: file.name };
 }
 async function uploadJobPdf(fileInputId, slugInputId){
   const fileInput = document.getElementById(fileInputId);
   const slugInput = slugInputId ? document.getElementById(slugInputId) : null;
-  return uploadJobPdfFile(fileInput && fileInput.files[0], slugInput ? slugInput.value : '');
+  return uploadJobPdfFile(fileInput && fileInput.files[0], slugInput ? slugInput.value : '', slugTail(slugInput));
 }
 async function addJob(){
   const company = document.getElementById('jobCompany').value.trim();
@@ -32762,14 +32803,14 @@ async function saveJobEdit(jobId, container){
   const resumeSlugBox = container.querySelector('.je-resume-slug');
   const coverSlugBox = container.querySelector('.je-cover-slug');
   if(resumeFile){
-    const resume = await uploadJobPdfFile(resumeFile, resumeSlugBox ? resumeSlugBox.value : '');
+    const resume = await uploadJobPdfFile(resumeFile, resumeSlugBox ? resumeSlugBox.value : '', slugTail(resumeSlugBox));
     if(resume){
       if(existingJob && existingJob.resume_url) await releaseShortLink(existingJob.resume_url);
       patch.resume_url = resume.url; patch.resume_name = resume.name;
     }
   }
   if(coverLetterFile){
-    const coverLetter = await uploadJobPdfFile(coverLetterFile, coverSlugBox ? coverSlugBox.value : '');
+    const coverLetter = await uploadJobPdfFile(coverLetterFile, coverSlugBox ? coverSlugBox.value : '', slugTail(coverSlugBox));
     if(coverLetter){
       if(existingJob && existingJob.cover_letter_url) await releaseShortLink(existingJob.cover_letter_url);
       patch.cover_letter_url = coverLetter.url; patch.cover_letter_name = coverLetter.name;
@@ -53680,7 +53721,7 @@ async function addCourse(){
       const { data: urlData } = supabaseClient.storage.from('syllabi').getPublicUrl(path);
       syllabusUrl = urlData.publicUrl;
       syllabusName = file.name;
-      await createShortLink(syllabusUrl, title + '-syllabus', file.name, document.getElementById('courseSyllabusSlug').value);
+      await createShortLink(syllabusUrl, title + '-syllabus', file.name, document.getElementById('courseSyllabusSlug').value, slugTail(document.getElementById('courseSyllabusSlug')));
     }
   }
 
@@ -53908,7 +53949,7 @@ async function saveCourseEdit(courseId, container){
       }
       patch.syllabus_url = urlData.publicUrl;
       patch.syllabus_name = file.name;
-      await createShortLink(patch.syllabus_url, title + '-syllabus', file.name, slugWanted);
+      await createShortLink(patch.syllabus_url, title + '-syllabus', file.name, slugWanted, slugTail(slugBox));
     }
   }
   const { data, error } = await supabaseClient.from('courses').update(patch).eq('id', courseId).select();
