@@ -65243,6 +65243,11 @@ let expActiveVacationId = null;
 let expActiveMembers = [];
 let expExpenses = [];
 let expViewDate = new Date();
+// Which trip the month grid was last placed for: a trip opens on its own
+// month (real-user request: "make sure it shows the month of your trip (like
+// the start month). Right now that calendar just defaults to now"), and the
+// arrows move it from there until another trip is picked.
+let expViewDateFor = null;
 let expSelectedDate = null;
 let expAvgMode = 'day'; // 'day' | 'week'
 let expEditingId = null;
@@ -66083,6 +66088,14 @@ function renderExpMonthGrid(){
   const label = document.getElementById('expMonthLabel');
   if(!grid) return;
   const vac = activeVacation();
+  // Under way: this month (the trip's own today). Otherwise the month it starts.
+  if(vac && expViewDateFor !== vac.id){
+    expViewDateFor = vac.id;
+    const today = tripTodayKey(vac);
+    const day = vac.date_start && !(vac.date_end && today >= vac.date_start && today <= vac.date_end) ? vac.date_start : today;
+    const [yy, mm] = day.split('-').map(Number);
+    if(yy && mm) expViewDate = new Date(yy, mm - 1, 1);
+  }
   const y = expViewDate.getFullYear(), m = expViewDate.getMonth();
   label.textContent = expViewDate.toLocaleDateString(expLocale(), { month:'long', year:'numeric' });
   grid.innerHTML = '';
