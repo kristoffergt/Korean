@@ -347,6 +347,11 @@ enum WidgetLink {
     static func calendar(_ day: String, week: Bool = false) -> URL {
         URL(string: "kristoffergt://go?go=calendar&date=\(day)\(week ? "&view=week" : "")")!
     }
+
+    /// A tab and its sub-tab: tab("jobs", "jobboard").
+    static func tab(_ top: String, _ view: String? = nil) -> URL {
+        URL(string: "kristoffergt://go?go=tab&top=\(top)\(view.map { "&view=\($0)" } ?? "")")!
+    }
 }
 
 // MARK: - The gallery's picture
@@ -390,6 +395,36 @@ extension Snapshot {
                           Stop(id: "s4", t: "Gwangalli Bridge at night", d: today, s: nil, m: nil, v: false, la: nil, lo: nil, p: nil),
                       ],
                       books: [Book(id: "b1:end", l: "Check-out", t: "Haeundae hotel", d: DayKey.add(today, days: 2), s: "11:00")])
+        // Classes on today's weekday and the next two, so every size has some.
+        let weekday = Calendar.current.component(.weekday, from: Date()) - 1
+        let later = { (days: Int) in (weekday + days) % 7 }
+        s.classes = [
+            Course(id: "c1", t: "International Political Economy", c: "ISC6101-01", r: "New Millennium Hall 610", a: nil, b: nil,
+                   m: [.init(w: weekday, s: "09:00", f: "12:00"), .init(w: later(2), s: "09:00", f: "12:00")],
+                   x: [.init(k: "mid", d: DayKey.add(today, days: 9))]),
+            Course(id: "c2", t: "Korean Economic Development", c: "ISB6203-01", r: "Daewoo Hall 403", a: nil, b: nil,
+                   m: [.init(w: weekday, s: "15:00", f: "18:00")], x: nil),
+            Course(id: "c3", t: "Advanced Korean 3", c: "ISK6003-02", r: "Korean Language Institute 207", a: nil, b: nil,
+                   m: [.init(w: later(1), s: "12:00", f: "15:00")], x: [.init(k: "fin", d: DayKey.add(today, days: 30))]),
+        ]
+        s.jobs = Jobs(n: .init(a: 9, i: 2, w: 1, o: 1, r: 4), l: [
+            .init(id: "j1", co: "Samsung Electronics", r: "Global Strategy Intern", s: "interview", d: nil),
+            .init(id: "j2", co: "KOTRA", r: "Trade Analyst", s: "interview", d: nil),
+            .init(id: "j3", co: "Hyundai Motor", r: "Overseas Sales", s: "withdrawn", d: nil),
+            .init(id: "j4", co: "Naver", r: "Policy Researcher", s: "offer", d: nil),
+            .init(id: "j5", co: "LG Energy Solution", r: "Business Planning", s: "applied", d: nil),
+            .init(id: "j6", co: "CJ ENM", r: "Global Content Partnerships", s: "applied", d: nil),
+        ])
+        s.board = [
+            Posting(id: "p1", t: "Overseas Business Development Intern", co: "Hanwha Ocean", d: today),
+            Posting(id: "p2", t: "ESG Research Assistant", co: "Korea Development Institute", d: DayKey.add(today, days: 1)),
+            Posting(id: "p3", t: "Global Marketing Specialist", co: "Amorepacific", d: DayKey.add(today, days: 4)),
+            Posting(id: "p4", t: "Junior Consultant", co: "Deloitte Korea", d: DayKey.add(today, days: 6)),
+        ]
+        s.books = Books(l: [
+            .init(id: "k1", t: "The Vegetarian", a: "Han Kang", p: 112, n: 188),
+            .init(id: "k2", t: "Pachinko", a: "Min Jin Lee", p: 61, n: 490),
+        ], y: 7, q: 3)
         return s
     }
 }

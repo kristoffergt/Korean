@@ -17556,6 +17556,7 @@ const TOPIK_TEST = new Date(TOPIK_CAL_EVENTS[1].date + 'T' + TOPIK_CAL_EVENTS[1]
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    wgEditJobs:'Jobs', wgEditJobsD:'Your applications, or the CDC postings closing soonest',
     wkPartTrip:'Only the days of this trip',
     wkPickHead:'Copy it into', wkPartWhole:'The whole itinerary', wkPartOnly:'Only {range}', wkPickNew:'A new trip',
     clClashCourses:'{n} courses overlap in time',
@@ -17710,6 +17711,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. Signing out now throws them away. Sign out anyway?'
   },
   ko: {
+    wgEditJobs:'구직', wgEditJobsD:'내 지원 현황, 또는 곧 마감되는 CDC 공고',
     wkPartTrip:'이 여행 날짜만',
     wkPickHead:'넣을 여행', wkPartWhole:'일정 전체', wkPartOnly:'{range}만', wkPickNew:'새 여행',
     clClashCourses:'{n}개 과목의 시간이 겹쳐요',
@@ -17862,6 +17864,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    wgEditJobs:'Xin việc', wgEditJobsD:'Hồ sơ ứng tuyển của bạn, hoặc các tin CDC sắp hết hạn',
     wkPartTrip:'Chỉ những ngày của chuyến này',
     wkPickHead:'Chép vào chuyến đi', wkPartWhole:'Toàn bộ lịch trình', wkPartOnly:'Chỉ {range}', wkPickNew:'Chuyến đi mới',
     clClashCourses:'{n} môn bị trùng giờ',
@@ -18015,6 +18018,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    wgEditJobs:'就活', wgEditJobsD:'自分の応募状況、または締め切りが近いCDCの求人',
     wkPartTrip:'この旅行の日程分だけ',
     wkPickHead:'コピー先の旅行', wkPartWhole:'旅程すべて', wkPartOnly:'{range}のみ', wkPickNew:'新しい旅行',
     clClashCourses:'{n}件の授業の時間が重なっています',
@@ -18442,6 +18446,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    wgEditJobs:'求职', wgEditJobsD:'我的申请进展，或即将截止的 CDC 招聘',
     wkPartTrip:'仅限本次旅行的日期',
     wkPickHead:'复制到哪个旅行', wkPartWhole:'整个行程', wkPartOnly:'仅 {range}', wkPickNew:'新建旅行',
     clClashCourses:'有 {n} 门课时间冲突',
@@ -18823,6 +18828,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    wgEditJobs:'求職', wgEditJobsD:'我的申請進度，或即將截止的 CDC 職缺',
     wkPartTrip:'僅限這趟旅行的日期',
     wkPickHead:'複製到哪個旅行', wkPartWhole:'整個行程', wkPartOnly:'僅 {range}', wkPickNew:'新增旅行',
     clClashCourses:'有 {n} 門課衝堂',
@@ -22281,6 +22287,14 @@ function handleDeepLinkParam(given){
     calViewMode = params.get('view') === 'week' ? 'week' : 'day';
     setActiveCalViewBtn();
     renderCalendarTab();
+  } else if(go === 'tab'){
+    // A widget's own page: kristoffergt://go?go=tab&top=jobs&view=jobboard.
+    const top = TAB_STRUCTURE.find(x=> x.key === params.get('top'));
+    const view = params.get('view');
+    if(top && tabsShown(view ? top.key + '.' + view : top.key)){
+      switchTopLevelTab(top.key);
+      if(view && top.switchFn) top.switchFn()(view);
+    }
   } else if(go === 'trip'){
     if(tabsShown('travel.plan')){
       const id = params.get('trip');
@@ -22300,6 +22314,7 @@ function handleDeepLinkParam(given){
   url.searchParams.delete('date');
   url.searchParams.delete('view');
   url.searchParams.delete('trip');
+  url.searchParams.delete('top');
   window.history.replaceState({}, '', url);
 }
 
@@ -23627,7 +23642,87 @@ function appTodaySnapshot(){
   snap.goal = goalFor(currentUser.id);
   const trip = appTripSnapshot();
   if(trip) snap.trip = trip;
+  // The Classes, Jobs and Reading widgets (ios/Shared/MoreSnapshot.swift).
+  // Each is left out when its tab is hidden, so the widget says so.
+  const classes = appClassesSnapshot(today);
+  if(classes) snap.classes = classes;
+  if(tabsShown('jobs.applications')) snap.jobs = appJobsSnapshot();
+  const board = appBoardSnapshot(today);
+  if(board) snap.board = board;
+  if(tabsShown('reading')) snap.books = appBooksSnapshot(today);
   return snap;
+}
+// Your classes this semester (signed up or locked in, running now or
+// starting within a month): each meeting's weekday (0 Sunday) and times as
+// the Courses tab shows them, the room, and the exams still ahead.
+function appClassesSnapshot(today){
+  if(workspaceKind === 'work' || !tabsShown('yonsei.courses')) return null;
+  const soon = dateKeyAddDays(today, 30), old = dateKeyAddDays(today, -150);
+  const out = [], seen = new Set();
+  Object.values(allCourses).flat().forEach(c=>{
+    if(!c || seen.has(c.id) || c.status === 'planning' || !courseParticipants(c).includes(currentUser.id)) return;
+    if(c.end_date && c.end_date < today) return;
+    if(c.start_date && c.start_date > soon) return;
+    if(!c.start_date && !c.end_date && String(c.created_at || '').slice(0, 10) < old) return;
+    const hh = h=> String(h).padStart(2, '0') + ':00';
+    const m = courseMeetings(c).map(x=>{ const p = courseSlotParts(x.slot); return p ? { w: (+x.day || 0) % 7, s: hh(p[0]), f: hh(p[1]) } : null; }).filter(Boolean);
+    const x = [];
+    if(c.midterm_date && c.midterm_date >= today) x.push({ k: 'mid', d: c.midterm_date });
+    if(c.final_date && c.final_date >= today) x.push({ k: 'fin', d: c.final_date });
+    if(!m.length && !x.length) return;
+    seen.add(c.id);
+    out.push({ id: String(c.id), t: c.title || c.code || '', c: c.code || undefined, r: c.classroom || undefined,
+               a: c.start_date || undefined, b: c.end_date || undefined, m, x: x.length ? x : undefined });
+  });
+  return out.slice(0, 24);
+}
+// Where your applications stand: the count in each status, and the ones
+// still going (interviews and assignments first, then offers, then the
+// latest applied).
+function appJobsSnapshot(){
+  const mine = allJobs[currentUser.id] || [];
+  const n = { applied: 0, interview: 0, withdrawn: 0, offer: 0, rejected: 0 };
+  mine.forEach(j=>{ if(n[j.status] != null) n[j.status]++; });
+  const rank = { interview: 0, withdrawn: 1, offer: 2, applied: 3 };
+  const l = mine.filter(j=> rank[j.status] != null)
+    .sort((a, b)=> rank[a.status] - rank[b.status] || String(b.date_applied || b.created_at || '').localeCompare(String(a.date_applied || a.created_at || '')))
+    .slice(0, 14)
+    .map(j=> ({ id: String(j.id), co: j.company || '', r: j.role || undefined, s: j.status, d: j.date_applied || undefined }));
+  return { n: { a: n.applied, i: n.interview, w: n.withdrawn, o: n.offer, r: n.rejected }, l };
+}
+// The CDC postings that close soonest, for the Jobs widget's "Closing soon":
+// read on their own (the job board's list loads only on its tab), again
+// after half an hour.
+var appBoardCache = { at: 0, rows: null, busy: false };
+function appBoardSnapshot(today){
+  if(!tabsShown('jobs.jobboard') || !currentUser || guestMode) return null;
+  if(!appBoardCache.busy && Date.now() - appBoardCache.at > 1800000 && !offlineNow()){
+    appBoardCache.busy = true;
+    Promise.resolve(supabaseClient.from('yonsei_jobboard_items').select('idx,title,company,deadline')
+      .is('delisted_at', null).gte('deadline', today)
+      .order('deadline', { ascending: true }).order('idx', { ascending: false }).limit(12))
+      .then(({ data, error })=>{
+        // A failed read is tried again in five minutes, not on every sync.
+        if(error){ appBoardCache = { at: Date.now() - 1500000, rows: appBoardCache.rows, busy: false }; return; }
+        appBoardCache = { at: Date.now(), rows: data || [], busy: false };
+        appSyncSoon(0);
+      }, ()=>{ appBoardCache.busy = false; appBoardCache.at = Date.now() - 1500000; });
+  }
+  if(!appBoardCache.rows) return null;
+  return appBoardCache.rows.filter(r=> r.deadline && r.deadline >= today)
+    .map(r=> ({ id: String(r.idx), t: r.title || '', co: r.company || undefined, d: r.deadline }));
+}
+// The books you are reading (pages read of all), how many you finished this
+// year and how many wait to be read.
+function appBooksSnapshot(today){
+  const mine = allBooks[currentUser.id] || [];
+  const year = today.slice(0, 4);
+  return {
+    l: mine.filter(b=> b.status === 'reading').slice(0, 6).map(b=> ({ id: String(b.id), t: b.title || '', a: b.author || undefined,
+         p: Math.max(0, parseInt(b.pages_read) || 0), n: Math.max(0, parseInt(b.total_pages) || 0) })),
+    y: mine.filter(b=> b.status === 'finished' && String(b.finished_at || '').slice(0, 4) === year).length,
+    q: mine.filter(b=> b.status === 'to_read').length,
+  };
 }
 // The trip the widgets show: the one running now (at its destination), the
 // open one first, or else the next to start.
@@ -23783,7 +23878,7 @@ function fillWidgetGuide(){
   back.setAttribute('aria-label', t('versionBack'));
   document.getElementById('wgPicClose').setAttribute('aria-label', t('closeNoteBtn'));
   document.getElementById('wgEditHint').innerHTML = wgRich('wgEditHint');
-  document.getElementById('wgEditList').innerHTML = ['wgEditTodo', 'wgEditDay', 'wgEditWeeks', 'wgEditOverview']
+  document.getElementById('wgEditList').innerHTML = ['wgEditTodo', 'wgEditDay', 'wgEditWeeks', 'wgEditJobs', 'wgEditOverview']
     .map(k=> `<dt>${escapeHtml(t(k))}</dt><dd>${escapeHtml(t(k + 'D'))}</dd>`).join('');
   document.getElementById('wgLockHead').textContent = t('wgLockHead');
   document.getElementById('wgLockIntro').innerHTML = wgRich('wgLockIntro');

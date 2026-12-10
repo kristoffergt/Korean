@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Push.shared.registerIfAllowed()
         #if DEBUG
         LockPicture.drawSamples()
+        WidgetPictures.draw()
         #endif
         return true
     }

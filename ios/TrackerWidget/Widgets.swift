@@ -13,6 +13,7 @@ struct TrackerWidgets: WidgetBundle {
         StudyWidget()
         YearWidget()
         TripWidgets().body
+        MoreWidgets().body
         if #available(iOS 27.0, *) {
             OverviewWidget()
         }
@@ -92,6 +93,96 @@ struct YearWidget: Widget {
         .configurationDisplayName(name("wYearName"))
         .description(name("wYearDesc"))
         .supportedFamilies([.systemSmall, .systemMedium])
+        .contentMarginsDisabled()
+    }
+}
+
+// MARK: - Classes, jobs and reading
+
+/// One widget for each tab that had none (a bundle holds at most ten).
+struct MoreWidgets: WidgetBundle {
+    var body: some Widget {
+        ClassesWidget()
+        JobsWidget()
+        ReadingWidget()
+    }
+}
+
+struct ClassesWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "Classes", provider: ClassesProvider()) { entry in
+            Card { ClassesView(entry: entry) }
+        }
+        .configurationDisplayName(name("wClassesName"))
+        .description(name("wClassesDesc"))
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline])
+        .contentMarginsDisabled()
+    }
+}
+
+/// The day timeline, plus each class's start and end today and tomorrow
+/// and every five minutes in the hour before a start.
+struct ClassesProvider: TimelineProvider {
+    func placeholder(in context: Context) -> DayEntry {
+        DayEntry(date: Date(), snapshot: .sample)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping @Sendable (DayEntry) -> Void) {
+        let stored = SharedStore.load()
+        completion(DayEntry(date: Date(), snapshot: context.isPreview && stored == nil ? .sample : stored))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<DayEntry>) -> Void) {
+        let snapshot = SharedStore.load()
+        let now = Date()
+        var dates = DayProvider.moments(from: now, snapshot: nil)
+        dates += snapshot?.classMoments(after: now) ?? []
+        let entries = Array(Set(dates)).sorted().prefix(60).map { DayEntry(date: $0, snapshot: snapshot) }
+        completion(Timeline(entries: entries, policy: .atEnd))
+    }
+}
+
+/// What the Jobs widget shows.
+enum JobsChoice: String, AppEnum {
+    case applications, closing
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Show"
+    static let caseDisplayRepresentations: [JobsChoice: DisplayRepresentation] = [
+        .applications: "My applications",
+        .closing: "Closing soon",
+    ]
+}
+
+struct JobsIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Jobs"
+    static let description = IntentDescription("Choose what the widget shows.")
+
+    @Parameter(title: "Show", default: .applications)
+    var show: JobsChoice
+
+    init() {}
+}
+
+struct JobsWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "Jobs", intent: JobsIntent.self, provider: ConfiguredProvider<JobsIntent>()) { entry in
+            Card { JobsView(entry: entry.day, closing: entry.config.show == .closing) }
+        }
+        .configurationDisplayName(name("wJobsName"))
+        .description(name("wJobsDesc"))
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .contentMarginsDisabled()
+    }
+}
+
+struct ReadingWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "Reading", provider: DayProvider()) { entry in
+            Card { ReadingView(entry: entry) }
+        }
+        .configurationDisplayName(name("wReadingName"))
+        .description(name("wReadingDesc"))
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
         .contentMarginsDisabled()
     }
 }

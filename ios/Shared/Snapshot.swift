@@ -28,6 +28,13 @@ struct Snapshot: Codable, Equatable {
     var signedIn: Bool = false
     /// The trip running now or the next one (Trip.swift); nil with none.
     var trip: Trip?
+    /// Your classes this semester, your applications, the CDC postings that
+    /// close soonest and your books (MoreSnapshot.swift); nil when the page
+    /// left them out (the tab is hidden, or a page from before them).
+    var classes: [Course]?
+    var jobs: Jobs?
+    var board: [Posting]?
+    var books: Books?
 
     struct Event: Codable, Equatable, Hashable, Identifiable {
         /// The event's id plus the day the occurrence starts: one per occurrence.
@@ -80,6 +87,10 @@ extension Snapshot {
         signedIn = try c.decodeIfPresent(Bool.self, forKey: .signedIn) ?? false
         // A trip the widget cannot read is left out, not the whole snapshot.
         trip = try? c.decodeIfPresent(Trip.self, forKey: .trip)
+        classes = try? c.decodeIfPresent([Course].self, forKey: .classes)
+        jobs = try? c.decodeIfPresent(Jobs.self, forKey: .jobs)
+        board = try? c.decodeIfPresent([Posting].self, forKey: .board)
+        books = try? c.decodeIfPresent(Books.self, forKey: .books)
     }
 }
 
