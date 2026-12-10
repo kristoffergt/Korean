@@ -38243,6 +38243,7 @@ let topBarGive = 0;     // phone: how much shorter the bar is fully shrunk
 // sticks, and what it does during a rubber-band bounce are all the browser's
 // now (see the CSS).
 function syncTopBarMetrics(){
+  topBarMorphStop();
   const bar = document.getElementById('topBar');
   const sp = document.getElementById('topBarSpacer');
   if(!bar || !sp) return;
@@ -38356,6 +38357,68 @@ function setTopBarGive(px){
   if(fill.style.height !== (v || '0px')) fill.style.height = v || '0px';
 }
 
+// The computer's bar condenses at one scroll position, and the switch used to
+// happen in a single frame: the title dropping from 28 to 18px, the language
+// word gone, the tabs and the bar's edge jumping up (real-user request, 11
+// Dec: "make this part a little less jarring when it becomes bigger or
+// smaller"). The layout still switches at once (flex-direction cannot be
+// eased); what is watched is played back from where each piece WAS, FLIP
+// style: the mark, each control and the tabs glide to their new places and
+// the bar's edge follows. The bar is out of flow and its spacer never
+// changes, so nothing in the page moves with it, and the decision to condense
+// never reads the bar's box. Off with the interface animations and under
+// reduced motion.
+var topBarMorph = null;
+function topBarMorphParts(bar){
+  return [bar.querySelector('.brand-mark'), ...bar.querySelectorAll('.who > *'), document.getElementById('tabNav')]
+    .filter(el=> el && el.offsetParent !== null);
+}
+function topBarMorphFrom(bar){
+  if(!animEnabled('ui') || matchMedia('(prefers-reduced-motion: reduce)').matches || typeof bar.animate !== 'function') return null;
+  const parts = topBarMorphParts(bar);
+  return { h: bar.getBoundingClientRect().height, parts: parts.map(el=> [el, el.getBoundingClientRect()]) };
+}
+function topBarMorphStop(){
+  const m = topBarMorph;
+  if(!m) return;
+  topBarMorph = null;
+  m.anims.forEach(a=>{ try{ a.cancel(); }catch(e){} });
+  m.els.forEach(el=> el.style.removeProperty('transition'));
+}
+function topBarMorphPlay(bar, from){
+  const ease = 'cubic-bezier(.2,.8,.2,1)', ms = 240;
+  const anims = [], els = [];
+  from.parts.forEach(([el, a])=>{
+    if(!el.isConnected || el.offsetParent === null) return;
+    const b = el.getBoundingClientRect();
+    if(!a.height || !b.height) return;
+    // Left edges line up (the language pill loses its word on the right);
+    // a size change scales from that edge.
+    const k = a.height / b.height;
+    const dx = a.left - b.left, dy = (a.top + a.height / 2) - (b.top + b.height / 2);
+    if(Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(k - 1) < 0.01) return;
+    el.style.transition = 'none';
+    els.push(el);
+    anims.push(el.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${k})`, transformOrigin: 'left center' },
+      { transform: 'translate(0, 0) scale(1)', transformOrigin: 'left center' }
+    ], { duration: ms, easing: ease }));
+  });
+  const h = bar.getBoundingClientRect().height;
+  if(Math.abs(h - from.h) >= 1) anims.push(bar.animate([{ height: from.h + 'px' }, { height: h + 'px' }], { duration: ms, easing: ease }));
+  if(!anims.length) return;
+  const m = { anims, els };
+  topBarMorph = m;
+  Promise.all(anims.map(a=> a.finished.catch(()=>{}))).then(()=>{
+    if(topBarMorph !== m) return;
+    topBarMorph = null;
+    els.forEach(el=> el.style.removeProperty('transition'));
+    // What the observer was told to ignore while the bar moved: measure once.
+    syncTopBarMetrics();
+    updateTopBarStuck();
+    pinNoteToolbarsUnderBar();
+  });
+}
 function updateTopBarStuck(){
   const bar = document.getElementById('topBar');
   if(!bar || !stickyTopBarEnabled()) return;
@@ -38384,11 +38447,15 @@ function updateTopBarStuck(){
   // the decision that changes the bar's height.
   const next = topBarFullH > 0 && window.scrollY >= (topBarRestTop - topBarPinTop);
   if(next !== topBarStuck){
+    // Where everything is now (mid-glide included), before the switch.
+    const from = topBarMorphFrom(bar);
+    topBarMorphStop();
     topBarStuck = next;
     bar.classList.toggle('stuck', next);
     // Only on the transition, since this one does read the box.
     document.documentElement.style.setProperty('--topbar-h',
       Math.round(bar.getBoundingClientRect().height + topBarPinTop) + 'px');
+    if(from) topBarMorphPlay(bar, from);
   }
 }
 
@@ -38416,7 +38483,7 @@ function initStickyTopBar(){
     // class off, which resizes the bar, which would call this straight back.
     // The guard covers the same hazard from the other side.
     const ro = new ResizeObserver(()=>{
-      if(topBarMeasuring) return;
+      if(topBarMeasuring || topBarMorph) return;
       // On a phone the bar resizes on EVERY frame of the scroll while it
       // shrinks, and a full re-measure flips the spacer to static and back
       // each time. iOS showed that as the page under the bar jumping down
