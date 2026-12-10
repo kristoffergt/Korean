@@ -45655,7 +45655,7 @@ async function maybeOpenWorkspaceSetup(){
     workspaceLoaded = true;
     workspaceName = data.workspace_name || null;
     applyWorkspaceChrome();
-    if(workspaceKind === 'yonsei') setTimeout(()=> yonseiCalRefresh(), 6000);
+    if(workspaceKind === 'yonsei') setTimeout(()=> yonseiCalRefresh().finally(()=> mendCourseClassEnds()), 6000);
     setTimeout(()=> clBoardSync(), 20000);
     return;
   }
@@ -63941,12 +63941,13 @@ async function linkCourseToCalendar(course){
   // One weekly row per meeting, each on its own weekday and time.
   const meets = courseMeetings(course);
   if(!meets.length) meets.push({ day: parseInt(course.day_of_week) || 1, slot: course.time_slot });
+  const until = course.end_date || courseTermEnd(course);
   const rows = meets.map(m=> ({
     user_id: course.user_id, title: course.title, kind: 'course', course_id: course.id,
     event_date: nextWeekdayDate(m.day, course.start_date), event_time: courseSlotStart(m.slot) || '09:00', event_end_time: courseSlotEnd(m.slot) || '10:00', notes: course.code || null,
     color: blendedColor, is_private: false,
     recur_freq: 'week', recur_interval: 1,
-    recur_end_type: course.end_date ? 'date' : 'never', recur_end_date: course.end_date || null
+    recur_end_type: until ? 'date' : 'never', recur_end_date: until || null
   }));
   if(course.midterm_date){
     rows.push({
@@ -78302,6 +78303,48 @@ function yonseiSemDates(year, term){
   const limit = dateKeyAddDays(first.start, 160);
   const fin = ev.find(e=> /^final exam/i.test(e.title) && e.start > first.start && e.start <= limit);
   return fin ? { start: first.start, end: fin.end || fin.start } : null;
+}
+// The last day a Yonsei course's classes repeat to when the course has no end
+// date of its own: the end of its semester's final exams on the GSIS calendar
+// (real-user report, 11 Dec, a week view with classes on 22 to 24 Dec:
+// "courses are extending past the academic year"; fall 2026 ends 21 Dec). The
+// semester is the one the course starts in: March to July spring, August to
+// December fall. Null outside a Yonsei workspace or when the calendar does
+// not list it (nothing is guessed for a date that hides classes).
+function courseTermEnd(course){
+  if(workspaceKind !== 'yonsei' || !course || !course.start_date) return null;
+  const m = String(course.start_date).match(/^(\d{4})-(\d{2})-\d{2}$/);
+  if(!m) return null;
+  const y = +m[1], mo = +m[2];
+  const term = mo >= 2 && mo <= 7 ? 'spring' : mo >= 8 ? 'fall' : null;
+  const sem = term ? yonseiSemDates(y, term) : null;
+  return sem && sem.end > course.start_date ? sem.end : null;
+}
+// Classes already on the calendar that repeat forever end at their semester's
+// end: once the school calendar is read, each account mends its own courses'
+// weekly rows (RLS: own rows only), so a course added before this keeps no
+// class past the exams.
+var courseEndsMended = false;
+async function mendCourseClassEnds(){
+  if(courseEndsMended || guestMode || !currentUser || workspaceKind !== 'yonsei') return;
+  // The courses and events have to be in first; look again shortly.
+  if(appDataLoading){ setTimeout(mendCourseClassEnds, 3000); return; }
+  const mine = (allCourses[currentUser.id] || []).filter(c=> !c.end_date);
+  if(!mine.length){ courseEndsMended = true; return; }
+  let changed = false;
+  for(const c of mine){
+    const until = courseTermEnd(c);
+    if(!until) continue;
+    const open = (allEvents[currentUser.id] || []).filter(e=> e.course_id === c.id && e.kind === 'course' && e.recur_freq && e.recur_end_type !== 'date');
+    if(!open.length) continue;
+    const { error } = await supabaseClient.from('events').update({ recur_end_type: 'date', recur_end_date: until })
+      .eq('course_id', c.id).eq('user_id', currentUser.id).eq('kind', 'course').neq('recur_end_type', 'date');
+    if(error){ console.warn('Course classes not ended:', error.message); continue; }
+    open.forEach(e=>{ e.recur_end_type = 'date'; e.recur_end_date = until; });
+    changed = true;
+  }
+  courseEndsMended = true;
+  if(changed){ renderCalendarTab(); appSyncSoon(); }
 }
 // Fixed guesses for a semester the school's calendar does not (yet) list.
 function clSemDates(year, term){
