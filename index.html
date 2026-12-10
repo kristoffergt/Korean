@@ -2555,6 +2555,26 @@ body.no-anim-ui .tip-jar-btn:hover{transform:none;}
   background:radial-gradient(circle at 32% 26%, var(--paper) 0%, var(--paper-dim) 74%);box-shadow:0 10px 26px rgba(0,0,0,.10),0 1px 2px rgba(0,0,0,.06);color:var(--ink);}
 .tip-hero svg{width:80px;height:80px;display:block;overflow:visible;}
 .tip-jar-mini svg{width:24px;height:24px;display:block;overflow:visible;}
+/* The footer of every tab (11 Dec, his request: "Privacy policy, toc, tip
+   jar, suggestions"). Quiet words in the soft ink; a link and a button look
+   the same. */
+.app-foot{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 0;margin:40px 0 6px;font-size:12px;color:var(--ink-soft);text-align:center;}
+.app-foot a, .app-foot .linkbtn{font-size:12px;color:var(--ink-soft);text-decoration:none;background:none;border:0;padding:2px 0;font-weight:400;}
+.app-foot a:hover, .app-foot .linkbtn:hover, .app-foot a:focus-visible, .app-foot .linkbtn:focus-visible{color:var(--ink);text-decoration:underline;text-underline-offset:3px;}
+.app-foot .af-sep{margin:0 9px;opacity:.55;}
+.tip-suggest{text-align:center;margin:18px 0 0;}
+.tip-suggest .linkbtn{font-size:13px;font-weight:600;}
+.suggest-form label{display:block;font-size:13px;font-weight:600;margin:2px 0 6px;color:var(--ink);}
+.suggest-form textarea{width:100%;box-sizing:border-box;min-height:120px;resize:vertical;font-family:'Inter',sans-serif;font-size:14px;line-height:1.5;padding:10px 11px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);}
+.suggest-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px;}
+.mod-suggest{margin-top:24px;}
+.mod-suggest-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;}
+.mod-suggest-head h3{margin:0;font-size:14px;}
+.ms-row{padding:10px 0;border-top:1px solid var(--line);}
+.ms-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12px;color:var(--ink-soft);}
+.ms-who{font-weight:700;}
+.ms-new{width:7px;height:7px;border-radius:50%;background:var(--on);flex:none;}
+.ms-body{margin-top:4px;font-size:13.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);}
 #tipJarModal .tip-lead{color:var(--ink-soft);margin:0 0 16px;font-size:12px;line-height:1.5;text-align:center;word-break:keep-all;overflow-wrap:anywhere;}
 .tip-kakao{display:flex;flex-direction:column;align-items:center;gap:12px;margin:0 0 18px;}
 .tip-kakao-phone{width:100%;display:flex;flex-direction:column;gap:8px;}
@@ -9015,6 +9035,7 @@ button.search-clear:active{transform:scale(0.92);}
     </div>
   </div>
   </div>
+  <footer class="app-foot" id="appFooter"></footer>
 </div>
 
 <!-- NEW VACATION MODAL -->
@@ -9143,6 +9164,20 @@ button.search-clear:active{transform:scale(0.92);}
       <div class="tip-row"><span class="tip-k" id="tipBankNameK"></span><span class="tip-v" id="tipBankNameV"></span></div>
       <div class="tip-row"><span class="tip-k" id="tipAcctK"></span><span class="tip-v" id="tipAcctV"></span><button type="button" class="icon-btn tip-copy" id="tipAcctCopy"></button></div>
       <div class="tip-row"><span class="tip-k" id="tipHolderK"></span><span class="tip-v" id="tipHolderV"></span><button type="button" class="icon-btn tip-copy" id="tipHolderCopy"></button></div>
+    </div>
+    <p class="tip-suggest hidden" id="tipSuggestWrap"><button type="button" class="linkbtn tap-word" id="tipSuggestBtn"></button></p>
+  </div>
+</div>
+<div class="modal-overlay hidden" id="suggestModal" role="dialog" aria-modal="true" aria-labelledby="hSuggest">
+  <div class="modal-box" style="max-width:460px;">
+    <h2 style="display:flex;justify-content:space-between;align-items:center;">
+      <span id="hSuggest"></span>
+      <button class="icon-btn close-x" id="closeSuggestX" data-title-key="closeNoteBtn">✕</button>
+    </h2>
+    <div class="suggest-form" data-enter-add="#suggestSendBtn">
+      <label for="suggestInput" class="req" id="suggestLabel"></label>
+      <textarea id="suggestInput" rows="5" maxlength="2000" aria-required="true"></textarea>
+      <div class="suggest-actions"><button type="button" class="export-btn act-cancel" id="suggestCancelBtn"></button><button type="button" class="export-btn act-save" id="suggestSendBtn"></button></div>
     </div>
   </div>
 </div>
@@ -9698,6 +9733,11 @@ button.search-clear:active{transform:scale(0.92);}
       <div id="moderatorUserList" style="margin-top:8px;"></div>
       <div class="list-controls" id="moderatorUserListControls"></div>
       <div class="mod-study" id="modStudyEditor"></div>
+      <div class="mod-suggest" id="modSuggestWrap">
+        <div class="mod-suggest-head"><h3 id="hModSuggest"></h3><button type="button" class="linkbtn hidden" id="modSuggestReadAll"></button></div>
+        <div id="modSuggestList"></div>
+        <div class="list-controls" id="modSuggestControls"></div>
+      </div>
       </div>
     </section>
     </div>
@@ -18074,6 +18114,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    suggestFooter:'Suggestions', suggestTitle:'Send a suggestion', suggestLabel:'What could be better?', suggestSend:'Send', suggestThanks:'Thank you. Your suggestion was sent.', suggestTooMany:'You\'ve sent several in the last hour. Please try again later.', suggestFailed:'It couldn\'t be sent. Check your connection and try again.', tipSuggestLine:'Also, feel free to give me suggestions for improvement!', modSuggestTitle:'Suggestions', modSuggestReadAll:'Mark all as read', modSuggestNone:'No suggestions yet.', notifSuggestionTpl:'Suggestion from {name}',
     topikShowAll:'Show all', topikAllTitle:'Upcoming TOPIK tests', topikNameP:'{nth} TOPIK PBT', topikNameI:'{nth} TOPIK IBT', topikNameS:'{nth} TOPIK Speaking', topikDescP:'On paper', topikDescI:'On a computer', topikDescS:'Speaking test', topikWhereKr:'In Korea only', topikWhereAll:'In Korea and abroad', topikAllReg:'Sign-up', topikAllResults:'Results', topikAllOpen:'Open until {date}', topikAllClosed:'Closed', topikAllNote:'The dates are for Korea. Abroad, each test centre sets its own sign-up dates.',
     lbYou:'You',
     tipJarAnyAmount:'Or whatever amount you want',
@@ -18242,6 +18283,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. Signing out now throws them away. Sign out anyway?'
   },
   ko: {
+    suggestFooter:'의견 보내기', suggestTitle:'의견 보내기', suggestLabel:'어떤 점이 더 좋아지면 좋을까요?', suggestSend:'보내기', suggestThanks:'고마워요. 의견을 보냈어요.', suggestTooMany:'최근 한 시간 동안 여러 번 보냈어요. 잠시 후에 다시 보내 주세요.', suggestFailed:'보내지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.', tipSuggestLine:'개선할 점이 있다면 편하게 의견도 보내 주세요!', modSuggestTitle:'받은 의견', modSuggestReadAll:'모두 읽음으로 표시', modSuggestNone:'아직 받은 의견이 없어요.', notifSuggestionTpl:'{name}님의 의견',
     topikShowAll:'모두 보기', topikAllTitle:'다가오는 TOPIK 시험', topikNameP:'제{n}회 TOPIK PBT', topikNameI:'제{n}회 TOPIK IBT', topikNameS:'제{n}회 TOPIK 말하기 평가', topikDescP:'지필 시험', topikDescI:'컴퓨터로 보는 시험', topikDescS:'말하기 시험', topikWhereKr:'국내 시행', topikWhereAll:'국내·해외 시행', topikAllReg:'접수', topikAllResults:'성적 발표', topikAllOpen:'{date}까지 접수 중', topikAllClosed:'마감', topikAllNote:'날짜는 국내 기준이에요. 해외 접수 기간은 현지 접수 기관마다 달라요.',
     lbYou:'나',
     tipJarAnyAmount:'아니면 원하는 만큼 보내 주세요',
@@ -18408,6 +18450,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    suggestFooter:'Góp ý', suggestTitle:'Gửi góp ý', suggestLabel:'Điều gì có thể tốt hơn?', suggestSend:'Gửi', suggestThanks:'Cảm ơn bạn. Góp ý của bạn đã được gửi.', suggestTooMany:'Bạn đã gửi khá nhiều trong một giờ qua. Hãy thử lại sau.', suggestFailed:'Không gửi được. Hãy kiểm tra kết nối và thử lại.', tipSuggestLine:'Bạn cũng cứ thoải mái góp ý để mình cải thiện nhé!', modSuggestTitle:'Góp ý đã nhận', modSuggestReadAll:'Đánh dấu tất cả là đã đọc', modSuggestNone:'Chưa có góp ý nào.', notifSuggestionTpl:'Góp ý từ {name}',
     topikShowAll:'Xem tất cả', topikAllTitle:'Các kỳ thi TOPIK sắp tới', topikNameP:'TOPIK PBT lần thứ {n}', topikNameI:'TOPIK IBT lần thứ {n}', topikNameS:'TOPIK Nói lần thứ {n}', topikDescP:'Thi trên giấy', topikDescI:'Thi trên máy tính', topikDescS:'Thi nói', topikWhereKr:'Chỉ tại Hàn Quốc', topikWhereAll:'Tại Hàn Quốc và nước ngoài', topikAllReg:'Đăng ký', topikAllResults:'Kết quả', topikAllOpen:'Mở đến {date}', topikAllClosed:'Đã đóng', topikAllNote:'Ngày ở đây là ngày tại Hàn Quốc. Ở nước ngoài, mỗi điểm thi có lịch đăng ký riêng.',
     lbYou:'Bạn',
     tipJarAnyAmount:'Hoặc bất kỳ số tiền nào bạn muốn',
@@ -18575,6 +18618,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    suggestFooter:'ご意見', suggestTitle:'ご意見を送る', suggestLabel:'どこを良くしたらいいと思いますか？', suggestSend:'送信', suggestThanks:'ありがとうございます。ご意見を送りました。', suggestTooMany:'この1時間に何度か送られています。しばらくしてからもう一度お試しください。', suggestFailed:'送れませんでした。接続を確認して、もう一度お試しください。', tipSuggestLine:'改善のアイデアがあれば、気軽に教えてください！', modSuggestTitle:'届いたご意見', modSuggestReadAll:'すべて既読にする', modSuggestNone:'まだご意見は届いていません。', notifSuggestionTpl:'{name}さんからのご意見',
     topikShowAll:'すべて表示', topikAllTitle:'今後のTOPIK', topikNameP:'第{n}回 TOPIK PBT', topikNameI:'第{n}回 TOPIK IBT', topikNameS:'第{n}回 TOPIK スピーキング', topikDescP:'筆記試験', topikDescI:'コンピューターで受ける試験', topikDescS:'スピーキング試験', topikWhereKr:'韓国国内のみ', topikWhereAll:'韓国国内と海外', topikAllReg:'申し込み', topikAllResults:'結果発表', topikAllOpen:'{date}まで受付中', topikAllClosed:'締め切り', topikAllNote:'日付は韓国国内のものです。海外の申し込み期間は各地の実施機関が決めています。',
     lbYou:'自分',
     tipJarAnyAmount:'もちろん好きな金額でも大丈夫です',
@@ -19016,6 +19060,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    suggestFooter:'意见反馈', suggestTitle:'发送建议', suggestLabel:'有什么可以做得更好？', suggestSend:'发送', suggestThanks:'谢谢！你的建议已发送。', suggestTooMany:'你在过去一小时内已经发了好几条，请稍后再试。', suggestFailed:'发送失败。请检查网络连接后再试。', tipSuggestLine:'另外，也欢迎给我提改进建议！', modSuggestTitle:'收到的建议', modSuggestReadAll:'全部标为已读', modSuggestNone:'还没有收到建议。', notifSuggestionTpl:'来自{name}的建议',
     topikShowAll:'查看全部', topikAllTitle:'即将举行的TOPIK考试', topikNameP:'第{n}届 TOPIK PBT', topikNameI:'第{n}届 TOPIK IBT', topikNameS:'第{n}届 TOPIK 口语考试', topikDescP:'纸笔考试', topikDescI:'机考', topikDescS:'口语考试', topikWhereKr:'仅限韩国国内', topikWhereAll:'韩国国内及海外', topikAllReg:'报名', topikAllResults:'成绩公布', topikAllOpen:'报名至{date}', topikAllClosed:'已截止', topikAllNote:'日期以韩国国内为准。海外的报名时间由各地考点自行确定。',
     lbYou:'我',
     tipJarAnyAmount:'或者你想给多少都行',
@@ -19411,6 +19456,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    suggestFooter:'意見回饋', suggestTitle:'傳送建議', suggestLabel:'有什麼可以做得更好？', suggestSend:'傳送', suggestThanks:'謝謝！你的建議已送出。', suggestTooMany:'你在過去一小時內已經傳了好幾則，請稍後再試。', suggestFailed:'傳送失敗。請檢查網路連線後再試一次。', tipSuggestLine:'另外，也歡迎給我改進的建議！', modSuggestTitle:'收到的建議', modSuggestReadAll:'全部標為已讀', modSuggestNone:'還沒有收到建議。', notifSuggestionTpl:'來自{name}的建議',
     topikShowAll:'查看全部', topikAllTitle:'即將舉行的TOPIK考試', topikNameP:'第{n}屆 TOPIK PBT', topikNameI:'第{n}屆 TOPIK IBT', topikNameS:'第{n}屆 TOPIK 口說考試', topikDescP:'紙筆考試', topikDescI:'電腦考試', topikDescS:'口說考試', topikWhereKr:'僅限韓國國內', topikWhereAll:'韓國國內及海外', topikAllReg:'報名', topikAllResults:'成績公布', topikAllOpen:'報名至{date}', topikAllClosed:'已截止', topikAllNote:'日期以韓國國內為準。海外的報名時間由各地考場自行決定。',
     lbYou:'我',
     tipJarAnyAmount:'或者你想給多少都行',
@@ -19807,6 +19853,7 @@ const I18N = {
     
   },
   fr: {
+    suggestFooter:'Suggestions', suggestTitle:'Envoyer une suggestion', suggestLabel:'Qu\'est-ce qui pourrait être mieux ?', suggestSend:'Envoyer', suggestThanks:'Merci. Votre suggestion a été envoyée.', suggestTooMany:'Vous en avez envoyé plusieurs au cours de la dernière heure. Réessayez plus tard.', suggestFailed:'L\'envoi a échoué. Vérifiez votre connexion et réessayez.', tipSuggestLine:'N\'hésitez pas non plus à me proposer des améliorations !', modSuggestTitle:'Suggestions reçues', modSuggestReadAll:'Tout marquer comme lu', modSuggestNone:'Aucune suggestion pour le moment.', notifSuggestionTpl:'Suggestion de {name}',
     topikShowAll:'Tout afficher', topikAllTitle:'Prochaines sessions du TOPIK', topikNameP:'{n}e TOPIK PBT', topikNameI:'{n}e TOPIK IBT', topikNameS:'{n}e TOPIK oral', topikDescP:'Sur papier', topikDescI:'Sur ordinateur', topikDescS:'Épreuve orale', topikWhereKr:'En Corée uniquement', topikWhereAll:'En Corée et à l\'étranger', topikAllReg:'Inscription', topikAllResults:'Résultats', topikAllOpen:'Ouverte jusqu\'au {date}', topikAllClosed:'Close', topikAllNote:'Les dates sont celles de la Corée. À l\'étranger, chaque centre d\'examen fixe ses propres dates d\'inscription.',
     lbYou:'Vous',
     tipJarAnyAmount:'Ou le montant que vous voulez',
@@ -20188,6 +20235,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    suggestFooter:'Vorschläge', suggestTitle:'Vorschlag senden', suggestLabel:'Was könnte besser sein?', suggestSend:'Senden', suggestThanks:'Danke! Dein Vorschlag wurde gesendet.', suggestTooMany:'Du hast in der letzten Stunde schon mehrere geschickt. Versuch es später noch einmal.', suggestFailed:'Das Senden hat nicht geklappt. Prüf deine Verbindung und versuch es noch einmal.', tipSuggestLine:'Und schick mir gern Vorschläge, was ich verbessern kann!', modSuggestTitle:'Erhaltene Vorschläge', modSuggestReadAll:'Alle als gelesen markieren', modSuggestNone:'Noch keine Vorschläge.', notifSuggestionTpl:'Vorschlag von {name}',
     topikShowAll:'Alle anzeigen', topikAllTitle:'Kommende TOPIK-Termine', topikNameP:'{n}. TOPIK PBT', topikNameI:'{n}. TOPIK IBT', topikNameS:'{n}. TOPIK Speaking', topikDescP:'Auf Papier', topikDescI:'Am Computer', topikDescS:'Mündliche Prüfung', topikWhereKr:'Nur in Korea', topikWhereAll:'In Korea und im Ausland', topikAllReg:'Anmeldung', topikAllResults:'Ergebnisse', topikAllOpen:'Offen bis {date}', topikAllClosed:'Geschlossen', topikAllNote:'Die Daten gelten für Korea. Im Ausland legt jedes Prüfungszentrum eigene Anmeldezeiten fest.',
     lbYou:'Du',
     tipJarAnyAmount:'Oder so viel, wie du möchtest',
@@ -20569,6 +20617,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    suggestFooter:'Sugerencias', suggestTitle:'Enviar una sugerencia', suggestLabel:'¿Qué podría mejorar?', suggestSend:'Enviar', suggestThanks:'Gracias. Tu sugerencia se ha enviado.', suggestTooMany:'Has enviado varias en la última hora. Inténtalo de nuevo más tarde.', suggestFailed:'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.', tipSuggestLine:'¡Y no dudes en enviarme sugerencias para mejorar!', modSuggestTitle:'Sugerencias recibidas', modSuggestReadAll:'Marcar todo como leído', modSuggestNone:'Todavía no hay sugerencias.', notifSuggestionTpl:'Sugerencia de {name}',
     topikShowAll:'Ver todo', topikAllTitle:'Próximas convocatorias del TOPIK', topikNameP:'{n}.º TOPIK PBT', topikNameI:'{n}.º TOPIK IBT', topikNameS:'{n}.º TOPIK oral', topikDescP:'En papel', topikDescI:'En computadora', topikDescS:'Prueba oral', topikWhereKr:'Solo en Corea', topikWhereAll:'En Corea y en el extranjero', topikAllReg:'Inscripción', topikAllResults:'Resultados', topikAllOpen:'Abierta hasta el {date}', topikAllClosed:'Cerrada', topikAllNote:'Las fechas son las de Corea. En el extranjero, cada centro fija sus propias fechas de inscripción.',
     lbYou:'Tú',
     tipJarAnyAmount:'O la cantidad que quieras',
@@ -20950,6 +20999,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    suggestFooter:'Saran', suggestTitle:'Kirim saran', suggestLabel:'Apa yang bisa lebih baik?', suggestSend:'Kirim', suggestThanks:'Terima kasih. Saran Anda sudah terkirim.', suggestTooMany:'Anda sudah mengirim beberapa dalam satu jam terakhir. Coba lagi nanti.', suggestFailed:'Gagal mengirim. Periksa koneksi Anda lalu coba lagi.', tipSuggestLine:'Jangan ragu juga untuk memberi saran perbaikan!', modSuggestTitle:'Saran yang masuk', modSuggestReadAll:'Tandai semua sudah dibaca', modSuggestNone:'Belum ada saran.', notifSuggestionTpl:'Saran dari {name}',
     topikShowAll:'Lihat semua', topikAllTitle:'Jadwal TOPIK mendatang', topikNameP:'TOPIK PBT ke-{n}', topikNameI:'TOPIK IBT ke-{n}', topikNameS:'TOPIK Speaking ke-{n}', topikDescP:'Ujian kertas', topikDescI:'Ujian di komputer', topikDescS:'Ujian berbicara', topikWhereKr:'Hanya di Korea', topikWhereAll:'Di Korea dan luar negeri', topikAllReg:'Pendaftaran', topikAllResults:'Hasil', topikAllOpen:'Dibuka sampai {date}', topikAllClosed:'Ditutup', topikAllNote:'Tanggal di sini berlaku di Korea. Di luar negeri, tiap pusat ujian menetapkan jadwal pendaftarannya sendiri.',
     lbYou:'Anda',
     tipJarAnyAmount:'Atau berapa pun yang Anda mau',
@@ -21323,6 +21373,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    suggestFooter:'Cadangan', suggestTitle:'Hantar cadangan', suggestLabel:'Apa yang boleh diperbaik?', suggestSend:'Hantar', suggestThanks:'Terima kasih. Cadangan anda telah dihantar.', suggestTooMany:'Anda telah menghantar beberapa dalam sejam yang lalu. Cuba lagi nanti.', suggestFailed:'Gagal dihantar. Semak sambungan anda dan cuba lagi.', tipSuggestLine:'Jangan segan juga untuk memberi cadangan penambahbaikan!', modSuggestTitle:'Cadangan yang diterima', modSuggestReadAll:'Tandakan semua sudah dibaca', modSuggestNone:'Belum ada cadangan.', notifSuggestionTpl:'Cadangan daripada {name}',
     topikShowAll:'Lihat semua', topikAllTitle:'Jadual TOPIK akan datang', topikNameP:'TOPIK PBT ke-{n}', topikNameI:'TOPIK IBT ke-{n}', topikNameS:'TOPIK Speaking ke-{n}', topikDescP:'Ujian bertulis', topikDescI:'Ujian di komputer', topikDescS:'Ujian lisan', topikWhereKr:'Di Korea sahaja', topikWhereAll:'Di Korea dan luar negara', topikAllReg:'Pendaftaran', topikAllResults:'Keputusan', topikAllOpen:'Dibuka hingga {date}', topikAllClosed:'Ditutup', topikAllNote:'Tarikh ini ialah tarikh di Korea. Di luar negara, setiap pusat ujian menetapkan tarikh pendaftarannya sendiri.',
     lbYou:'Anda',
     tipJarAnyAmount:'Atau berapa sahaja jumlah yang anda mahu',
@@ -21697,7 +21748,7 @@ const I18N = {
   }
 };
 const STATIC_MAP = {
-  settingsTipJarLabel:'tipJarTitle', hTipJar:'tipJarTitle', tipKakaoLabel:'tipJarKakao', tipQrLabel:'tipJarKakao', topikAllBtn:'topikShowAll', hTopikAll:'topikAllTitle', topikAllNote:'topikAllNote', tipBtnName_coffee:'tipCoffee', tipBtnName_meal:'tipMeal', tipQrName_coffee:'tipCoffee', tipQrName_meal:'tipMeal', tipQrCap:'tipJarAnyAmount', tipKakaoNote:'tipJarAnyAmount',
+  settingsTipJarLabel:'tipJarTitle', hSuggest:'suggestTitle', suggestLabel:'suggestLabel', suggestCancelBtn:'cancelBtn', suggestSendBtn:'suggestSend', tipSuggestBtn:'tipSuggestLine', hModSuggest:'modSuggestTitle', modSuggestReadAll:'modSuggestReadAll', hTipJar:'tipJarTitle', tipKakaoLabel:'tipJarKakao', tipQrLabel:'tipJarKakao', topikAllBtn:'topikShowAll', hTopikAll:'topikAllTitle', topikAllNote:'topikAllNote', tipBtnName_coffee:'tipCoffee', tipBtnName_meal:'tipMeal', tipQrName_coffee:'tipCoffee', tipQrName_meal:'tipMeal', tipQrCap:'tipJarAnyAmount', tipKakaoNote:'tipJarAnyAmount',
   tipBankHead:'tipJarBank', tipBankNameK:'tipJarBankName', tipAcctK:'tipJarAccount', tipHolderK:'tipJarHolder',
   appSearchBtnLabel:'searchBtn',
   noteShareBtnLabel:'nsShareBtn', notebookShareBtnLabel:'nsShareBtn', noteCommentsBtnLabel:'ncCommentsBtn', notebookCommentsBtnLabel:'ncCommentsBtn', psOpenApp:'psOpenApp',
@@ -23830,6 +23881,7 @@ function applyLanguage(lang){
   refreshGisButtons();
   const installModal = document.getElementById('installGuideModal');
   if(installModal && !installModal.classList.contains('hidden')) renderInstallGuide();
+  if(typeof renderAppFooter === 'function') try { renderAppFooter(); } catch(e){}
   // The privacy policy and the terms open in the language the app is in.
   document.querySelectorAll('a[data-legal]').forEach(a=>{ a.href = '/' + a.dataset.legal + '.html?lang=' + currentLang; });
   const launcher = document.getElementById('chatLauncher');
@@ -25205,7 +25257,7 @@ async function openAccountSettings(){
   await refreshMfaStatus();
   const isAdmin = currentUser.email === ADMIN_EMAIL;
   document.getElementById('moderatorSection').classList.toggle('hidden', !isAdmin);
-  if(isAdmin) loadModeratorUsers();
+  if(isAdmin){ loadModeratorUsers(); loadModSuggestions(); }
   wireSettingsHints();
   syncSettingsSections();
   showAccountSettings();
@@ -27953,6 +28005,9 @@ function renderNotifText(n){
       ? { title: p.text, body: [t('ptReminderTitle'), time].filter(Boolean).join(' · ') }
       : { title: t('ptReminderTitle'), body: time };
   }
+  if(n.type === 'suggestion' && p.name){
+    return { title: t('notifSuggestionTpl').replace('{name}', p.name), body: n.body || '' };
+  }
   if(n.type === 'chat_mention'){
     return { title: t('notifChatMentionTitleTpl').replace('{name}', p.name || nameFor(p.sender_id)), body: n.body || '' };
   }
@@ -28039,6 +28094,8 @@ function navigateToNotifTarget(n){
     if(!tabsShown('yonsei.boards')) return;
     switchTopLevelTab('yonsei');
     switchYonseiSubTab('boards');
+  } else if(n.type === 'suggestion'){
+    openModSuggestions();
   } else if(n.type === 'todo_reminder'){
     openTodoInList(p.todo_id, false);
   } else if(n.type === 'pt_reminder'){
@@ -28252,6 +28309,7 @@ function closeOnBackdrop(overlay, close){
   });
 }
 const MODAL_CLOSE_BTN = {
+  suggestModal: 'closeSuggestX',
   topikAllModal: 'closeTopikAllX',
   clPdfViewModal: 'clPdfViewClose',
   clFullModal: 'clFullClose',
@@ -80962,8 +81020,137 @@ function tipJarDrawArt(){
   const hero = document.getElementById('tipHeroArt');
   if(hero) hero.innerHTML = tipJarArt('M');
 }
+// The tip jar is offered on the website to a signed-in account (the iPhone
+// app leaves it out for App Review, a guest has nobody to tip for).
+function tipJarShown(){ return !!tipJar && !IN_APP && !guestMode && !!currentUser; }
+// ---- SUGGESTIONS ----
+// Anyone signed in can send one, from the footer or the tip window (his
+// request, 11 Dec). The database saves it, pushes and emails it to the admin
+// (suggestions_migration.sql), who reads them on the Moderator page.
+function suggestAllowed(){ return !!currentUser && !guestMode; }
+function renderAppFooter(){
+  const foot = document.getElementById('appFooter');
+  if(!foot) return;
+  const items = [
+    `<a href="/privacy.html" data-legal="privacy" target="_blank" rel="noopener">${escapeHtml(t('privacyPolicyLink'))}</a>`,
+    `<a href="/terms.html" data-legal="terms" target="_blank" rel="noopener">${escapeHtml(t('termsLink'))}</a>`
+  ];
+  if(tipJarShown()) items.push(`<button type="button" class="linkbtn" data-foot="tip">${escapeHtml(t('tipJarTitle'))}</button>`);
+  if(suggestAllowed()) items.push(`<button type="button" class="linkbtn" data-foot="suggest">${escapeHtml(t('suggestFooter'))}</button>`);
+  foot.innerHTML = items.join('<span class="af-sep" aria-hidden="true">·</span>');
+  foot.querySelectorAll('a[data-legal]').forEach(a=>{ a.href = '/' + a.dataset.legal + '.html?lang=' + currentLang; });
+  document.getElementById('tipSuggestWrap').classList.toggle('hidden', !suggestAllowed());
+}
+document.getElementById('appFooter').addEventListener('click', (e)=>{
+  const b = e.target.closest('[data-foot]');
+  if(!b) return;
+  if(b.dataset.foot === 'tip') openTipJar();
+  else if(b.dataset.foot === 'suggest') openSuggest();
+});
+function syncSuggestSend(){
+  document.getElementById('suggestSendBtn').disabled = !document.getElementById('suggestInput').value.trim();
+}
+function openSuggest(){
+  if(!suggestAllowed()) return;
+  closeTipJar();
+  document.getElementById('suggestModal').classList.remove('hidden');
+  syncSuggestSend();
+  setTimeout(()=>{ try { document.getElementById('suggestInput').focus({ preventScroll: true }); } catch(e){} }, 60);
+}
+// A draft that was not sent stays in the box for next time.
+function closeSuggest(){ document.getElementById('suggestModal').classList.add('hidden'); }
+async function sendSuggest(){
+  const inp = document.getElementById('suggestInput'), btn = document.getElementById('suggestSendBtn');
+  const body = inp.value.trim();
+  if(!body || btn.disabled || !suggestAllowed()) return;
+  btn.disabled = true;
+  const { error } = await supabaseClient.from('suggestions').insert({
+    user_id: currentUser.id, body: body.slice(0, 2000), lang: currentLang,
+    page: String(activeTab || '').slice(0, 40), in_app: !!IN_APP
+  });
+  if(error){
+    syncSuggestSend();
+    shareToast(/suggestion_rate/.test(error.message || '') ? t('suggestTooMany') : t('suggestFailed'));
+    return;
+  }
+  inp.value = '';
+  closeSuggest();
+  shareToast(t('suggestThanks'));
+}
+document.getElementById('suggestInput').addEventListener('input', syncSuggestSend);
+document.getElementById('suggestSendBtn').addEventListener('click', sendSuggest);
+document.getElementById('suggestCancelBtn').addEventListener('click', closeSuggest);
+document.getElementById('closeSuggestX').addEventListener('click', closeSuggest);
+document.getElementById('tipSuggestBtn').addEventListener('click', openSuggest);
+closeOnBackdrop(document.getElementById('suggestModal'), closeSuggest);
+// The admin's list, newest first, a page at a time. Opening it is reading it:
+// the new ones keep their dot until Mark all as read.
+var modSuggestRows = [], modSuggestPage = 1;
+async function loadModSuggestions(){
+  if(!isAdminViewer()) return;
+  const { data, error } = await supabaseClient.from('suggestions').select('id, user_id, body, lang, page, in_app, created_at, read_at').order('created_at', { ascending: false }).limit(1000);
+  if(error){ document.getElementById('modSuggestList').innerHTML = `<div class="empty">${escapeHtml(t('modActionFailed'))}</div>`; return; }
+  modSuggestRows = data || [];
+  renderModSuggestions();
+}
+function modSuggestName(uid){
+  const u = (moderatorUsersCache || []).find(x=> x.id === uid);
+  return profiles[uid] || (u && (u.display_name || u.email)) || '?';
+}
+function renderModSuggestions(){
+  const list = document.getElementById('modSuggestList');
+  const ctl = document.getElementById('modSuggestControls');
+  document.getElementById('modSuggestReadAll').classList.toggle('hidden', !modSuggestRows.some(r=> !r.read_at));
+  if(!modSuggestRows.length){ list.innerHTML = `<div class="empty">${escapeHtml(t('modSuggestNone'))}</div>`; ctl.innerHTML = ''; return; }
+  const pages = Math.ceil(modSuggestRows.length / PAGE_SIZE);
+  modSuggestPage = Math.max(1, Math.min(modSuggestPage, pages));
+  const rows = modSuggestRows.slice((modSuggestPage - 1) * PAGE_SIZE, modSuggestPage * PAGE_SIZE);
+  list.innerHTML = rows.map(r=>{
+    const when = new Date(r.created_at);
+    const date = capFirst(when.toLocaleDateString(appLocale(), { month: 'short', day: 'numeric', year: 'numeric' })) + ' ' + when.toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit' });
+    const where = [r.lang, r.page, r.in_app ? 'app' : ''].filter(Boolean).map(escapeHtml).join(' · ');
+    return `<div class="ms-row sw-row" data-sw-key="sug-${r.id}">
+      <div class="ms-meta">${r.read_at ? '' : '<span class="ms-new" aria-hidden="true"></span>'}<span class="ms-who" style="color:${colorForUser(r.user_id)}">${escapeHtml(modSuggestName(r.user_id))}</span><span>${escapeHtml(date)}</span>${where ? `<span>${where}</span>` : ''}</div>
+      <div class="ms-body">${escapeHtml(r.body)}</div>
+      ${swipeActsHtml('', swipeDelBtnHtml('ms-del', `data-id="${r.id}"`, t('tipDelete')))}
+    </div>`;
+  }).join('');
+  renderPaginationBar(ctl, modSuggestPage, pages, (pg)=>{ modSuggestPage = pg; renderModSuggestions(); });
+}
+document.getElementById('modSuggestList').addEventListener('click', (e)=>{
+  const b = e.target.closest('.ms-del');
+  if(!b) return;
+  const item = modSuggestRows.find(r=> String(r.id) === b.dataset.id);
+  if(!item) return;
+  const at = modSuggestRows.indexOf(item);
+  deleteWithUndo({
+    label: item.body.slice(0, 40),
+    hide: ()=>{ modSuggestRows = modSuggestRows.filter(r=> r !== item); },
+    restore: ()=>{ if(!modSuggestRows.includes(item)) modSuggestRows.splice(Math.min(at, modSuggestRows.length), 0, item); },
+    commit: async ()=>{
+      const { error } = await supabaseClient.from('suggestions').delete().eq('id', item.id);
+      if(error){ if(!modSuggestRows.includes(item)) modSuggestRows.splice(Math.min(at, modSuggestRows.length), 0, item); renderModSuggestions(); alert(t('saveFailed')); }
+    },
+    render: renderModSuggestions,
+  });
+});
+document.getElementById('modSuggestReadAll').addEventListener('click', async ()=>{
+  const at = new Date().toISOString();
+  const { error } = await supabaseClient.from('suggestions').update({ read_at: at }).is('read_at', null);
+  if(error){ alert(t('modActionFailed')); return; }
+  modSuggestRows.forEach(r=>{ if(!r.read_at) r.read_at = at; });
+  renderModSuggestions();
+});
+async function openModSuggestions(){
+  if(!isAdminViewer()) return;
+  await openAccountSettings();
+  const sec = document.getElementById('setGroupModerator');
+  if(sec && !sec.classList.contains('hidden')) openSettingsPage(sec);
+  setTimeout(()=> document.getElementById('modSuggestWrap')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 400);
+}
 function syncTipJarEntry(){
-  const on = !!tipJar && !IN_APP && !guestMode && !!currentUser;
+  renderAppFooter();
+  const on = tipJarShown();
   if(on) tipJarDrawArt();
   ['homeTipRow', 'settingsTipJarRow'].forEach(id=>{ const el = document.getElementById(id); if(el) el.classList.toggle('hidden', !on); });
   // One coin when Home first shows the jar in a session, to say what it is.
