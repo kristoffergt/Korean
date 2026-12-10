@@ -294,6 +294,41 @@ struct ClassWeekView: View {
         }
     }
 
+    /// A course's name short enough for a timetable cell: the initials of its
+    /// words with numbers kept ("International Political Economy" is "IPE",
+    /// "Advanced Korean 3" is "AK3"); a Korean name keeps its first four letters.
+    static func short(_ title: String) -> String {
+        let text = title.trimmingCharacters(in: .whitespaces)
+        if text.count <= 7 { return text }
+        if text.unicodeScalars.contains(where: { (0xAC00...0xD7A3).contains($0.value) }) { return String(text.prefix(4)) }
+        let skip: Set<String> = ["and", "of", "the", "to", "in", "for", "on", "a", "an", "&", "with"]
+        var out = ""
+        for part in text.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "/" || $0 == "," }) {
+            let word = String(part).trimmingCharacters(in: CharacterSet(charactersIn: "():"))
+            if word.isEmpty || skip.contains(word.lowercased()) { continue }
+            if word.allSatisfy({ $0.isNumber }) || (word.count <= 3 && word == word.uppercased() && word.contains(where: { $0.isLetter })) {
+                out += word
+            } else if let letter = word.first(where: { $0.isLetter }) {
+                out += String(letter).uppercased()
+            }
+        }
+        return out.isEmpty ? String(text.prefix(6)) : String(out.prefix(6))
+    }
+
+    /// A room the same way: "New Millennium Hall 610" is "NMH 610".
+    static func shortRoom(_ room: String) -> String {
+        let text = room.trimmingCharacters(in: .whitespaces)
+        if text.count <= 8 { return text }
+        if text.unicodeScalars.contains(where: { (0xAC00...0xD7A3).contains($0.value) }) { return text }
+        var letters = "", numbers: [String] = []
+        for part in text.split(separator: " ") {
+            let word = String(part)
+            if word.contains(where: { $0.isNumber }) { numbers.append(word) }
+            else if let letter = word.first(where: { $0.isLetter }) { letters += String(letter).uppercased() }
+        }
+        return ([letters] + numbers).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     private func hours(_ time: String) -> Double {
         let parts = time.split(separator: ":").compactMap { Double($0) }
         return parts.count >= 2 ? parts[0] + parts[1] / 60 : 0
@@ -345,17 +380,28 @@ struct ClassWeekView: View {
                         .frame(width: width, height: head)
                         .offset(x: hourColumn + CGFloat(column) * width)
                 }
+                // Under the classes: during one, its filled block already says "now".
+                if let column = days.firstIndex(of: today) {
+                    let at = hours(Clock.hm(now))
+                    if at > first && at < last {
+                        Rectangle()
+                            .fill(Palette.on)
+                            .frame(width: width - 2, height: 1.5)
+                            .offset(x: hourColumn + CGFloat(column) * width + 1, y: head + CGFloat(at - first) * perHour)
+                    }
+                }
                 ForEach(blocks) { block in
                     let on = block.slot.isOn(at: now)
                     let laneWidth = (width - 3) / CGFloat(block.lanes)
                     let top = head + CGFloat(hours(block.slot.start) - first) * perHour
                     let height = max(12, CGFloat(hours(block.slot.end) - hours(block.slot.start)) * perHour - 2)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(block.slot.course.t)
-                            .font(Typo.text(9, .semibold))
-                            .lineLimit(height > 40 ? 3 : 1)
-                        if let room = block.slot.course.r, height > 46 {
-                            Text(room)
+                        Text(Self.short(block.slot.course.t))
+                            .font(Typo.text(9.5, .bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        if let room = block.slot.course.r, height > 30 {
+                            Text(Self.shortRoom(room))
                                 .font(Typo.text(8, .medium))
                                 .opacity(0.8)
                                 .lineLimit(1)
@@ -369,15 +415,6 @@ struct ClassWeekView: View {
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.on.opacity(on ? 0 : 0.55), lineWidth: 1))
                     .offset(x: hourColumn + CGFloat(block.column) * width + 1.5 + CGFloat(block.lane) * laneWidth, y: top + 1)
                     .widgetAccentable()
-                }
-                if let column = days.firstIndex(of: today) {
-                    let at = hours(Clock.hm(now))
-                    if at > first && at < last {
-                        Rectangle()
-                            .fill(Palette.on)
-                            .frame(width: width - 2, height: 1.5)
-                            .offset(x: hourColumn + CGFloat(column) * width + 1, y: head + CGFloat(at - first) * perHour)
-                    }
                 }
             }
         }
@@ -585,7 +622,10 @@ struct ApplicationsView: View {
                     .font(Typo.heading(14))
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
-                Text("\(jobs.n.active) \(L10n.t("jobsActive", lang))")
+                // Korean, Japanese and Chinese put the word first ("진행 중 13").
+                Text(["ko", "ja", "zh-hans", "zh-hant"].contains(lang.lowercased())
+                     ? "\(L10n.t("jobsActive", lang)) \(jobs.n.active)"
+                     : "\(jobs.n.active) \(L10n.t("jobsActive", lang))")
                     .font(Typo.number(11.5, .semibold))
                     .foregroundStyle(Palette.inkSoft)
             }
