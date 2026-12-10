@@ -40,7 +40,9 @@ function corsFor(req: Request): Record<string, string> {
 // results }] } with ISO dates; kind is paper (한국어능력시험), ibt, speaking
 // or pilot (the 말하기 trial). Dates are Korean wall-clock days.
 const TOPIK_HOME = "https://www.topik.go.kr/TWMAIN/TWMAIN0010.do";
-type Exam = { kind: string; n: number; test: string; regStart: string | null; regEnd: string | null; results: string | null };
+// abroad: whether the sitting is also held outside Korea (schedule page
+// only; the home page does not say).
+type Exam = { kind: string; n: number; test: string; regStart: string | null; regEnd: string | null; results: string | null; abroad?: boolean };
 function ymd(y: number, m: number, d: number) {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
@@ -86,15 +88,58 @@ export function parseTopikHome(html: string): Exam[] {
   return out.filter((e) => { const k = e.kind + e.n; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => a.test.localeCompare(b.test));
 }
-async function topikSchedule(): Promise<Exam[] | null> {
-  const res = await fetch(TOPIK_HOME, {
-    headers: {
-      "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
-      "Cookie": "timezone=Asia/Seoul",
-    },
+// The site's schedule page (시험일정, TWGUID0020) lists the next sittings
+// before the home page does (11 Dec: the 110th, 10 Jan 2027, sign-up 8 to 14
+// Dec, was on it while the home page still ended at the 109th). Its table is
+// nested, so it is read as text, sitting by sitting: "토픽 PBT 제 110 회 국내
+// (대한민국) 2026.12.08 (화) ~ 2026.12.14 (월) 접수중 01.10 (일) - - TOPIK I
+// TOPIK II 접수하기 02.04 (목) 15:00". The first day after the sign-up range is
+// the test day in Korea (then the other regions, or "-"), the day with a
+// time is the results; both carry no year, so a month before the sign-up's
+// month is the next year.
+const TOPIK_GUIDE = "https://www.topik.go.kr/TWGUID/TWGUID0020.do";
+export function parseTopikGuide(html: string): Exam[] {
+  const text = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  const heads = [...text.matchAll(/토픽\s*(PBT|IBT|말하기\s*평가)\s*제\s*(\d+)\s*회/g)];
+  const out: Exam[] = [];
+  heads.forEach((h, i) => {
+    const chunk = text.slice(h.index! + h[0].length, i + 1 < heads.length ? heads[i + 1].index : undefined);
+    const reg = chunk.match(/(20\d\d)\.(\d{1,2})\.(\d{1,2})\s*(?:\([^)]*\))?\s*~\s*(20\d\d)\.(\d{1,2})\.(\d{1,2})/);
+    if (!reg) return;
+    const ry = +reg[1], rm = +reg[2];
+    const regStart = ymd(ry, rm, +reg[3]), regEnd = ymd(+reg[4], +reg[5], +reg[6]);
+    const after = chunk.slice(reg.index! + reg[0].length);
+    const yearFor = (m: number) => (m < rm ? ry + 1 : ry);
+    // The three regions' test days (Korea; the Americas, Europe, Africa and
+    // Oceania; Asia), each a day or "-".
+    const D = "(?:\\d{1,2}\\.\\d{1,2}\\s*\\([^)]*\\)|(?<!\\S)-(?!\\S))";
+    const cols = after.match(new RegExp(`(${D})\\s*(${D})\\s*(${D})`));
+    const t = after.match(/(?<![\d.])(\d{1,2})\.(\d{1,2})\s*\([^)]*\)/);
+    const r = after.match(/(\d{1,2})\.(\d{1,2})\s*\([^)]*\)\s*\d{1,2}:\d{2}/);
+    if (!t) return;
+    const kind = h[1] === "PBT" ? "paper" : h[1] === "IBT" ? "ibt" : "speaking";
+    const e: Exam = { kind, n: +h[2], test: ymd(yearFor(+t[1]), +t[1], +t[2]), regStart, regEnd,
+      results: r ? ymd(yearFor(+r[1]), +r[1], +r[2]) : null };
+    if (cols) e.abroad = cols[2] !== "-" || cols[3] !== "-";
+    out.push(e);
   });
-  if (!res.ok) return null;
-  const exams = parseTopikHome(await res.text());
+  return out;
+}
+const TOPIK_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+  "Cookie": "timezone=Asia/Seoul",
+};
+// Both pages, the schedule page winning where both list a sitting (the home
+// page alone has the 말하기 trial).
+async function topikSchedule(): Promise<Exam[] | null> {
+  const read = async (url: string, parse: (h: string) => Exam[]) => {
+    try { const res = await fetch(url, { headers: TOPIK_HEADERS }); return res.ok ? parse(await res.text()) : []; } catch { return []; }
+  };
+  const [home, guide] = await Promise.all([read(TOPIK_HOME, parseTopikHome), read(TOPIK_GUIDE, parseTopikGuide)]);
+  const by = new Map<string, Exam>();
+  for (const e of [...home, ...guide]) by.set(e.kind + e.n, e);
+  const exams = [...by.values()].sort((a, b) => a.test.localeCompare(b.test) || a.kind.localeCompare(b.kind));
   return exams.length ? exams : null;
 }
 
