@@ -42265,6 +42265,7 @@ async function maybeOpenWorkspaceSetup(){
     workspaceKind = data.workspace_kind;
     workspaceName = data.workspace_name || null;
     applyWorkspaceChrome();
+    setTimeout(()=> clBoardSync(), 20000);
     return;
   }
   if(Array.isArray(data.hidden_tabs)) hiddenTabs = migrateTabKeys(data.hidden_tabs);
@@ -75116,8 +75117,7 @@ async function clSavePending(){
   const btn = document.getElementById('clPendingSave');
   if(btn) btn.disabled = true;
   const p = clPending;
-  const payload = p.rows.map(r=> ({ code: r.code, section: r.section || '', title: r.title, prof_en: r.prof_en || '', prof_ko: r.prof_ko || '',
-    times: r.times || [], time_text: r.time_text || '', fields: r.fields || [], grp: r.grp || '' }));
+  const payload = clListingPayload(p.rows);
   try {
     if(guestMode){
       clRows = (clRows || []).filter(r=> clKey(r.year, r.term) !== clKey(p.year, p.term)).concat(p.rows);
@@ -75154,17 +75154,27 @@ document.getElementById('clUploadInput').addEventListener('change', async e=>{
     renderCourseList();
   }
 });
+// A listing PDF's pages as a semester's rows, or null when it is not one.
+function clListingFrom(pages){
+  const res = ypDetectPdf(pages) === 'listing' ? ypParseListing(pages) : null;
+  if(!res || !res.meta || !res.meta.year || !CL_TERM_NUM[res.meta.term] || !res.records.length) return null;
+  return { year: res.meta.year, term: res.meta.term, rows: res.records.filter(r=> /^[A-Z]{3}\d{4}$/.test(r.code || '') && r.title).map((r, i)=> ({
+    year: res.meta.year, term: res.meta.term, code: r.code, section: r.section || '', title: r.title,
+    prof_en: r.profEn || '', prof_ko: r.profKo || '', times: Array.isArray(r.times) ? r.times : [], time_text: r.timeText || '',
+    fields: Array.isArray(r.fields) ? r.fields : [], grp: r.group || '', sort_index: i,
+  })) };
+}
+function clListingPayload(rows){
+  return rows.map(r=> ({ code: r.code, section: r.section || '', title: r.title, prof_en: r.prof_en || '', prof_ko: r.prof_ko || '',
+    times: r.times || [], time_text: r.time_text || '', fields: r.fields || [], grp: r.grp || '' }));
+}
 // A listing PDF's pages, read into a semester waiting to be saved.
 function clIngestPages(pages){
   clSay('');
   try {
-    const res = ypDetectPdf(pages) === 'listing' ? ypParseListing(pages) : null;
-    if(!res || !res.meta || !res.meta.year || !CL_TERM_NUM[res.meta.term] || !res.records.length){ clSay('clNotListing', true); renderCourseList(); return; }
-    clPending = { year: res.meta.year, term: res.meta.term, rows: res.records.filter(r=> /^[A-Z]{3}\d{4}$/.test(r.code || '') && r.title).map((r, i)=> ({
-      year: res.meta.year, term: res.meta.term, code: r.code, section: r.section || '', title: r.title,
-      prof_en: r.profEn || '', prof_ko: r.profKo || '', times: Array.isArray(r.times) ? r.times : [], time_text: r.timeText || '',
-      fields: Array.isArray(r.fields) ? r.fields : [], grp: r.group || '', sort_index: i,
-    })) };
+    const got = clListingFrom(pages);
+    if(!got){ clSay('clNotListing', true); renderCourseList(); return; }
+    clPending = got;
     clSem = clKey(clPending.year, clPending.term);
     clPage = 1;
   } catch(err){
@@ -75174,6 +75184,83 @@ function clIngestPages(pages){
   renderCourseList();
 }
 
+// ---- The course listing, straight from the GSIS board ----
+// The school posts each semester's listing as a PDF on its "Course
+// Enrollment" notice ("2026-2 GSIS Course Listings (as of 20260804).pdf") and
+// swaps in a new file when it updates the list. A Yonsei-workspace device
+// that finds a file nobody has read yet reads it with the upload's own parser
+// and saves it; course_listing_sources remembers which file filled each
+// semester, so everyone else skips it. One look at the board every 6 hours
+// per device, and pdf.js loads only when there is something new.
+const CL_BOARD_KEY = 'clBoardCheck_v1';
+const CL_BOARD_NOTICE = /course\s*(enrol+ment|listings?|registration)|수강\s*신청|강의\s*시간표/i;
+const CL_BOARD_FILE = /(20\d\d)\s*-\s*([12])\b.*course\s*listings?/i;
+var clBoardBusy = false;
+async function clBoardSync(force){
+  if(clBoardBusy || !currentUser || offlineNow()) return;
+  if(guestMode ? !force : !(workspaceKind === 'yonsei' || coreMembers[currentUser.id])) return;
+  try {
+    const last = +localStorage.getItem(CL_BOARD_KEY) || 0;
+    if(!force && Date.now() - last < 6 * 3600 * 1000) return;
+    localStorage.setItem(CL_BOARD_KEY, String(Date.now()));
+  } catch(e){}
+  clBoardBusy = true;
+  const board = (q)=> fetch(`${YONSEI_BOARD_FUNCTION_URL}?${q}`, { headers: { apikey: SUPABASE_ANON_KEY } });
+  try {
+    const list = await (await board('limit=60')).json();
+    const notices = (list && list.items || []).filter(x=> CL_BOARD_NOTICE.test(x.title || ''))
+      .map(x=> (/articleNo=(\d{1,10})/.exec(x.link || '') || [])[1]).filter(Boolean).slice(0, 5);
+    // The newest listing file of each semester on those notices.
+    const best = {};
+    for(const a of notices){
+      const r = await board('article=' + a);
+      if(!r.ok) continue;
+      const j = await r.json();
+      ((j && j.article && j.article.files) || []).forEach(f=>{
+        const m = CL_BOARD_FILE.exec(f.name || '');
+        if(!m || !/^\d{1,10}$/.test(String(f.no)) || !/pdf$/i.test(f.ext || f.name || '')) return;
+        const year = +m[1], term = m[2] === '1' ? 'spring' : 'fall', k = clKey(year, term);
+        if(!best[k] || +f.no > +best[k].file) best[k] = { year, term, article: a, file: String(f.no), name: String(f.name).slice(0, 300) };
+      });
+    }
+    // Only the semester under way and later: an old notice still up is not worth a read.
+    const now = clSemNow();
+    let todo = Object.values(best).filter(f=> clSemRank(f.year, f.term) >= clSemRank(now.year, now.term));
+    if(!todo.length) return;
+    if(!guestMode){
+      const { data: seen } = await Promise.resolve(supabaseClient.from('course_listing_sources').select('year,term,file_no'));
+      const known = new Set((seen || []).map(x=> clKey(x.year, x.term) + '|' + x.file_no));
+      todo = todo.filter(f=> !known.has(clKey(f.year, f.term) + '|' + f.file));
+    }
+    let changed = false;
+    for(const f of todo){
+      const r = await board(`article=${f.article}&file=${f.file}`);
+      if(!r.ok) continue;
+      await needPdfJs();
+      const got = clListingFrom(await ypPdfPages(await r.arrayBuffer()));
+      // The file must be the semester its name says.
+      if(!got || got.year !== f.year || got.term !== f.term) continue;
+      if(guestMode){
+        clRows = (clRows || []).filter(x=> clKey(x.year, x.term) !== clKey(f.year, f.term)).concat(got.rows);
+        changed = true;
+        continue;
+      }
+      const { data: out, error } = await supabaseClient.rpc('course_listing_from_board', {
+        p_year: f.year, p_term: f.term, p_rows: clListingPayload(got.rows), p_article: f.article, p_file: f.file, p_file_name: f.name,
+      });
+      if(error) console.error('Course list from the board not saved:', error);
+      else if(out === 'saved') changed = true;
+    }
+    if(changed && clRows){
+      if(!guestMode) await clLoad(true);
+      renderCourseList();
+    }
+  } catch(e){
+    console.error('Course list board check failed:', e);
+  } finally {
+    clBoardBusy = false;
+  }
+}
 /* Courses made from the course list or an import: one insert, then the same
    calendar link a course added by hand gets (only for a course still under
    way: a finished semester's weekly classes would only fill the past). */
