@@ -38330,6 +38330,15 @@ function switchTopLevelTab(view){
   // tabs"). A frame later, so the row that just appeared has been laid out.
   if(tabFlyoutBtn){
     uncoverSubBar();
+    // The tab just chosen is the one whose fly-out is out (a click on the tab
+    // under the pointer): its own row is the same pills again, which is
+    // always covered, so it is covered in this tick with no fade. Left to the
+    // next frame, the row was painted for one frame and then faded away
+    // (real-user report, 10 Dec, a screen recording: "the overview calendar
+    // keeps appearing and then disappearing instantly after, like flashes in").
+    const shownPanel = document.getElementById({ study:'panelStudy', reading:'panelReading', jobs:'panelJobs', calendar:'panelCalendar', yonsei:'panelYonsei', travel:'panelTravel' }[activeTab]);
+    const ownRow = shownPanel && !shownPanel.classList.contains('hidden') ? shownPanel.querySelector(':scope > .cal-view-toggle') : null;
+    if(ownRow && tabFlyoutBtn === btn) coverSubBar(ownRow, true);
     // Retried for a few frames rather than run once: the panel was unhidden in
     // this same tick, so its sub bar can still measure nothing at all on the
     // next one, and subBarUnderNav answers null for a row with no height.
@@ -45102,11 +45111,14 @@ function tabFlyoutLandingRect(flyout){
 // those options, so we dont get duplicate views like this"). Pushing it down
 // showed the same pills twice and moved the row under the pointer. Nothing is
 // moved now, so nothing below it can be run into either.
-function coverSubBar(bar){
+function coverSubBar(bar, instant){
   if(!bar) return;
   if(tabFlyoutCoveredBar && tabFlyoutCoveredBar !== bar) uncoverSubBar();
   const still = !animEnabled('ui') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  bar.style.transition = still ? 'none' : 'opacity 0.18s ease, transform 0.22s cubic-bezier(.3,.9,.4,1)';
+  const fade = 'opacity 0.18s ease, transform 0.22s cubic-bezier(.3,.9,.4,1)';
+  bar.style.transition = (still || instant) ? 'none' : fade;
+  // Gone at once, then its fade back once two frames have painted it gone.
+  if(instant && !still) requestAnimationFrame(()=> requestAnimationFrame(()=>{ if(bar.classList.contains('flyout-covered')) bar.style.transition = fade; }));
   bar.classList.add('flyout-covered');
   bar.setAttribute('aria-hidden', 'true');
   tabFlyoutCoveredBar = bar;
