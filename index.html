@@ -29331,9 +29331,10 @@ const GUEST_STORE_KEY = 'guestAppData_v1';
 const GUEST_READTHROUGH_TABLES = new Set(['grammar_points', 'yonsei_jobboard_items']);
 let guestStore = null;
 function freshGuestStore(){
-  // A guest sees the plain school version of the Yonsei tab and no Korean
-  // tab, which is where a new account starts too.
-  return { version: 1, tables: { profiles: [{ id: 'guest-local', display_name: t('guestDisplayName'), workspace_kind: 'school', hidden_tabs: ['study'] }] } };
+  // A guest sees the plain school version of the Yonsei tab, and the Korean
+  // tab too (real-user request, 11 Dec: "can keep the korean tab in guest
+  // mode, dont need to hide"); a new account still starts without it.
+  return { version: 1, tables: { profiles: [{ id: 'guest-local', display_name: t('guestDisplayName'), workspace_kind: 'school', hidden_tabs: [], koreanShown: true }] } };
 }
 function loadGuestStore(){
   try {
@@ -29347,7 +29348,13 @@ function loadGuestStore(){
         const gp = (guestStore.tables.profiles || []).find(r=> r.id === 'guest-local');
         if(gp && gp.workspace_kind === undefined){
           gp.workspace_kind = 'school';
-          gp.hidden_tabs = Array.from(new Set([...(gp.hidden_tabs || []), 'study']));
+          persistGuestStore();
+        }
+        // A guest store from when guests started without the Korean tab shows
+        // it, once.
+        if(gp && !gp.koreanShown){
+          gp.hidden_tabs = (gp.hidden_tabs || []).filter(k=> k !== 'study');
+          gp.koreanShown = true;
           persistGuestStore();
         }
         return;
