@@ -88,6 +88,10 @@ function decodeEntities(s: string): string {
       const code = Number(d);
       return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
     })
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => {
+      const code = parseInt(h, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
+    })
     .replace(/&amp;/gi, "&");
 }
 
@@ -274,4 +278,76 @@ export function parseYonseiArticleHtml(html: string, articleNo: string): BoardAr
     files,
     link: `${YONSEI_BOARD_URL}?mode=view&articleNo=${articleNo}`,
   };
+}
+
+// ---- The GSIS academic calendar ----
+//
+// gsis.yonsei.ac.kr/gsis/academics/calender.do (their spelling) shows one
+// panel per academic year ("2027 Spring & Fall Semester"), each a table of
+// months. A month's first row carries the month cell ("2027.1" + "January",
+// later just "2" + "February"; a "2028.1" inside the 2027 panel starts the
+// next calendar year), then each row is a day or a range and what happens:
+//
+//   <tr><td rowspan="2"><h3>2027.1</h3><h3>January</h3></td>
+//       <td><h3 style="...color:#ff0000;">1</h3></td>
+//       <td><h3 style="...color:#ff0000;">New Year's Day (Public Holiday)</h3></td></tr>
+//   <tr><td><h3>11 ~ Feb. 22</h3></td><td><h3>Application for Returning</h3></td></tr>
+//
+// Red rows are public holidays. Both panels list the January and February
+// between them, so the same event can come twice; it is kept once.
+export const YONSEI_CALENDAR_URL = "https://gsis.yonsei.ac.kr/gsis/academics/calender.do";
+export type CalendarEvent = { start: string; end: string | null; title: string; holiday: boolean };
+
+const MONTHS: Record<string, number> = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+
+function isoDay(y: number, m: number, d: number): string | null {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+export function parseYonseiCalendarHtml(html: string): CalendarEvent[] {
+  const out: CalendarEvent[] = [];
+  const seen = new Set<string>();
+  const panelRe = /<div class="gsis-year-panel" id="gsis-panel-(\d{4})">([\s\S]*?)<\/table>/g;
+  let pm: RegExpExecArray | null;
+  while ((pm = panelRe.exec(html))) {
+    let year = Number(pm[1]);
+    let month = 0;
+    const rowRe = /<tr>([\s\S]*?)<\/tr>/g;
+    let rm: RegExpExecArray | null;
+    while ((rm = rowRe.exec(pm[2]))) {
+      const cells = [...rm[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]);
+      if (cells.length < 2) continue;
+      const texts = (cell: string) =>
+        [...cell.matchAll(/<h3\b[^>]*>([\s\S]*?)<\/h3>/g)].map((h) => decodeEntities(h[1].replace(TAG_RE, " ")).replace(/\s+/g, " ").trim());
+      if (cells.length >= 3) {
+        const head = texts(cells[0]);
+        const ym = /^(\d{4})\.(\d{1,2})$/.exec(head[0] || "");
+        if (ym) { year = Number(ym[1]); month = Number(ym[2]); }
+        else if (/^\d{1,2}$/.test(head[0] || "")) month = Number(head[0]);
+        cells.shift();
+      }
+      if (!month) continue;
+      const when = texts(cells[0])[0] || "";
+      const title = texts(cells[1]).join(" ").trim();
+      const dm = /^(\d{1,2})(?:\s*~\s*(?:([A-Za-z]{3})[a-z]*\.?\s*)?(\d{1,2}))?$/.exec(when);
+      if (!dm || !title) continue;
+      const start = isoDay(year, month, Number(dm[1]));
+      let end: string | null = null;
+      if (dm[3]) {
+        const em = dm[2] ? MONTHS[dm[2].toLowerCase()] : month;
+        if (!em) continue;
+        end = isoDay(em < month ? year + 1 : year, em, Number(dm[3]));
+      }
+      if (!start) continue;
+      const key = start + "|" + title.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ start, end, title: title.slice(0, 200), holiday: /color:\s*#ff0000/i.test(rm[1]) || /\(public holiday\)|substitute holiday/i.test(title) });
+    }
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start));
 }

@@ -6,7 +6,7 @@
 // function does no writes -- it only proxies+parses a public page. Deployed
 // with verify_jwt disabled for that reason.
 
-import { parseYonseiArticleHtml, parseYonseiBoardHtml, YONSEI_BOARD_URL } from "./parse.ts";
+import { parseYonseiArticleHtml, parseYonseiBoardHtml, parseYonseiCalendarHtml, YONSEI_BOARD_URL, YONSEI_CALENDAR_URL } from "./parse.ts";
 
 // Only this site may use it from a browser: without that, anyone's page
 // could use this function as a free proxy onto Yonsei's server.
@@ -41,6 +41,26 @@ Deno.serve(async (req: Request) => {
   // and pictures only, which the app draws inline; other files link to
   // Yonsei's own download, which needs no login). Nothing is stored.
   const params = new URL(req.url).searchParams;
+
+  // The GSIS academic calendar: ?calendar=1 gives every dated event on
+  // gsis.yonsei.ac.kr's Academic Calendar page (first day of class, add and
+  // drop, exam weeks, holidays). The page changes a few times a year.
+  if (params.get("calendar")) {
+    try {
+      const res = await fetch(YONSEI_CALENDAR_URL, { headers: { "User-Agent": UA } });
+      if (!res.ok) throw new Error(`upstream status ${res.status}`);
+      const events = parseYonseiCalendarHtml(await res.text());
+      return new Response(JSON.stringify({ events, error: events.length === 0 }), {
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "public, max-age=21600" },
+      });
+    } catch (err) {
+      console.error("fetch-yonsei-board calendar", err);
+      return new Response(JSON.stringify({ events: [], error: true }), {
+        status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
+  }
+
   const article = params.get("article") || "";
   if (article) {
     if (!/^\d{1,10}$/.test(article)) return new Response("bad article", { status: 400, headers: CORS_HEADERS });

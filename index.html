@@ -42276,6 +42276,7 @@ async function maybeOpenWorkspaceSetup(){
     workspaceKind = data.workspace_kind;
     workspaceName = data.workspace_name || null;
     applyWorkspaceChrome();
+    if(workspaceKind === 'yonsei') setTimeout(()=> yonseiCalRefresh(), 6000);
     setTimeout(()=> clBoardSync(), 20000);
     return;
   }
@@ -74738,7 +74739,52 @@ function clSplitKey(k){ const m = /^(\d{4})-(spring|summer|fall|winter)$/.exec(k
 function clSemLabel(year, term){ return noteSemesterLabel({ y: year, sm: CL_TERM_NUM[term] }); }
 function clSemRank(year, term){ return year * 10 + CL_TERM_NUM[term]; }
 // The weeks a semester's classes run, near enough for a course's dates.
+// ---- The GSIS academic calendar ----
+// gsis.yonsei.ac.kr keeps this year's and next year's dates on one page
+// (first day of class, add and drop, exam weeks, registration, holidays);
+// fetch-yonsei-board reads it (?calendar=1). Kept on the device for a day,
+// read only for the Yonsei workspace.
+var YONSEI_CAL_KEY = 'yonseiCal_v1';
+var yonseiCal = null;
+function yonseiCalEvents(){
+  if(yonseiCal === null){
+    try {
+      const c = JSON.parse(localStorage.getItem(YONSEI_CAL_KEY) || 'null');
+      yonseiCal = c && Array.isArray(c.events) ? c : { at: 0, events: [] };
+    } catch(e){ yonseiCal = { at: 0, events: [] }; }
+  }
+  return yonseiCal.events;
+}
+async function yonseiCalRefresh(force){
+  yonseiCalEvents();
+  if(offlineNow() || (!force && Date.now() - (yonseiCal.at || 0) < 24 * 3600 * 1000)) return;
+  try {
+    const r = await fetch(`${YONSEI_BOARD_FUNCTION_URL}?calendar=1`, { headers: { apikey: SUPABASE_ANON_KEY } });
+    const j = r.ok ? await r.json() : null;
+    const events = (j && Array.isArray(j.events) ? j.events : [])
+      .filter(e=> e && /^\d{4}-\d{2}-\d{2}$/.test(e.start) && typeof e.title === 'string')
+      .slice(0, 400)
+      .map(e=> ({ start: e.start, end: /^\d{4}-\d{2}-\d{2}$/.test(e.end || '') ? e.end : null, title: e.title.slice(0, 200), holiday: !!e.holiday }));
+    if(!events.length) return;
+    yonseiCal = { at: Date.now(), events };
+    try { localStorage.setItem(YONSEI_CAL_KEY, JSON.stringify(yonseiCal)); } catch(e){}
+  } catch(e){}
+}
+// A semester's first day of class and the last day of its final exams, as
+// the school's calendar gives them, or null when it does not list it.
+function yonseiSemDates(year, term){
+  if(term !== 'spring' && term !== 'fall') return null;
+  const ev = yonseiCalEvents();
+  const first = ev.find(e=> new RegExp('^1st day of class for ' + year + ' ' + term + ' semester', 'i').test(e.title));
+  if(!first) return null;
+  const limit = dateKeyAddDays(first.start, 160);
+  const fin = ev.find(e=> /^final exam/i.test(e.title) && e.start > first.start && e.start <= limit);
+  return fin ? { start: first.start, end: fin.end || fin.start } : null;
+}
+// Fixed guesses for a semester the school's calendar does not (yet) list.
 function clSemDates(year, term){
+  const real = yonseiSemDates(year, term);
+  if(real) return real;
   if(term === 'spring') return { start: year + '-03-02', end: year + '-06-21' };
   if(term === 'summer') return { start: year + '-06-23', end: year + '-08-10' };
   if(term === 'fall') return { start: year + '-09-01', end: year + '-12-20' };
