@@ -225,8 +225,23 @@ final class Shell: NSObject {
             if let text = data["url"] as? String, let url = URL(string: text) { ExternalLinks.share([url]) }
         case "print":
             printPage(name: data["name"] as? String)
+        case "brand":
+            applyBrandIcon(data["brand"] as? String)
         default:
             break
+        }
+    }
+
+    /// The home screen icon follows the account's brand: a Yonsei workspace
+    /// gets the Y GSIS hourglass (the alternate icon set AppIconYGSIS), every
+    /// other account the default one. Only set when it differs, since iOS
+    /// shows the person a notice each time the icon changes.
+    func applyBrandIcon(_ brand: String?) {
+        let want: String? = brand == "ygsis" ? "AppIconYGSIS" : nil
+        DispatchQueue.main.async {
+            let app = UIApplication.shared
+            guard app.supportsAlternateIcons, app.alternateIconName != want else { return }
+            app.setAlternateIconName(want) { _ in }
         }
     }
 
