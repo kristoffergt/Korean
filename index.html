@@ -7044,6 +7044,27 @@ body.dark{--comment-hl:rgba(242,190,34,.24);--comment-hl-on:rgba(242,190,34,.5);
 .app-search-empty{padding:18px 6px;color:var(--ink-soft);font-size:13px;}
 @media (max-width: 640px){ .app-search-list{max-height:none;} }
 .search-flash{animation:searchFlash 1.7s ease-out;}
+/* SEARCH INSIDE SETTINGS. While something is typed the list gives way to the
+   matches: every other row of the list goes, and a group keeps no box of its
+   own, so a page that is open or sliding out (fixed, inside its group) still
+   shows. */
+#setSearchWrap{position:relative;margin:0 0 14px;}
+#setSearchWrap .set-search-ico{position:absolute;left:12px;top:50%;transform:translateY(-50%);display:flex;color:var(--ink-soft);pointer-events:none;}
+#setSearchInput{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:10px 12px 10px 36px;border:1px solid var(--line);border-radius:12px;background:var(--paper-dim);color:var(--ink);}
+#setSearchInput:focus{outline:2px solid var(--celadon-3);outline-offset:1px;border-color:var(--celadon-3);}
+#accountSettingsModal.set-searching > .modal-box > :not(.set-top):not(#setSearchWrap):not(#setSearchResults):not(.set-group):not(:has(.set-group)){display:none !important;}
+#accountSettingsModal.set-searching .set-group{background:none;border:none;margin:0;padding:0;}
+#accountSettingsModal.set-searching .set-group::before{display:none;}
+#accountSettingsModal.set-searching .set-group-head{display:none !important;}
+.set-search-card{background:var(--paper-dim);border-radius:16px;overflow:hidden;}
+.set-search-hit{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:52px;box-sizing:border-box;padding:11px 16px;border:none;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;}
+.set-search-hit:first-child{border-top:none;}
+.set-search-hit:hover,.set-search-hit:focus{background:none;}
+.set-search-hit.on,.set-search-hit:focus-visible{background:color-mix(in srgb, var(--ink) 7%, transparent);outline:none;}
+.set-search-hit .set-search-label{font-size:15px;font-weight:500;transform-origin:left center;}
+.set-search-hit .set-search-path{font-size:12.5px;color:var(--ink-soft);}
+.set-search-empty{padding:16px;font-size:14px;color:var(--ink-soft);}
+.set-search-pages{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:12px;}
 @keyframes searchFlash{0%,35%{box-shadow:0 0 0 3px var(--on);}100%{box-shadow:0 0 0 3px transparent;}}
 @media (prefers-reduced-motion: reduce){ .search-flash{animation:none;outline:3px solid var(--on);outline-offset:2px;} }
 .modal-box{background:var(--paper-dim);border:1px solid var(--line);border-radius:10px;padding:22px 24px;max-width:640px;width:100%;max-height:85vh;overflow-y:auto;}
@@ -9157,6 +9178,12 @@ button.search-clear:active{transform:scale(0.92);}
       <span id="hAccountSettings"></span>
       <button class="icon-btn close-x" id="closeAccountSettingsX" data-title-key="closeNoteBtn">✕</button>
     </h2>
+    <!-- Search inside Settings (real-user request, 10 Dec). -->
+    <div id="setSearchWrap" role="search">
+      <span class="set-search-ico" id="setSearchIco" aria-hidden="true"></span>
+      <input type="search" id="setSearchInput" data-ph-key="setSearchPh" data-aria-key="setSearchPh" autocomplete="off" enterkeyhint="search" aria-controls="setSearchResults">
+    </div>
+    <div id="setSearchResults" class="hidden"></div>
     <!-- First in settings, so nobody has to dig for it (real-user request, 9 Dec). -->
     <div id="settingsControlsGuideRow">
       <button type="button" id="settingsControlsGuideBtn"><span class="set-tour-ico"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M15.6 8.4l-2 5.2-5.2 2 2-5.2z"></path></svg></span><span id="settingsControlsGuideLabel"></span></button>
@@ -17885,6 +17912,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    setSearchPh:'Search settings',
     tipJarTitle:'Tip jar', tipJarOpen:'Leave a tip', tipJarLead:'{app} is free and made by one person. If it helps you, a tip keeps it going.', tipJarKakao:'Send with KakaoPay', tipJarScan:'Scan with your phone', tipJarBank:'Bank transfer', tipJarBankName:'Bank', tipJarAccount:'Account number', tipJarHolder:'Account holder', tipJarCopied:'Copied',
     settingsSchoolDatesLabel:'Show school dates', settingsSchoolDatesHint:'Shows the GSIS academic calendar beside your own dates, with registration, add and drop, exam weeks and holidays. Only on this device.',
     clFullView:'Full view', clPdfMade:'Made on {date}', clPdfFiltered:'Only the courses that match your filters', clPdfCode:'Code', clPdfCourse:'Course', clPdfProf:'Professor', clPdfWhen:'Day and time', clPdfFields:'Fields', clPdfOther:'Other',
@@ -18047,6 +18075,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. Signing out now throws them away. Sign out anyway?'
   },
   ko: {
+    setSearchPh:'설정 검색',
     tipJarTitle:'후원하기', tipJarOpen:'후원하기', tipJarLead:'{app}는 무료이고 한 사람이 만들어요. 도움이 됐다면 작은 후원이 큰 힘이 돼요.', tipJarKakao:'카카오페이로 보내기', tipJarScan:'휴대폰으로 스캔', tipJarBank:'계좌 이체', tipJarBankName:'은행', tipJarAccount:'계좌번호', tipJarHolder:'예금주', tipJarCopied:'복사했어요',
     settingsSchoolDatesLabel:'학사 일정 보기', settingsSchoolDatesHint:'GSIS 학사 일정을 캘린더에 보여 줘요. 수강 신청, 정정 기간, 시험 주간, 공휴일이 나와요. 이 기기에서만 적용돼요.',
     clFullView:'크게 보기', clPdfMade:'{date}에 만들었어요', clPdfFiltered:'필터에 맞는 과목만 담았어요', clPdfCode:'학수번호', clPdfCourse:'과목명', clPdfProf:'담당 교수', clPdfWhen:'요일·시간', clPdfFields:'분야', clPdfOther:'기타',
@@ -18207,6 +18236,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    setSearchPh:'Tìm trong cài đặt',
     tipJarTitle:'Ủng hộ', tipJarOpen:'Ủng hộ tác giả', tipJarLead:'{app} miễn phí và do một người làm. Nếu nó giúp ích cho bạn, một chút ủng hộ sẽ giúp ứng dụng tiếp tục.', tipJarKakao:'Gửi qua KakaoPay', tipJarScan:'Quét bằng điện thoại', tipJarBank:'Chuyển khoản', tipJarBankName:'Ngân hàng', tipJarAccount:'Số tài khoản', tipJarHolder:'Chủ tài khoản', tipJarCopied:'Đã sao chép',
     settingsSchoolDatesLabel:'Hiện lịch học vụ', settingsSchoolDatesHint:'Hiện lịch học vụ của GSIS bên cạnh lịch của bạn, gồm đăng ký môn, thời gian thêm và rút môn, tuần thi và ngày lễ. Chỉ áp dụng trên thiết bị này.',
     clFullView:'Xem toàn màn hình', clPdfMade:'Tạo ngày {date}', clPdfFiltered:'Chỉ gồm các môn khớp với bộ lọc của bạn', clPdfCode:'Mã môn', clPdfCourse:'Môn học', clPdfProf:'Giảng viên', clPdfWhen:'Ngày và giờ', clPdfFields:'Lĩnh vực', clPdfOther:'Khác',
@@ -18368,6 +18398,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    setSearchPh:'設定を検索',
     tipJarTitle:'チップを送る', tipJarOpen:'チップを送る', tipJarLead:'{app}は無料で、ひとりで作っています。役に立っていたら、チップが続ける力になります。', tipJarKakao:'カカオペイで送る', tipJarScan:'スマホで読み取る', tipJarBank:'銀行振込', tipJarBankName:'銀行', tipJarAccount:'口座番号', tipJarHolder:'口座名義', tipJarCopied:'コピーしました',
     settingsSchoolDatesLabel:'学年暦を表示', settingsSchoolDatesHint:'GSISの学年暦をカレンダーに表示します。履修登録、追加・取消期間、試験週、祝日が入ります。この端末だけの設定です。',
     clFullView:'全画面で見る', clPdfMade:'{date}に作成', clPdfFiltered:'絞り込みに合う科目だけを載せています', clPdfCode:'科目番号', clPdfCourse:'科目名', clPdfProf:'担当教員', clPdfWhen:'曜日・時間', clPdfFields:'分野', clPdfOther:'その他',
@@ -18803,6 +18834,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    setSearchPh:'搜索设置',
     tipJarTitle:'打赏', tipJarOpen:'打赏一下', tipJarLead:'{app} 是免费的，由一个人开发。如果它对你有帮助，打赏一点能让它继续做下去。', tipJarKakao:'用 KakaoPay 发送', tipJarScan:'用手机扫码', tipJarBank:'银行转账', tipJarBankName:'银行', tipJarAccount:'账号', tipJarHolder:'户名', tipJarCopied:'已复制',
     settingsSchoolDatesLabel:'显示校历', settingsSchoolDatesHint:'在你的日程旁边显示 GSIS 校历，包括选课、加退选、考试周和假日。只对这台设备有效。',
     clFullView:'全屏查看', clPdfMade:'制作于 {date}', clPdfFiltered:'只列出符合筛选条件的课程', clPdfCode:'课程编号', clPdfCourse:'课程名称', clPdfProf:'授课教师', clPdfWhen:'星期和时间', clPdfFields:'领域', clPdfOther:'其他',
@@ -19192,6 +19224,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    setSearchPh:'搜尋設定',
     tipJarTitle:'贊助', tipJarOpen:'贊助一下', tipJarLead:'{app} 是免費的，由一個人開發。如果它對你有幫助，一點贊助能讓它繼續做下去。', tipJarKakao:'用 KakaoPay 傳送', tipJarScan:'用手機掃描', tipJarBank:'銀行轉帳', tipJarBankName:'銀行', tipJarAccount:'帳號', tipJarHolder:'戶名', tipJarCopied:'已複製',
     settingsSchoolDatesLabel:'顯示校曆', settingsSchoolDatesHint:'在你的行程旁邊顯示 GSIS 校曆，包括選課、加退選、考試週和假日。只對這台裝置有效。',
     clFullView:'全螢幕檢視', clPdfMade:'製作於 {date}', clPdfFiltered:'只列出符合篩選條件的課程', clPdfCode:'課程編號', clPdfCourse:'課程名稱', clPdfProf:'授課教師', clPdfWhen:'星期與時間', clPdfFields:'領域', clPdfOther:'其他',
@@ -19582,6 +19615,7 @@ const I18N = {
     
   },
   fr: {
+    setSearchPh:'Rechercher dans les réglages',
     settingsSchoolDatesLabel:'Afficher les dates scolaires', settingsSchoolDatesHint:'Affiche le calendrier universitaire de la GSIS à côté de vos dates : inscriptions, ajout et abandon de cours, semaines d\'examens et jours fériés. Uniquement sur cet appareil.', clFullView:'Vue complète', clPdfMade:'Créé le {date}', clPdfFiltered:'Seulement les cours qui correspondent à vos filtres', clPdfCode:'Code',
     clPdfCourse:'Cours', clPdfProf:'Enseignant', clPdfWhen:'Jour et heure', clPdfFields:'Domaines', clPdfOther:'Autre', topikHide:'Masquer le compte à rebours',
     topikNth:'TOPIK {n}', topikRegDates:'Du {from} au {to}', topikRegUntil:'Jusqu\'au {date}', topikNextReg:'Prochaine inscription', topikNotOut:'Pas encore annoncé', topikHiddenToast:'Le compte à rebours est masqué. Vous pouvez le réafficher dans Réglages.',
@@ -19957,6 +19991,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    setSearchPh:'Einstellungen durchsuchen',
     settingsSchoolDatesLabel:'Uni-Termine anzeigen', settingsSchoolDatesHint:'Zeigt den Studienkalender der GSIS neben deinen eigenen Terminen, mit Anmeldung, Kurswechsel, Prüfungswochen und Feiertagen. Nur auf diesem Gerät.', clFullView:'Vollansicht', clPdfMade:'Erstellt am {date}', clPdfFiltered:'Nur die Kurse, die zu deinen Filtern passen', clPdfCode:'Code',
     clPdfCourse:'Kurs', clPdfProf:'Dozent', clPdfWhen:'Tag und Uhrzeit', clPdfFields:'Fachbereiche', clPdfOther:'Sonstiges', topikHide:'Countdown ausblenden',
     topikNth:'TOPIK {n}', topikRegDates:'{from} bis {to}', topikRegUntil:'Bis {date}', topikNextReg:'Nächste Anmeldung', topikNotOut:'Noch nicht bekannt', topikHiddenToast:'Der Countdown ist ausgeblendet. In den Einstellungen kannst du ihn wieder einblenden.',
@@ -20332,6 +20367,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    setSearchPh:'Buscar en los ajustes',
     settingsSchoolDatesLabel:'Mostrar las fechas académicas', settingsSchoolDatesHint:'Muestra el calendario académico de la GSIS junto a tus fechas, con matrícula, altas y bajas, semanas de exámenes y festivos. Solo en este dispositivo.', clFullView:'Vista completa', clPdfMade:'Creado el {date}', clPdfFiltered:'Solo los cursos que coinciden con tus filtros', clPdfCode:'Código',
     clPdfCourse:'Curso', clPdfProf:'Profesor', clPdfWhen:'Día y hora', clPdfFields:'Áreas', clPdfOther:'Otros', topikHide:'Ocultar la cuenta atrás',
     topikNth:'TOPIK {n}', topikRegDates:'Del {from} al {to}', topikRegUntil:'Hasta el {date}', topikNextReg:'Próxima inscripción', topikNotOut:'Aún sin anunciar', topikHiddenToast:'La cuenta atrás está oculta. Puedes volver a mostrarla en Ajustes.',
@@ -20707,6 +20743,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    setSearchPh:'Cari pengaturan',
     settingsSchoolDatesLabel:'Tampilkan tanggal kampus', settingsSchoolDatesHint:'Menampilkan kalender akademik GSIS di samping tanggal Anda sendiri, termasuk pendaftaran, tambah dan batal mata kuliah, minggu ujian, dan hari libur. Hanya di perangkat ini.', clFullView:'Tampilan penuh', clPdfMade:'Dibuat pada {date}', clPdfFiltered:'Hanya mata kuliah yang cocok dengan filter Anda', clPdfCode:'Kode',
     clPdfCourse:'Mata kuliah', clPdfProf:'Dosen', clPdfWhen:'Hari dan jam', clPdfFields:'Bidang', clPdfOther:'Lainnya', topikHide:'Sembunyikan hitung mundur',
     topikNth:'TOPIK {n}', topikRegDates:'{from} sampai {to}', topikRegUntil:'Sampai {date}', topikNextReg:'Pendaftaran berikutnya', topikNotOut:'Belum diumumkan', topikHiddenToast:'Hitung mundur disembunyikan. Anda bisa menampilkannya lagi di Pengaturan.',
@@ -21074,6 +21111,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    setSearchPh:'Cari tetapan',
     settingsSchoolDatesLabel:'Tunjukkan tarikh universiti', settingsSchoolDatesHint:'Menunjukkan kalendar akademik GSIS di sebelah tarikh anda sendiri, termasuk pendaftaran, tambah dan gugur kursus, minggu peperiksaan dan cuti. Hanya pada peranti ini.', clFullView:'Paparan penuh', clPdfMade:'Dibuat pada {date}', clPdfFiltered:'Hanya kursus yang sepadan dengan penapis anda', clPdfCode:'Kod',
     clPdfCourse:'Kursus', clPdfProf:'Pensyarah', clPdfWhen:'Hari dan masa', clPdfFields:'Bidang', clPdfOther:'Lain-lain', topikHide:'Sembunyikan kiraan detik',
     topikNth:'TOPIK {n}', topikRegDates:'{from} hingga {to}', topikRegUntil:'Sehingga {date}', topikNextReg:'Pendaftaran seterusnya', topikNotOut:'Belum diumumkan', topikHiddenToast:'Kiraan detik disembunyikan. Anda boleh tunjukkannya semula dalam Tetapan.',
@@ -23651,6 +23689,8 @@ function applyLanguage(lang){
   // The add-event form's reminder row (its chips and "+ Add reminder") is
   // drawn once and kept the language it was first drawn in.
   renderEventReminderChips();
+  // Matches showing in Settings are rebuilt in the new language.
+  if(setSearchQuery()) renderSetSearch();
   if(calViewMode === 'month') renderMonthGrid();
   if(!document.getElementById('accountSettingsModal').classList.contains('hidden')){ renderManageTabsList(); renderRecapPrefsRows(); labelSettingsHints(); }
   if(currentUser){ renderAll(); }
@@ -25041,6 +25081,11 @@ function settingsPageBack(sec, now){
   settingsFocusHead(sec);
 }
 function settingsFocusHead(sec){
+  if(document.getElementById('accountSettingsModal').classList.contains('set-searching')){
+    const hit = document.querySelector('#setSearchResults .set-search-hit.on') || document.getElementById('setSearchInput');
+    if(hit) hit.focus({ preventScroll: true });
+    return;
+  }
   const head = sec && sec.querySelector('.set-group-head');
   if(head && !document.getElementById('accountSettingsModal').classList.contains('hidden')) head.focus({ preventScroll: true });
 }
@@ -25118,6 +25163,7 @@ let settingsCloseTimer = 0;
 function showAccountSettings(){
   const m = document.getElementById('accountSettingsModal');
   clearTimeout(settingsCloseTimer);
+  if(m.classList.contains('hidden') || m.classList.contains('set-out')) clearSetSearch();
   m.querySelectorAll('.set-group.page-in').forEach(sec=> closeSettingsPage(sec, true));
   decorateSettingsList();
   syncGeneralSettings();
@@ -25260,6 +25306,88 @@ function openSettingsPage(sec, fromHist, base){
   sec.classList.add('page-in');
   if(settingsDrill() && !base){ body.setAttribute('tabindex', '-1'); body.focus({ preventScroll: true }); }
 }
+/* ---------- SEARCH INSIDE SETTINGS ---------- */
+// Real-user request, 10 Dec: "add a search function inside settings". The
+// entries are the app search's own (appSearchSettingsItems) in its order
+// (appSearchScore). A match inside a group opens that group's page with the
+// row lit, and Back returns to the matches; one on the list itself clears
+// the search first so the row can show.
+var setSearchHits = [], setSearchOn = 0, setSearchPage = 1;
+function setSearchQuery(){ const i = document.getElementById('setSearchInput'); return i ? i.value.trim() : ''; }
+function renderSetSearch(){
+  const m = document.getElementById('accountSettingsModal');
+  const box = document.getElementById('setSearchResults');
+  const raw = setSearchQuery();
+  m.classList.toggle('set-searching', !!raw);
+  box.classList.toggle('hidden', !raw);
+  if(!raw){ box.innerHTML = ''; setSearchHits = []; return; }
+  const q = appSearchNorm(raw), words = q.split(' ').filter(Boolean);
+  // Every entry's path starts with Settings itself, which says nothing here.
+  const items = [];
+  appSearchSettingsItems(e=>{ if(e.label && e.path.length) items.push(Object.assign({}, e, { path: e.path.slice(1) })); });
+  setSearchHits = items.map(e=>{
+    const hay = appSearchNorm(e.label + ' ' + (e.alt || '') + ' ' + e.path.join(' '));
+    if(!words.every(w=> hay.includes(w))) return null;
+    return { e, s: appSearchScore(e, q) || appSearchScore(e, words[0]) / 2 || 1 };
+  }).filter(Boolean).sort((a, b)=> b.s - a.s || a.e.path.length - b.e.path.length).map(r=> r.e);
+  const pages = Math.max(1, Math.ceil(setSearchHits.length / PAGE_SIZE));
+  if(setSearchPage > pages) setSearchPage = 1;
+  const shown = setSearchHits.slice((setSearchPage - 1) * PAGE_SIZE, setSearchPage * PAGE_SIZE);
+  if(setSearchOn >= shown.length) setSearchOn = 0;
+  if(!shown.length){
+    box.innerHTML = `<div class="set-search-card"><div class="set-search-empty">${escapeHtml(t('searchNoResults').replace('{q}', raw))}</div></div>`;
+    document.getElementById('setSearchInput').removeAttribute('aria-activedescendant');
+    return;
+  }
+  box.setAttribute('role', 'listbox');
+  box.innerHTML = `<div class="set-search-card">${shown.map((e, i)=> `<button type="button" class="set-search-hit tap-row${i === setSearchOn ? ' on' : ''}" id="setSearchOpt${i}" role="option" aria-selected="${i === setSearchOn}" data-i="${i}"><span class="set-search-label tap-row-word">${escapeHtml(e.label)}</span>${e.path.length ? `<span class="set-search-path">${escapeHtml(e.path.join(' › '))}</span>` : ''}</button>`).join('')}</div><div class="set-search-pages"></div>`;
+  renderPaginationBar(box.querySelector('.set-search-pages'), setSearchPage, pages, (p)=>{ setSearchPage = p; setSearchOn = 0; renderSetSearch(); });
+  document.getElementById('setSearchInput').setAttribute('aria-activedescendant', 'setSearchOpt' + setSearchOn);
+}
+function moveSetSearch(d){
+  const hits = document.querySelectorAll('#setSearchResults .set-search-hit');
+  if(!hits.length) return;
+  setSearchOn = (setSearchOn + d + hits.length) % hits.length;
+  hits.forEach(b=>{
+    const on = Number(b.dataset.i) === setSearchOn;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+    if(on) b.scrollIntoView({ block: 'nearest' });
+  });
+  document.getElementById('setSearchInput').setAttribute('aria-activedescendant', 'setSearchOpt' + setSearchOn);
+}
+function chooseSetSearch(i){
+  const e = setSearchHits[(setSearchPage - 1) * PAGE_SIZE + i];
+  if(!e) return;
+  setSearchOn = i;
+  if(!e.sec) clearSetSearch();
+  try { e.go(); } catch(err){ console.warn('settings search', err); }
+}
+function clearSetSearch(){
+  const input = document.getElementById('setSearchInput');
+  if(input) input.value = '';
+  setSearchPage = 1; setSearchOn = 0;
+  renderSetSearch();
+}
+(function wireSetSearch(){
+  const input = document.getElementById('setSearchInput');
+  const box = document.getElementById('setSearchResults');
+  if(!input || !box) return;
+  document.getElementById('setSearchIco').innerHTML = ICON.search(16);
+  input.addEventListener('input', ()=>{ setSearchPage = 1; setSearchOn = 0; renderSetSearch(); });
+  input.addEventListener('keydown', (e)=>{
+    if(e.isComposing || e.keyCode === 229) return;
+    if(e.key === 'ArrowDown'){ e.preventDefault(); moveSetSearch(1); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); moveSetSearch(-1); }
+    else if(e.key === 'Enter'){ e.preventDefault(); chooseSetSearch(setSearchOn); }
+    // Escape empties the field first; only an empty field lets it close Settings.
+    else if(e.key === 'Escape' && input.value){ e.preventDefault(); e.stopPropagation(); clearSetSearch(); }
+  });
+  box.addEventListener('click', (e)=>{
+    const b = e.target.closest('.set-search-hit');
+    if(b) chooseSetSearch(Number(b.dataset.i));
+  });
+})();
 function closeSettingsPage(sec, now){
   const body = sec.querySelector('.set-group-body');
   sec.classList.remove('page-in');
@@ -83860,6 +83988,85 @@ function appSearchFindText(root, text){
   const row = best && (best.closest('.lecture-row, .todo-row, .item, .gram-row, tr, li') || best);
   return row || root;
 }
+// Account settings for a search: the groups, the titled parts inside each,
+// every switch, field, choice and button by its words. Shared by the app's
+// search and the search inside Settings (real-user request, 10 Dec: "add a
+// search function inside settings"). An entry inside a group carries `sec`,
+// the group whose page it opens; the rest are on the list itself.
+function appSearchSettingsItems(add){
+  const settingsTitle = t('hAccountSettings');
+  add({ kind: 'setting', label: settingsTitle, alt: appSearchEnLabel('hAccountSettings'), path: [], go: ()=> openAccountSettings() });
+  const modal = document.getElementById('accountSettingsModal');
+  if(!modal) return;
+  // Hidden by a class or by the layout's own CSS (the bottom bar's rows are
+  // a phone's only), up to but not counting `stopAt`, which is hidden until
+  // its page opens.
+  const shown = (el, stopAt)=>{
+    if(!appSearchShowable(el, stopAt)) return false;
+    for(let x = el; x && x !== stopAt; x = x.parentElement){ if(getComputedStyle(x).display === 'none') return false; }
+    return true;
+  };
+  // The theme and language rows are written when Settings first opens.
+  if(typeof syncGeneralSettings === 'function') syncGeneralSettings();
+  modal.querySelectorAll('.set-gen-row .set-gen-label').forEach(l=>{
+    const label = appSearchLabelOf(l);
+    if(label) add({ kind: 'setting', label, path: [settingsTitle], go: ()=>{ appSearchOpenSettings(null).then(()=> appSearchReveal(l.closest('.set-gen-row') || l)); } });
+  });
+  // The theme's own three choices, so "dark" finds dark mode and sets it.
+  const themeLabel = appSearchLabelOf(document.getElementById('setThemeLabel') || modal);
+  modal.querySelectorAll('[data-theme-choice]').forEach(b=>{
+    const label = appSearchLabelOf(b);
+    if(label) add({ kind: 'setting', label, path: [settingsTitle, themeLabel], go: ()=>{ appSearchOpenSettings(null).then(()=>{ b.click(); appSearchReveal(b.closest('.set-gen-row') || b); }); } });
+  });
+  // The rows on the list itself: the controls guide, your colour, sign out.
+  ['settingsControlsGuideBtn', 'setColorBtn', 'signOutBtn', 'settingsTipJarBtn'].forEach(id=>{
+    const b = document.getElementById(id);
+    if(!b || !shown(b, modal)) return;
+    const label = appSearchLabelOf(b);
+    if(label) add({ kind: 'setting', label, path: [settingsTitle], go: ()=>{ appSearchOpenSettings(null).then(()=> appSearchReveal(b)); } });
+  });
+  modal.querySelectorAll('.set-group').forEach(sec=>{
+    if(sec.classList.contains('hidden') || sec.style.display === 'none') return;
+    const head = sec.querySelector('.set-group-head');
+    const name = head ? appSearchLabelOf(head.querySelector('.set-head-text > span:not(.set-sub)') || head) : '';
+    if(!name) return;
+    add({ kind: 'setting', label: name, path: [settingsTitle], sec, go: ()=> appSearchOpenSettings(sec) });
+    const body = sec.querySelector('.set-group-body');
+    if(!body) return;
+    const seen = new Set();
+    const item = (label, el, max)=>{
+      if(!label || label.length > (max || 70) || seen.has(label)) return;
+      seen.add(label);
+      add({ kind: 'setting', label, path: [settingsTitle, name], sec, go: ()=>{ appSearchOpenSettings(sec).then(()=> appSearchReveal(el)); } });
+    };
+    // The names the page gives its cards ("Profile", "Top bar"), at the card's
+    // first row that is showing. A card named by a heading of its own hides
+    // that heading once the page has been built (it becomes the caption), so
+    // the heading is read here whether it shows or not.
+    (SET_PAGE_CARDS[sec.id] || []).forEach(g=>{
+      const label = g.key ? t(g.key) : g.from ? appSearchLabelOf(document.getElementById(g.from) || body) : '';
+      const first = g.sel.map(q=> body.querySelector(q)).find(el=> el && !el.classList.contains('set-cap-src') && shown(el, body));
+      if(label && first) item(label, first.closest('.set-page-card') || first, 60);
+    });
+    body.querySelectorAll('.wtc-title, .note-group-header, h3, .set-gen-label').forEach(h=>{
+      if(shown(h, body)) item(appSearchLabelOf(h), h, 60);
+    });
+    // Every switch, field and choice, by the words beside it: a label around
+    // its control, one naming it by `for`, or a group's own caption.
+    body.querySelectorAll('label').forEach(l=>{
+      const ctl = l.querySelector('input, select') || (l.htmlFor && body.querySelector('#' + CSS.escape(l.htmlFor)));
+      if(ctl && shown(l, body)) item(appSearchLabelOf(l), l.closest('.field') || l);
+    });
+    body.querySelectorAll('[aria-labelledby]').forEach(g=>{
+      const l = body.querySelector('#' + CSS.escape(g.getAttribute('aria-labelledby')));
+      if(l && shown(g, body)) item(appSearchLabelOf(l), l.parentElement || l);
+    });
+    // Buttons that open or do something of their own (a guide, a reset link).
+    body.querySelectorAll('button.export-btn:not(.act-save):not(.act-cancel)').forEach(b=>{
+      if(shown(b, body)) item(appSearchLabelOf(b), b, 50);
+    });
+  });
+}
 function appSearchBuild(){
   const out = [];
   const add = (e)=>{ if(e.label) out.push(e); };
@@ -83909,48 +84116,7 @@ function appSearchBuild(){
   add({ kind: 'place', label: t('lblNotifBell'), alt: appSearchEnLabel('lblNotifBell'), path: [], go: ()=> document.getElementById('notifBellBtn').click() });
   add({ kind: 'place', label: t('hLinkedCircle'), alt: appSearchEnLabel('hLinkedCircle'), path: [], go: ()=> document.getElementById('friendsBtn').click() });
   // Account settings: the groups, and the titled parts inside each.
-  const settingsTitle = t('hAccountSettings');
-  add({ kind: 'setting', label: settingsTitle, alt: appSearchEnLabel('hAccountSettings'), path: [], go: ()=> openAccountSettings() });
-  const modal = document.getElementById('accountSettingsModal');
-  if(modal){
-    // The theme and language rows are written when Settings first opens.
-    if(typeof syncGeneralSettings === 'function') syncGeneralSettings();
-    modal.querySelectorAll('.set-gen-row .set-gen-label').forEach(l=>{
-      const label = appSearchLabelOf(l);
-      if(label) add({ kind: 'setting', label, path: [settingsTitle], go: ()=>{ appSearchOpenSettings(null).then(()=> appSearchReveal(l.closest('.set-gen-row') || l)); } });
-    });
-    // The theme's own three choices, so "dark" finds dark mode and sets it.
-    const themeLabel = appSearchLabelOf(document.getElementById('setThemeLabel') || modal);
-    modal.querySelectorAll('[data-theme-choice]').forEach(b=>{
-      const label = appSearchLabelOf(b);
-      if(label) add({ kind: 'setting', label, path: [settingsTitle, themeLabel], go: ()=>{ appSearchOpenSettings(null).then(()=>{ b.click(); appSearchReveal(b.closest('.set-gen-row') || b); }); } });
-    });
-    modal.querySelectorAll('.set-group').forEach(sec=>{
-      if(sec.classList.contains('hidden') || sec.style.display === 'none') return;
-      const head = sec.querySelector('.set-group-head');
-      const name = head ? appSearchLabelOf(head.querySelector('.set-head-text > span:not(.set-sub)') || head) : '';
-      if(!name) return;
-      add({ kind: 'setting', label: name, path: [settingsTitle], go: ()=> appSearchOpenSettings(sec) });
-      const body = sec.querySelector('.set-group-body');
-      if(!body) return;
-      const seen = new Set();
-      body.querySelectorAll('.wtc-title, .note-group-header, h3, .set-gen-label').forEach(h=>{
-        if(!appSearchShowable(h, body)) return;
-        const label = appSearchLabelOf(h);
-        if(!label || label.length > 60 || seen.has(label)) return;
-        seen.add(label);
-        add({ kind: 'setting', label, path: [settingsTitle, name], go: ()=>{ appSearchOpenSettings(sec).then(()=> appSearchReveal(h)); } });
-      });
-      // Every switch and choice in the group, by the words beside it.
-      body.querySelectorAll('label').forEach(l=>{
-        if(!l.querySelector('input, select') || !appSearchShowable(l, body)) return;
-        const label = appSearchLabelOf(l);
-        if(!label || label.length > 70 || seen.has(label)) return;
-        seen.add(label);
-        add({ kind: 'setting', label, path: [settingsTitle, name], go: ()=>{ appSearchOpenSettings(sec).then(()=> appSearchReveal(l)); } });
-      });
-    });
-  }
+  appSearchSettingsItems(add);
   // The things themselves.
   const myName = (uid)=> uid && currentUser && uid !== currentUser.id ? nameFor(uid) : '';
   const tabOk = (sub)=> !hidden(sub.split('.')[0]) && !hidden(sub);
