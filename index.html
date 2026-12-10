@@ -2661,6 +2661,10 @@ body.dark .book-cover{color:hsl(var(--h, 210) 55% 74%);background:color-mix(in s
 .note-add textarea{flex:1;min-width:160px;height:44px;resize:vertical;font-family:'Inter',sans-serif;font-size:12.5px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--paper-dim);color:var(--ink);}
 .note-add input{width:60px;font-family:'Space Grotesk',monospace;font-size:12px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--paper-dim);color:var(--ink);}
 .topik-row{display:flex;gap:14px;flex-wrap:wrap;}
+.topik-card{position:relative;}
+.topik-min{position:absolute;top:12px;right:12px;width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-soft);}
+.topik-min:hover,.topik-min:focus-visible{color:var(--ink);}
+#hTopik{padding-right:36px;}
 .topik-box{flex:1;min-width:180px;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 16px;}
 .topik-box .tlabel{font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink-soft);margin-bottom:6px;}
 .topik-box .tval{font-family:'Space Grotesk',monospace;font-size:22px;font-weight:700;color:var(--seal);}
@@ -5764,6 +5768,8 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .tr-plan{font-size:11.5px;font-weight:600;color:var(--ink-soft);}
 .tr-sel{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);max-width:100%;}
 .tr-h3{font-size:13px;margin:0;font-weight:700;}
+.tr-h4{font-size:12.5px;margin:0;font-weight:600;color:var(--ink-soft);}
+.tr-fold-sub{margin-top:4px;}
 .tr-fold{display:flex;align-items:center;gap:6px;width:100%;background:none;border:none;padding:8px 0 6px;margin-top:6px;color:var(--ink);font:inherit;text-align:left;cursor:pointer;}
 .tr-fold:hover, .tr-fold:focus{background:none;color:var(--ink);}
 /* A full-width row that is pressed like a word: the row is the button, the
@@ -8280,7 +8286,8 @@ button.search-clear:active{transform:scale(0.92);}
         <button data-pane="cal" class="active" id="calPaneCalBtn"></button>
         <button data-pane="lists" id="calPaneListsBtn"></button>
       </div>
-    <div data-pane-of="calPaneRow" data-pane="cal" class="card hidden" id="topikCountdownCard">
+    <div data-pane-of="calPaneRow" data-pane="cal" class="card hidden topik-card" id="topikCountdownCard">
+      <button type="button" class="icon-btn topik-min" id="topikHideBtn" data-title-key="topikHide" data-aria-key="topikHide"></button>
       <h2 id="hTopik"></h2>
       <div class="topik-row">
         <div class="topik-box">
@@ -8288,6 +8295,11 @@ button.search-clear:active{transform:scale(0.92);}
           <div class="tval" id="topikTestVal">–</div>
           <div class="tdate" id="topikTestDate"></div>
           <input type="text" id="topikTestLocation" class="tloc" data-ph-key="topikLocationPlaceholder">
+        </div>
+        <div class="topik-box">
+          <div class="tlabel" id="topikRegLabel"></div>
+          <div class="tval" id="topikRegVal"></div>
+          <div class="tdate" id="topikRegDate"></div>
         </div>
       </div>
     </div>
@@ -9083,6 +9095,13 @@ button.search-clear:active{transform:scale(0.92);}
         <span id="settingsShowTopikLabel"></span>
       </label>
       <div class="hint" id="settingsShowTopikHint" style="margin-top:4px;"></div>
+    </div>
+    <div id="settingsTopikCountdownRow" style="margin-top:14px;">
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+        <input type="checkbox" id="settingsTopikCountdownToggle" style="width:15px;height:15px;">
+        <span id="settingsTopikCountdownLabel"></span>
+      </label>
+      <div class="hint" id="settingsTopikCountdownHint" style="margin-top:4px;"></div>
     </div>    <div style="margin-top:14px;" id="settingsWorkspaceRow"></div>
     <div style="margin-top:14px;">
       <div class="note-group-header" id="manageTabsHeader"></div>
@@ -17545,22 +17564,28 @@ async function saved(query, onFail){
   alert(t('saveFailed'));
   return false;
 }
-// The one place TOPIK dates live. Wall-clock KST strings, because
-// ensureTopikEvents() writes them into events.event_date/event_time
-// verbatim -- deriving them back out of a Date object would shift by the
-// viewer's own timezone. Titles are fixed English: they're stored in the
-// events row (recap emails are English anyway), not re-translated per
-// language. A new exam cycle = a new entry here with a new key; enabled
-// accounts pick it up on their next load (see ensureTopikEvents).
-const TOPIK_CAL_EVENTS = [
-  { key:'topik-reg-2026-09-01', date:'2026-09-01', time:'10:00', title:'TOPIK: Registration opens' },
-  { key:'topik-test-2026-11-15', date:'2026-11-15', time:'12:00', title:'TOPIK: Test day' },
-];
-const TOPIK_REG = new Date(TOPIK_CAL_EVENTS[0].date + 'T' + TOPIK_CAL_EVENTS[0].time + ':00+09:00');
-const TOPIK_TEST = new Date(TOPIK_CAL_EVENTS[1].date + 'T' + TOPIK_CAL_EVENTS[1].time + ':00+09:00');
+// TOPIK dates come from topik.go.kr's own list of sittings (topik-news-signal
+// ?schedule=1), kept on the device for a day (topikSched). Only the paper
+// TOPIK (한국어능력시험) counts. The countdown and the calendar follow the
+// NEXT test day and the NEXT sign-up, which can belong to different sittings
+// (the sign-up for one opens while the one before has not been sat yet).
+// Wall-clock KST strings throughout: ensureTopikEvents() writes them into
+// events.event_date/event_time verbatim, since deriving them back out of a
+// Date object would shift by the viewer's own timezone. Event titles are
+// fixed English (they are stored in the row and recap emails are English).
+// TOPIK_KNOWN is the last sitting known, for a device that has not read the
+// list yet; the event keys keep their old form (topik-test-<date>), so rows
+// made from the fixed dates before are recognised.
+const TOPIK_KNOWN = [{ kind: 'paper', n: 109, test: '2026-11-15', regStart: '2026-09-01', regEnd: '2026-09-07' }];
+const TOPIK_REG_TIME = '10:00', TOPIK_TEST_TIME = '12:00';
+var TOPIK_SCHED_KEY = 'topikSched_v1';
+var topikSched = null;          // { exams, at } as read, false = nothing read yet
+var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on the card
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    topikHide:'Hide the countdown', topikNth:'TOPIK {n}', topikRegDates:'{from} to {to}', topikRegUntil:'Until {date}', topikNextReg:'Next sign-up', topikNotOut:'Not out yet', topikHiddenToast:'The countdown is hidden. You can show it again in Settings.', settingsTopikCountdownLabel:'Show the TOPIK countdown', settingsTopikCountdownHint:'Shows the next test day and the next sign-up above your calendar. Only on this device.',
+    trMixesMore:'Other mixes you can finish',
     tripPdfBtn:'Download as PDF', tripPdfFail:'Could not make the PDF. Try again.', tripPdfOffline:'The PDF needs a connection. Try again when you are online.', pdfItinerary:'Itinerary', pdfTheDays:'The days', pdfTravelDay:'Travel day', pdfTonight:'Tonight', pdfDriver:'For the driver if taking a taxi', pdfFlights:'Flights', pdfStays:'Stays', pdfOthers:'Other bookings', pdfScan:'Scan for the trip as it is now', pdfTodayLive:'This day, as it is now', pdfOsm:'Map data © OpenStreetMap contributors', pdfMadeWith:'Made with Productivity Tracker', pdfInKorea:'Emergency numbers in Korea', pdfPolice:'Police', pdfFire:'Ambulance and fire', pdfTourist:'Tourist helpline in English and other languages', pdfMade:'Made on {date}. The live trip shows every change since then.', pdfDays:'{n} days', pdfDaysOne:'{n} day',
     wgEditJobs:'Jobs', wgEditJobsD:'Your applications, or the CDC postings closing soonest',
     wkPartTrip:'Only the days of this trip',
@@ -17585,7 +17610,7 @@ const I18N = {
     noteMenuText:'Text', noteFont:'Font', noteFontDefaultIs:'Default ({font})', noteFontSetDefault:'Default font', noteFontDefaultHint:'Text with no font of its own is written in this one, in every note on this device.', noteLineSpacingCustom:'Custom', noteLineSpacingApply:'Apply', noteTocInsertBtn:'Table of contents', noteTocUpdateBtn:'Update table of contents', noteGoHeading:'Go to a heading', noteMenuPara:'Paragraph', noteMenuInsert:'Insert', noteStrike:'Strikethrough', noteClean:'Clear formatting', noteVideo:'Video', noteAlign:'Alignment', noteAlignLeft:'Align left', noteAlignCenter:'Align center', noteAlignRight:'Align right', noteAlignJustify:'Justify', noteIndent:'Indent', noteIndentLess:'Decrease indent', noteIndentMore:'Increase indent', noteImgLayout:'Layout options', noteImgInline:'In line with text', noteImgWrapping:'With text wrapping', noteImgSquare:'Square', noteImgTight:'Tight', noteImgTopBottom:'Top and bottom', noteImgBehind:'Behind text', noteImgFront:'In front of text', noteImgSide:'Position', noteImgLeft:'Left', noteImgCenter:'Center', noteImgRight:'Right', noteImgMoveHint:'Drag the picture to move it.', noteImgMoveHintTouch:'Hold the picture, then move it.', noteImgDraw:'Draw on it',
     signIn:'Sign in', authLastUsed:'Last used', signUp:'Sign up', yourName:'Your name', email:'Email', password:'Password', createAccount:'Create account',
     signOut:'Sign out',
-    tabStudy:'Korean', tabReading:'Reading', tabJobs:'Jobs', tripAllDays:'All days', tripAddToDay:'Add a stop', tripAddIdeaBtn:'Add an idea', tripSortByTime:'Put in time order', tripBeforePrev:'Planned earlier than the stop above', tripLateText:'Reached about {time}, planned for {plan}', tripAboutTime:'about {time}', tripSheetMore:'Show more of the plan', tripSheetLess:'Show more of the map', tripKindSight:'Sight', tripKindMuseum:'Museum', tripKindFood:'Food', tripKindCafe:'Cafe', tripKindBar:'Bar', tripKindShop:'Shopping', tripKindPark:'Nature', tripKindStay:'Stay', tripKindTransport:'Transport', tripKindOther:'Other', tripStopKind:'Kind of place', tripUseTime:'Use {time}', tripDupOn:'Already on {day}: {name}', tripDupShow:'Show it', tripDupAdd:'Add again', tripStayAnchor:'Start and end each day here', tripFromStay:'From {name}', tripBackTo:'Back to {name}', tripBkOnMap:'On the map', tripOpen24:'Open 24 hours', tripClosedAllDay:'Closed', tripDirFromPrev:'Directions from {name}', tripOpenInMaps:'Open in Google Maps', tripStopLink:'Link', tripHoursTitle:'Opening hours', tripCostTitle:'Cost', tripCostTotal:'Total', tripCostAdd:'Add a cost', tripLinkInvalid:'That link isn\'t a web address.', expForStop:'For {name}', tripLegWalkExact:'{dist}, {time} on foot', tripLegTransitExact:'{dist}, {time} by transit', tripLegCarExact:'{dist}, {time} by car', tripModeWalk:'On foot', tripModeTransit:'Public transport', tripModeCar:'By car', tripLegHow:'How you get there', tripClosedAt:'Usually closed at this time', tripClosedDay:'Usually closed on this day of the week', tripClosesAt:'Usually closes at {time}, before this stop is over', tabTravel:'Travel', tabMore:'More', travelSubPlan:'Plan', tripShareHead:'View-only link', tripShareToggle:'Anyone with the link can see the plan', tripShareCopy:'Copy link', tripShareQrAlt:'QR code for the view-only link', tripCanEdit:'Can edit', tripViewOnly:'View only', travelSubBookings:'Bookings', tripBkPaste:'Paste an email', tripBkAdd:'Add a booking', tripBkRead:'Fill in the form', tripBkPastePh:'Paste the confirmation email here', tripBkNone:'No bookings yet.', tripBkCopy:'Copy the code', tripBkDraftOf:'Booking {n} of {total}', tripBkKind:'Kind', tripBkCode:'Confirmation code', tripBkNeedsTitle:'Give the booking a name.', tripBkEndBeforeStart:'The end is before the start.', tripBkReadNone:'Nothing in that text looked like a booking. Fill in the form yourself.', tripBkReadFound:'Found {n} bookings. Check each one before saving.', tripBkReadFilled:'Filled in {n} fields. Check them before saving.', tripBkReadFilledOne:'Filled in {n} field. Check it before saving.', tripBkFlightN:'Flight {n}', tripBkSave:'Save', tripBkSkip:'Skip', tripBkNights:'{n} nights', tripBkNightsOne:'{n} night', tripBkFlight:'Flight', tripBkStay:'Stay', tripBkTrain:'Train', tripBkBus:'Bus', tripBkCar:'Rental car', tripBkOther:'Other', tripBkDeparts:'Departs', tripBkArrives:'Arrives', tripBkCheckIn:'Check-in', tripBkCheckOut:'Check-out', tripBkPickUp:'Pick-up', tripBkDropOff:'Drop-off', tripBkStarts:'Starts', tripBkEnds:'Ends', tripBkFrom:'From', tripBkTo:'To', tripBkAddress:'Address', tripBkPickUpAt:'Pick-up place', tripBkDropOffAt:'Drop-off place', tripBkWhere:'Where', lblTripDestination:'Destination', lblTripTimeZone:'Time zone', lblTripCover:'Cover picture', tripCoverRemove:'Remove picture', tripCoverChoose:'Choose a picture', tripMadeBy:'Made by {name}', settingsEncourage:'Encouraging messages', settingsEncourageHint:'Adds a greeting and a compliment on Home, an occasional one after you finish something, and encouragement in To-dos and Job applications.', notesBySemester:'Split by semester', semSpring:'Spring {y}', semSummer:'Summer {y}', semFall:'Fall {y}', semWinter:'Winter {y}', semOther:'Other notes', semNumber:'Semester {n}', semNumberEdit:'Semester number', tabCourseList:'Course list', tabTranscript:'Transcript', trCumGpa:'Cumulative GPA', trCreditsEarned:'Credits earned', trWithProjected:'With projected grades', trSemGpa:'GPA {gpa}', trSemProjected:'projected {gpa}', trCreditsN:'{n} credits', trCreditsNOne:'{n} credit', trGrade:'Grade', trProjected:'Projected', trNoGrade:'Not yet', trCredits:'Credits', trCountsAs:'Counts as', trCountsNone:'None', trMajor:'Major', trMinor:'Minor', trNotChosen:'Not chosen yet', trAuto:'Best fit ({sub})', trAutoNone:'Best fit', trOfFour:'{n} of 4', trPlanned:'+{n} planned', trComplete:'Complete', trFieldsHead:'Courses by field', trCore:'Core', trElective:'Elective', trRequired:'Required', trUnlisted:'{n} courses are not in any course list', trUnlistedOne:'{n} course is not in any course list', trMixesHead:'Best mixes', trMixLine:'Major {major} ({a} of 4), minor {minor} ({b} of 4)', trMixMove:'{course} as {sub}', trUseMix:'Use this mix', trMixInUse:'In use', trEmpty:'No courses yet.', trSemOther:'No semester', impFillGrades:'Add the grades', hGsisList:'GSIS course list', clUpload:'Upload course list', clLoadFailed:"Couldn't load the course list.", clNotListing:"That PDF isn't a GSIS course list.", clReadFailed:"Couldn't read that file.", clPendingRead:'Read {n} courses for {sem}', clPendingReadOne:'Read {n} course for {sem}', clReplaceNote:'Saving replaces the {sem} list for everyone on the Yonsei workspace.', clSaveList:'Save list', clSaved:'Saved the {sem} course list', clSearch:'Search courses, professors, codes', clPicksOnly:'My picks', clHideClash:'No time clashes', clHideTaken:'Not taken yet', clTaken:'Taken', clAdded:'In my courses', clPick:'Want to take', clAddToCourses:'Add to my courses', clAddPicked:'Add my picks to my courses', clPlanHead:'My plan', clPicked:'{n} courses picked', clPickedOne:'{n} course picked', clCount:'{n} courses', clCountOne:'{n} course', clClashWith:'Clashes with {name}', clCross:'cross-listed', clShowAll:'Show every course', clAddedToast:'Added {n} courses to my courses', clAddedToastOne:'Added {n} course to my courses', sortFieldCode:'Course number', sortFieldProfessor:'Professor', sortFieldTime:'Day and time', sortFieldField:'Field', impBtn:'Import courses', impChoose:'Choose a screenshot or PDF', impKinds:'A LearnUs or course registration screenshot, your grade report or your transcript', hImpExamples:'What each file should show', impExLearnUs:'LearnUs, My courses, with every course card from the title to My Rate', impExTa:'A course without My Rate is added as one you TA or RA.', impRole:'Role', impRoleStudent:'Student', impExReg:'Course registration, showing the Course Registration Details table', impFound:'Found {n} courses', impFoundOne:'Found {n} course', impSemester:'Semester', impAlready:'Already in your courses', impAddN:'Add {n} courses', impAddNOne:'Add {n} course', impNothing:"Couldn't find any courses in that file.", wkImportBtn:'Import from Welcome Korea', lblWkImportLink:'Share link', wkImportGo:'Import', wkImportBadLink:"That isn't a Welcome Korea share link.", wkImportGone:"This link doesn't work any more. Sharing may have been turned off in Welcome Korea.", wkImportOffline:"Couldn't reach Welcome Korea. Check your connection and try again.", wkImportSlow:'Welcome Korea is busy right now. Try again in a minute.', wkImportUnreadable:"That link didn't give a trip this site can read.", wkImportNoEdit:'Since you can\'t edit that trip here, it can\'t be updated.', wkImported:'Copied "{name}" from Welcome Korea', wkRefreshed:'Updated "{name}" from Welcome Korea', tripIdeas:'Ideas', tripDayN:'Day {n}', tripDayOf:'Day {n} of {total}', tripStartsIn:'Starts in {n} days', tripStartsInOne:'Starts tomorrow', tripEnded:'This trip is over', tripAddPlaceholder:'Add a place or stop', tripAddIdeaPlaceholder:'Add an idea', tripAddBtn:'Add', tripNoStops:'Nothing planned for this day yet.', tripNoIdeas:'Places you might want to visit go here, until they get a day.', tripStopTitle:'Name', tripStopDay:'Day', tripStopTime:'Time', tripStopDuration:'Minutes there', tripStopNote:'Note', tripMarkVisited:'Mark as visited', tripMarkNotVisited:'Mark as not visited', tripVisited:'Visited', tripLegWalk:'{dist}, about {time} on foot', tripLegTransit:'{dist}, about {time} by transit', tripLegCar:'{dist}, about {time} by car', tripLegTip:'Estimated from the distance. Press to change how you get there.', tripMin:'{n} min', tripHourMin:'{h} h {m} min', tripHour:'{h} h', tripDirections:'Directions', tripToday:'Today', tripNext:'Next', tripAllVisited:'Everything planned for today is visited.', tripNothingToday:'Nothing is planned for today.', tripStops:'{n} stops', tripStopsOne:'{n} stop', tripStopNeedsTitle:'Give the stop a name.', tabCalendar:'Calendar', tabHome:'Home', tabOverview:'Overview', lblQuickNav:'Jump to', homeMorning:'Good morning', complimentAnother:'Another compliment', encourageAnother:'More encouragement', homeAfternoon:'Good afternoon', homeEvening:'Good evening', homeToday:'Today', homeTodos:'To-dos', homeTodosNone:'Nothing due today', homeAllDone:'All done for today', homeNextUp:'Next up', homeTodayWord:'Today', homeStreak:'{n}-day streak', homeReading:'Reading', 
+    tabStudy:'Korean', tabReading:'Reading', tabJobs:'Jobs', tripAllDays:'All days', tripAddToDay:'Add a stop', tripAddIdeaBtn:'Add an idea', tripSortByTime:'Put in time order', tripBeforePrev:'Planned earlier than the stop above', tripLateText:'Reached about {time}, planned for {plan}', tripAboutTime:'about {time}', tripSheetMore:'Show more of the plan', tripSheetLess:'Show more of the map', tripKindSight:'Sight', tripKindMuseum:'Museum', tripKindFood:'Food', tripKindCafe:'Cafe', tripKindBar:'Bar', tripKindShop:'Shopping', tripKindPark:'Nature', tripKindStay:'Stay', tripKindTransport:'Transport', tripKindOther:'Other', tripStopKind:'Kind of place', tripUseTime:'Use {time}', tripDupOn:'Already on {day}: {name}', tripDupShow:'Show it', tripDupAdd:'Add again', tripStayAnchor:'Start and end each day here', tripFromStay:'From {name}', tripBackTo:'Back to {name}', tripBkOnMap:'On the map', tripOpen24:'Open 24 hours', tripClosedAllDay:'Closed', tripDirFromPrev:'Directions from {name}', tripOpenInMaps:'Open in Google Maps', tripStopLink:'Link', tripHoursTitle:'Opening hours', tripCostTitle:'Cost', tripCostTotal:'Total', tripCostAdd:'Add a cost', tripLinkInvalid:'That link isn\'t a web address.', expForStop:'For {name}', tripLegWalkExact:'{dist}, {time} on foot', tripLegTransitExact:'{dist}, {time} by transit', tripLegCarExact:'{dist}, {time} by car', tripModeWalk:'On foot', tripModeTransit:'Public transport', tripModeCar:'By car', tripLegHow:'How you get there', tripClosedAt:'Usually closed at this time', tripClosedDay:'Usually closed on this day of the week', tripClosesAt:'Usually closes at {time}, before this stop is over', tabTravel:'Travel', tabMore:'More', travelSubPlan:'Plan', tripShareHead:'View-only link', tripShareToggle:'Anyone with the link can see the plan', tripShareCopy:'Copy link', tripShareQrAlt:'QR code for the view-only link', tripCanEdit:'Can edit', tripViewOnly:'View only', travelSubBookings:'Bookings', tripBkPaste:'Paste an email', tripBkAdd:'Add a booking', tripBkRead:'Fill in the form', tripBkPastePh:'Paste the confirmation email here', tripBkNone:'No bookings yet.', tripBkCopy:'Copy the code', tripBkDraftOf:'Booking {n} of {total}', tripBkKind:'Kind', tripBkCode:'Confirmation code', tripBkNeedsTitle:'Give the booking a name.', tripBkEndBeforeStart:'The end is before the start.', tripBkReadNone:'Nothing in that text looked like a booking. Fill in the form yourself.', tripBkReadFound:'Found {n} bookings. Check each one before saving.', tripBkReadFilled:'Filled in {n} fields. Check them before saving.', tripBkReadFilledOne:'Filled in {n} field. Check it before saving.', tripBkFlightN:'Flight {n}', tripBkSave:'Save', tripBkSkip:'Skip', tripBkNights:'{n} nights', tripBkNightsOne:'{n} night', tripBkFlight:'Flight', tripBkStay:'Stay', tripBkTrain:'Train', tripBkBus:'Bus', tripBkCar:'Rental car', tripBkOther:'Other', tripBkDeparts:'Departs', tripBkArrives:'Arrives', tripBkCheckIn:'Check-in', tripBkCheckOut:'Check-out', tripBkPickUp:'Pick-up', tripBkDropOff:'Drop-off', tripBkStarts:'Starts', tripBkEnds:'Ends', tripBkFrom:'From', tripBkTo:'To', tripBkAddress:'Address', tripBkPickUpAt:'Pick-up place', tripBkDropOffAt:'Drop-off place', tripBkWhere:'Where', lblTripDestination:'Destination', lblTripTimeZone:'Time zone', lblTripCover:'Cover picture', tripCoverRemove:'Remove picture', tripCoverChoose:'Choose a picture', tripMadeBy:'Made by {name}', settingsEncourage:'Encouraging messages', settingsEncourageHint:'Adds a greeting and a compliment on Home, an occasional one after you finish something, and encouragement in To-dos and Job applications.', notesBySemester:'Split by semester', semSpring:'Spring {y}', semSummer:'Summer {y}', semFall:'Fall {y}', semWinter:'Winter {y}', semOther:'Other notes', semNumber:'Semester {n}', semNumberEdit:'Semester number', tabCourseList:'Course list', tabTranscript:'Transcript', trCumGpa:'Cumulative GPA', trCreditsEarned:'Credits earned', trWithProjected:'With projected grades', trSemGpa:'GPA {gpa}', trSemProjected:'projected {gpa}', trCreditsN:'{n} credits', trCreditsNOne:'{n} credit', trGrade:'Grade', trProjected:'Projected', trNoGrade:'Not yet', trCredits:'Credits', trCountsAs:'Counts as', trCountsNone:'None', trMajor:'Major', trMinor:'Minor', trNotChosen:'Not chosen yet', trAuto:'Best fit ({sub})', trAutoNone:'Best fit', trOfFour:'{n} of 4', trPlanned:'+{n} planned', trComplete:'Complete', trFieldsHead:'Courses by field', trCore:'Core', trElective:'Elective', trRequired:'Required', trUnlisted:'{n} courses are not in any course list', trUnlistedOne:'{n} course is not in any course list', trMixesHead:'Possible mixes', trMixLine:'Major {major} ({a} of 4), minor {minor} ({b} of 4)', trMixMove:'{course} as {sub}', trUseMix:'Use this mix', trMixInUse:'In use', trEmpty:'No courses yet.', trSemOther:'No semester', impFillGrades:'Add the grades', hGsisList:'GSIS course list', clUpload:'Upload course list', clLoadFailed:"Couldn't load the course list.", clNotListing:"That PDF isn't a GSIS course list.", clReadFailed:"Couldn't read that file.", clPendingRead:'Read {n} courses for {sem}', clPendingReadOne:'Read {n} course for {sem}', clReplaceNote:'Saving replaces the {sem} list for everyone on the Yonsei workspace.', clSaveList:'Save list', clSaved:'Saved the {sem} course list', clSearch:'Search courses, professors, codes', clPicksOnly:'My picks', clHideClash:'No time clashes', clHideTaken:'Not taken yet', clTaken:'Taken', clAdded:'In my courses', clPick:'Want to take', clAddToCourses:'Add to my courses', clAddPicked:'Add my picks to my courses', clPlanHead:'My plan', clPicked:'{n} courses picked', clPickedOne:'{n} course picked', clCount:'{n} courses', clCountOne:'{n} course', clClashWith:'Clashes with {name}', clCross:'cross-listed', clShowAll:'Show every course', clAddedToast:'Added {n} courses to my courses', clAddedToastOne:'Added {n} course to my courses', sortFieldCode:'Course number', sortFieldProfessor:'Professor', sortFieldTime:'Day and time', sortFieldField:'Field', impBtn:'Import courses', impChoose:'Choose a screenshot or PDF', impKinds:'A LearnUs or course registration screenshot, your grade report or your transcript', hImpExamples:'What each file should show', impExLearnUs:'LearnUs, My courses, with every course card from the title to My Rate', impExTa:'A course without My Rate is added as one you TA or RA.', impRole:'Role', impRoleStudent:'Student', impExReg:'Course registration, showing the Course Registration Details table', impFound:'Found {n} courses', impFoundOne:'Found {n} course', impSemester:'Semester', impAlready:'Already in your courses', impAddN:'Add {n} courses', impAddNOne:'Add {n} course', impNothing:"Couldn't find any courses in that file.", wkImportBtn:'Import from Welcome Korea', lblWkImportLink:'Share link', wkImportGo:'Import', wkImportBadLink:"That isn't a Welcome Korea share link.", wkImportGone:"This link doesn't work any more. Sharing may have been turned off in Welcome Korea.", wkImportOffline:"Couldn't reach Welcome Korea. Check your connection and try again.", wkImportSlow:'Welcome Korea is busy right now. Try again in a minute.', wkImportUnreadable:"That link didn't give a trip this site can read.", wkImportNoEdit:'Since you can\'t edit that trip here, it can\'t be updated.', wkImported:'Copied "{name}" from Welcome Korea', wkRefreshed:'Updated "{name}" from Welcome Korea', tripIdeas:'Ideas', tripDayN:'Day {n}', tripDayOf:'Day {n} of {total}', tripStartsIn:'Starts in {n} days', tripStartsInOne:'Starts tomorrow', tripEnded:'This trip is over', tripAddPlaceholder:'Add a place or stop', tripAddIdeaPlaceholder:'Add an idea', tripAddBtn:'Add', tripNoStops:'Nothing planned for this day yet.', tripNoIdeas:'Places you might want to visit go here, until they get a day.', tripStopTitle:'Name', tripStopDay:'Day', tripStopTime:'Time', tripStopDuration:'Minutes there', tripStopNote:'Note', tripMarkVisited:'Mark as visited', tripMarkNotVisited:'Mark as not visited', tripVisited:'Visited', tripLegWalk:'{dist}, about {time} on foot', tripLegTransit:'{dist}, about {time} by transit', tripLegCar:'{dist}, about {time} by car', tripLegTip:'Estimated from the distance. Press to change how you get there.', tripMin:'{n} min', tripHourMin:'{h} h {m} min', tripHour:'{h} h', tripDirections:'Directions', tripToday:'Today', tripNext:'Next', tripAllVisited:'Everything planned for today is visited.', tripNothingToday:'Nothing is planned for today.', tripStops:'{n} stops', tripStopsOne:'{n} stop', tripStopNeedsTitle:'Give the stop a name.', tabCalendar:'Calendar', tabHome:'Home', tabOverview:'Overview', lblQuickNav:'Jump to', homeMorning:'Good morning', complimentAnother:'Another compliment', encourageAnother:'More encouragement', homeAfternoon:'Good afternoon', homeEvening:'Good evening', homeToday:'Today', homeTodos:'To-dos', homeTodosNone:'Nothing due today', homeAllDone:'All done for today', homeNextUp:'Next up', homeTodayWord:'Today', homeStreak:'{n}-day streak', homeReading:'Reading', 
     leaderboard:'Leaderboard', lbRank:'#', lbName:'Name', lbStreak:'Streak', lbWeek:'Week', lbTotal:'Total',
     logStudy:'Log a study session', date:'Date', activity:'Activity', hours:'Hours', addSession:'Add session',
     studyHint:'Sessions you log here go to your own account only.',
@@ -17717,6 +17742,8 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. Signing out now throws them away. Sign out anyway?'
   },
   ko: {
+    topikHide:'카운트다운 숨기기', topikNth:'제{n}회 TOPIK', topikRegDates:'{from}~{to}', topikRegUntil:'{date}까지', topikNextReg:'다음 접수', topikNotOut:'아직 발표 전', topikHiddenToast:'카운트다운을 숨겼어요. 설정에서 다시 켤 수 있어요.', settingsTopikCountdownLabel:'TOPIK 카운트다운 보기', settingsTopikCountdownHint:'캘린더 위에 다음 시험일과 다음 접수일을 보여 줘요. 이 기기에서만 적용돼요.',
+    trMixesMore:'그 밖에 채울 수 있는 조합',
     tripPdfBtn:'PDF로 내려받기', tripPdfFail:'PDF를 만들지 못했어요. 다시 해 보세요.', tripPdfOffline:'PDF는 인터넷에 연결되어 있어야 만들 수 있어요.', pdfItinerary:'여행 일정', pdfTheDays:'날짜별 일정', pdfTravelDay:'이동하는 날', pdfTonight:'오늘 밤 숙소', pdfDriver:'택시를 타면 기사님께 보여 주세요', pdfFlights:'항공편', pdfStays:'숙소', pdfOthers:'기타 예약', pdfScan:'스캔하면 최신 일정을 볼 수 있어요', pdfTodayLive:'이날의 최신 일정', pdfOsm:'지도 데이터 © OpenStreetMap 기여자', pdfMadeWith:'Productivity Tracker로 만들었어요', pdfInKorea:'한국 긴급 전화번호', pdfPolice:'경찰', pdfFire:'구급차·소방', pdfTourist:'관광 안내 전화 (영어 등 여러 언어)', pdfMade:'{date}에 만들었어요. 그 뒤에 바뀐 내용은 온라인 일정에서 볼 수 있어요.', pdfDays:'{n}일',
     wgEditJobs:'구직', wgEditJobsD:'내 지원 현황, 또는 곧 마감되는 CDC 공고',
     wkPartTrip:'이 여행 날짜만',
@@ -17741,7 +17768,7 @@ const I18N = {
     noteMenuText:'글자', noteFont:'글꼴', noteFontDefaultIs:'기본 ({font})', noteFontSetDefault:'기본 글꼴', noteFontDefaultHint:'글꼴을 따로 정하지 않은 글은 이 기기의 모든 노트에서 이 글꼴로 나와요.', noteLineSpacingCustom:'직접 지정', noteLineSpacingApply:'적용', noteTocInsertBtn:'목차', noteTocUpdateBtn:'목차 업데이트', noteGoHeading:'제목으로 이동', noteMenuPara:'단락', noteMenuInsert:'삽입', noteStrike:'취소선', noteClean:'서식 지우기', noteVideo:'동영상', noteAlign:'정렬', noteAlignLeft:'왼쪽 정렬', noteAlignCenter:'가운데 정렬', noteAlignRight:'오른쪽 정렬', noteAlignJustify:'양쪽 정렬', noteIndent:'들여쓰기', noteIndentLess:'내어쓰기', noteIndentMore:'들여쓰기', noteImgLayout:'레이아웃 옵션', noteImgInline:'텍스트 줄 안', noteImgWrapping:'텍스트 배치', noteImgSquare:'정사각형', noteImgTight:'빽빽하게', noteImgTopBottom:'위/아래', noteImgBehind:'텍스트 뒤', noteImgFront:'텍스트 앞', noteImgSide:'위치', noteImgLeft:'왼쪽', noteImgCenter:'가운데', noteImgRight:'오른쪽', noteImgMoveHint:'그림을 끌어서 옮겨요.', noteImgMoveHintTouch:'그림을 길게 누른 뒤 옮겨요.', noteImgDraw:'그림 위에 그리기',
     signIn:'로그인', authLastUsed:'최근 사용', signUp:'회원가입', yourName:'이름', email:'이메일', password:'비밀번호', createAccount:'계정 만들기',
     signOut:'로그아웃',
-    tabStudy:'한국어', tabReading:'독서', tabJobs:'구직', tripAllDays:'전체 일정', tripAddToDay:'장소 추가', tripAddIdeaBtn:'아이디어 추가', tripSortByTime:'시간순으로 정렬', tripBeforePrev:'위 장소보다 이른 시간으로 계획됨', tripLateText:'약 {time} 도착, 계획은 {plan}', tripAboutTime:'약 {time}', tripSheetMore:'일정 더 보기', tripSheetLess:'지도 더 보기', tripKindSight:'명소', tripKindMuseum:'박물관', tripKindFood:'식당', tripKindCafe:'카페', tripKindBar:'바', tripKindShop:'쇼핑', tripKindPark:'자연', tripKindStay:'숙소', tripKindTransport:'교통', tripKindOther:'기타', tripStopKind:'장소 종류', tripUseTime:'{time} 사용', tripDupOn:'이미 {day}에 있어요: {name}', tripDupShow:'보기', tripDupAdd:'다시 추가', tripStayAnchor:'매일 여기서 출발하고 돌아오기', tripFromStay:'{name}에서 출발', tripBackTo:'{name}(으)로 돌아가기', tripBkOnMap:'지도에 표시됨', tripOpen24:'24시간 영업', tripClosedAllDay:'휴무', tripDirFromPrev:'{name}에서 가는 길', tripOpenInMaps:'Google 지도에서 열기', tripStopLink:'링크', tripHoursTitle:'영업시간', tripCostTitle:'비용', tripCostTotal:'합계', tripCostAdd:'비용 추가', tripLinkInvalid:'웹 주소가 아닌 링크예요.', expForStop:'{name} 관련', tripLegWalkExact:'{dist}, 도보 {time}', tripLegTransitExact:'{dist}, 대중교통 {time}', tripLegCarExact:'{dist}, 자동차 {time}', tripModeWalk:'도보', tripModeTransit:'대중교통', tripModeCar:'자동차', tripLegHow:'가는 방법', tripClosedAt:'보통 이 시간에는 문을 닫아요', tripClosedDay:'보통 이 요일에는 쉬어요', tripClosesAt:'보통 {time}에 문을 닫아서, 이 일정이 끝나기 전에 닫혀요', tabTravel:'여행', tabMore:'더보기', travelSubPlan:'일정', tripShareHead:'보기 전용 링크', tripShareToggle:'링크가 있는 사람은 누구나 일정을 볼 수 있어요', tripShareCopy:'링크 복사', tripShareQrAlt:'보기 전용 링크의 QR 코드', tripCanEdit:'편집 가능', tripViewOnly:'보기만 가능', travelSubBookings:'예약', tripBkPaste:'이메일 붙여넣기', tripBkAdd:'예약 추가', tripBkRead:'양식 채우기', tripBkPastePh:'예약 확인 이메일을 여기에 붙여넣으세요', tripBkNone:'아직 예약이 없어요.', tripBkCopy:'코드 복사', tripBkDraftOf:'{total}건 중 {n}번째 예약', tripBkKind:'종류', tripBkCode:'예약 번호', tripBkNeedsTitle:'예약 이름을 입력하세요.', tripBkEndBeforeStart:'끝나는 시간이 시작 시간보다 앞이에요.', tripBkReadNone:'붙여넣은 내용에서 예약 정보를 찾지 못했어요. 양식을 직접 채워 주세요.', tripBkReadFound:'예약 {n}건을 찾았어요. 저장하기 전에 하나씩 확인하세요.', tripBkReadFilled:'{n}개 항목을 채웠어요. 저장하기 전에 확인하세요.', tripBkFlightN:'{n}편', tripBkSave:'저장', tripBkSkip:'건너뛰기', tripBkNights:'{n}박', tripBkFlight:'항공편', tripBkStay:'숙소', tripBkTrain:'기차', tripBkBus:'버스', tripBkCar:'렌터카', tripBkOther:'기타', tripBkDeparts:'출발', tripBkArrives:'도착', tripBkCheckIn:'체크인', tripBkCheckOut:'체크아웃', tripBkPickUp:'인수', tripBkDropOff:'반납', tripBkStarts:'시작', tripBkEnds:'종료', tripBkFrom:'출발지', tripBkTo:'도착지', tripBkAddress:'주소', tripBkPickUpAt:'인수 장소', tripBkDropOffAt:'반납 장소', tripBkWhere:'장소', lblTripDestination:'여행지', lblTripTimeZone:'시간대', lblTripCover:'커버 사진', tripCoverRemove:'사진 삭제', tripCoverChoose:'사진 선택', tripMadeBy:'만든 사람: {name}', settingsEncourage:'응원 메시지', settingsEncourageHint:'홈의 인사와 칭찬, 무언가를 끝냈을 때 가끔 나오는 칭찬, 할 일과 지원 현황의 응원 메시지를 보여 줘요.', notesBySemester:'학기별로 나누기', semSpring:'{y}년 1학기', semSummer:'{y}년 여름학기', semFall:'{y}년 2학기', semWinter:'{y}년 겨울학기', semOther:'기타 노트', semNumber:'{n}번째 학기', semNumberEdit:'몇 번째 학기', tabCourseList:'개설 과목', tabTranscript:'성적표', trCumGpa:'누적 평점', trCreditsEarned:'취득 학점', trWithProjected:'예상 성적 포함', trSemGpa:'평점 {gpa}', trSemProjected:'예상 {gpa}', trCreditsN:'{n}학점', trGrade:'성적', trProjected:'예상', trNoGrade:'아직 없음', trCredits:'학점', trCountsAs:'인정 분야', trCountsNone:'없음', trMajor:'전공', trMinor:'부전공', trNotChosen:'아직 정하지 않음', trAuto:'자동 ({sub})', trAutoNone:'자동', trOfFour:'4개 중 {n}개', trPlanned:'+{n} 예정', trComplete:'충족', trFieldsHead:'분야별 과목 수', trCore:'공통', trElective:'선택', trRequired:'필수', trUnlisted:'과목 {n}개는 어느 개설 과목 목록에도 없어요', trMixesHead:'추천 조합', trMixLine:'전공 {major} (4개 중 {a}개), 부전공 {minor} (4개 중 {b}개)', trMixMove:'{course}: {sub}', trUseMix:'이 조합 사용', trMixInUse:'사용 중', trEmpty:'아직 과목이 없어요.', trSemOther:'학기 없음', impFillGrades:'성적 추가', hGsisList:'GSIS 개설 과목', clUpload:'개설 과목 PDF 올리기', clLoadFailed:'개설 과목을 불러오지 못했어요.', clNotListing:'GSIS 개설 과목 PDF가 아니에요.', clReadFailed:'파일을 읽지 못했어요.', clPendingRead:'{sem} 과목 {n}개를 읽었어요', clReplaceNote:'저장하면 연세 워크스페이스 모든 사람의 {sem} 목록이 바뀌어요.', clSaveList:'목록 저장', clSaved:'{sem} 개설 과목을 저장했어요', clSearch:'과목, 교수, 학정번호 검색', clPicksOnly:'찜한 과목', clHideClash:'시간 안 겹치는 과목', clHideTaken:'아직 안 들은 과목', clTaken:'이수함', clAdded:'내 수업에 있음', clPick:'듣고 싶은 과목', clAddToCourses:'내 수업에 추가', clAddPicked:'찜한 과목을 내 수업에 추가', clPlanHead:'내 시간표 계획', clPicked:'{n}개 과목 찜함', clCount:'{n}개 과목', clClashWith:'{name} 수업과 시간이 겹쳐요', clCross:'교차 인정', clShowAll:'모든 과목 보기', clAddedToast:'내 수업에 {n}개 과목을 추가했어요', sortFieldCode:'학정번호', sortFieldProfessor:'교수', sortFieldTime:'요일·시간', sortFieldField:'분야', impBtn:'수업 가져오기', impChoose:'스크린샷 또는 PDF 선택', impKinds:'LearnUs·수강신청 화면 스크린샷, 성적 조회표 또는 성적증명서', hImpExamples:'파일마다 담을 내용', impExLearnUs:'LearnUs 내 강좌 화면에서 과목명부터 My Rate까지 모든 강좌 카드', impExTa:'My Rate가 없는 과목은 조교(TA)나 연구조교(RA)로 맡은 과목으로 추가돼요.', impRole:'역할', impRoleStudent:'수강생', impExReg:'수강신청 화면에서 수강신청 내역(Course Registration Details) 표', impFound:'{n}개 과목을 찾았어요', impSemester:'학기', impAlready:'이미 내 수업에 있음', impAddN:'{n}개 과목 추가', impNothing:'파일에서 과목을 찾지 못했어요.', wkImportBtn:'웰컴코리아에서 가져오기', lblWkImportLink:'공유 링크', wkImportGo:'가져오기', wkImportBadLink:'웰컴코리아 공유 링크가 아니에요.', wkImportGone:'이 링크는 더 이상 열리지 않아요. 웰컴코리아에서 공유가 꺼졌을 수 있어요.', wkImportOffline:'웰컴코리아에 연결하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.', wkImportSlow:'지금 웰컴코리아가 바빠요. 잠시 뒤에 다시 시도해 주세요.', wkImportUnreadable:'이 링크에서 이 사이트가 읽을 수 있는 여행을 찾지 못했어요.', wkImportNoEdit:'이 여행은 수정 권한이 없어서 업데이트할 수 없어요.', wkImported:'웰컴코리아에서 "{name}" 여행을 가져왔어요', wkRefreshed:'웰컴코리아의 내용으로 "{name}" 여행을 업데이트했어요', tripIdeas:'아이디어', tripDayN:'{n}일차', tripDayOf:'{total}일 중 {n}일차', tripStartsIn:'{n}일 후 시작', tripEnded:'끝난 여행이에요', tripAddPlaceholder:'장소나 일정 추가', tripAddIdeaPlaceholder:'아이디어 추가', tripAddBtn:'추가', tripNoStops:'이 날은 아직 계획이 없어요.', tripNoIdeas:'가 보고 싶은 곳을 여기에 모아 두었다가 날짜를 정하세요.', tripStopTitle:'이름', tripStopDay:'날짜', tripStopTime:'시간', tripStopDuration:'머무는 시간(분)', tripStopNote:'메모', tripMarkVisited:'방문함으로 표시', tripMarkNotVisited:'방문 표시 해제', tripVisited:'방문함', tripLegWalk:'{dist}, 도보 약 {time}', tripLegTransit:'{dist}, 대중교통 약 {time}', tripLegCar:'{dist}, 자동차 약 {time}', tripLegTip:'거리로 어림한 값이에요. 눌러서 이동 수단을 바꿀 수 있어요.', tripMin:'{n}분', tripHourMin:'{h}시간 {m}분', tripHour:'{h}시간', tripDirections:'길찾기', tripToday:'오늘', tripNext:'다음', tripAllVisited:'오늘 계획한 곳을 모두 방문했어요.', tripNothingToday:'오늘은 계획된 일정이 없어요.', tripStops:'{n}곳', tripStopNeedsTitle:'이름을 입력하세요.', tabCalendar:'캘린더', tabHome:'홈', tabOverview:'개요', lblQuickNav:'바로가기', homeMorning:'좋은 아침이에요', complimentAnother:'다른 칭찬 보기', encourageAnother:'응원 하나 더', homeAfternoon:'좋은 오후예요', homeEvening:'좋은 저녁이에요', homeToday:'오늘', homeTodos:'할 일', homeTodosNone:'오늘 할 일이 없어요', homeAllDone:'오늘 할 일을 다 했어요', homeNextUp:'다음 일정', homeTodayWord:'오늘', homeStreak:'{n}일 연속', homeReading:'읽는 중', 
+    tabStudy:'한국어', tabReading:'독서', tabJobs:'구직', tripAllDays:'전체 일정', tripAddToDay:'장소 추가', tripAddIdeaBtn:'아이디어 추가', tripSortByTime:'시간순으로 정렬', tripBeforePrev:'위 장소보다 이른 시간으로 계획됨', tripLateText:'약 {time} 도착, 계획은 {plan}', tripAboutTime:'약 {time}', tripSheetMore:'일정 더 보기', tripSheetLess:'지도 더 보기', tripKindSight:'명소', tripKindMuseum:'박물관', tripKindFood:'식당', tripKindCafe:'카페', tripKindBar:'바', tripKindShop:'쇼핑', tripKindPark:'자연', tripKindStay:'숙소', tripKindTransport:'교통', tripKindOther:'기타', tripStopKind:'장소 종류', tripUseTime:'{time} 사용', tripDupOn:'이미 {day}에 있어요: {name}', tripDupShow:'보기', tripDupAdd:'다시 추가', tripStayAnchor:'매일 여기서 출발하고 돌아오기', tripFromStay:'{name}에서 출발', tripBackTo:'{name}(으)로 돌아가기', tripBkOnMap:'지도에 표시됨', tripOpen24:'24시간 영업', tripClosedAllDay:'휴무', tripDirFromPrev:'{name}에서 가는 길', tripOpenInMaps:'Google 지도에서 열기', tripStopLink:'링크', tripHoursTitle:'영업시간', tripCostTitle:'비용', tripCostTotal:'합계', tripCostAdd:'비용 추가', tripLinkInvalid:'웹 주소가 아닌 링크예요.', expForStop:'{name} 관련', tripLegWalkExact:'{dist}, 도보 {time}', tripLegTransitExact:'{dist}, 대중교통 {time}', tripLegCarExact:'{dist}, 자동차 {time}', tripModeWalk:'도보', tripModeTransit:'대중교통', tripModeCar:'자동차', tripLegHow:'가는 방법', tripClosedAt:'보통 이 시간에는 문을 닫아요', tripClosedDay:'보통 이 요일에는 쉬어요', tripClosesAt:'보통 {time}에 문을 닫아서, 이 일정이 끝나기 전에 닫혀요', tabTravel:'여행', tabMore:'더보기', travelSubPlan:'일정', tripShareHead:'보기 전용 링크', tripShareToggle:'링크가 있는 사람은 누구나 일정을 볼 수 있어요', tripShareCopy:'링크 복사', tripShareQrAlt:'보기 전용 링크의 QR 코드', tripCanEdit:'편집 가능', tripViewOnly:'보기만 가능', travelSubBookings:'예약', tripBkPaste:'이메일 붙여넣기', tripBkAdd:'예약 추가', tripBkRead:'양식 채우기', tripBkPastePh:'예약 확인 이메일을 여기에 붙여넣으세요', tripBkNone:'아직 예약이 없어요.', tripBkCopy:'코드 복사', tripBkDraftOf:'{total}건 중 {n}번째 예약', tripBkKind:'종류', tripBkCode:'예약 번호', tripBkNeedsTitle:'예약 이름을 입력하세요.', tripBkEndBeforeStart:'끝나는 시간이 시작 시간보다 앞이에요.', tripBkReadNone:'붙여넣은 내용에서 예약 정보를 찾지 못했어요. 양식을 직접 채워 주세요.', tripBkReadFound:'예약 {n}건을 찾았어요. 저장하기 전에 하나씩 확인하세요.', tripBkReadFilled:'{n}개 항목을 채웠어요. 저장하기 전에 확인하세요.', tripBkFlightN:'{n}편', tripBkSave:'저장', tripBkSkip:'건너뛰기', tripBkNights:'{n}박', tripBkFlight:'항공편', tripBkStay:'숙소', tripBkTrain:'기차', tripBkBus:'버스', tripBkCar:'렌터카', tripBkOther:'기타', tripBkDeparts:'출발', tripBkArrives:'도착', tripBkCheckIn:'체크인', tripBkCheckOut:'체크아웃', tripBkPickUp:'인수', tripBkDropOff:'반납', tripBkStarts:'시작', tripBkEnds:'종료', tripBkFrom:'출발지', tripBkTo:'도착지', tripBkAddress:'주소', tripBkPickUpAt:'인수 장소', tripBkDropOffAt:'반납 장소', tripBkWhere:'장소', lblTripDestination:'여행지', lblTripTimeZone:'시간대', lblTripCover:'커버 사진', tripCoverRemove:'사진 삭제', tripCoverChoose:'사진 선택', tripMadeBy:'만든 사람: {name}', settingsEncourage:'응원 메시지', settingsEncourageHint:'홈의 인사와 칭찬, 무언가를 끝냈을 때 가끔 나오는 칭찬, 할 일과 지원 현황의 응원 메시지를 보여 줘요.', notesBySemester:'학기별로 나누기', semSpring:'{y}년 1학기', semSummer:'{y}년 여름학기', semFall:'{y}년 2학기', semWinter:'{y}년 겨울학기', semOther:'기타 노트', semNumber:'{n}번째 학기', semNumberEdit:'몇 번째 학기', tabCourseList:'개설 과목', tabTranscript:'성적표', trCumGpa:'누적 평점', trCreditsEarned:'취득 학점', trWithProjected:'예상 성적 포함', trSemGpa:'평점 {gpa}', trSemProjected:'예상 {gpa}', trCreditsN:'{n}학점', trGrade:'성적', trProjected:'예상', trNoGrade:'아직 없음', trCredits:'학점', trCountsAs:'인정 분야', trCountsNone:'없음', trMajor:'전공', trMinor:'부전공', trNotChosen:'아직 정하지 않음', trAuto:'자동 ({sub})', trAutoNone:'자동', trOfFour:'4개 중 {n}개', trPlanned:'+{n} 예정', trComplete:'충족', trFieldsHead:'분야별 과목 수', trCore:'공통', trElective:'선택', trRequired:'필수', trUnlisted:'과목 {n}개는 어느 개설 과목 목록에도 없어요', trMixesHead:'가능한 조합', trMixLine:'전공 {major} (4개 중 {a}개), 부전공 {minor} (4개 중 {b}개)', trMixMove:'{course}: {sub}', trUseMix:'이 조합 사용', trMixInUse:'사용 중', trEmpty:'아직 과목이 없어요.', trSemOther:'학기 없음', impFillGrades:'성적 추가', hGsisList:'GSIS 개설 과목', clUpload:'개설 과목 PDF 올리기', clLoadFailed:'개설 과목을 불러오지 못했어요.', clNotListing:'GSIS 개설 과목 PDF가 아니에요.', clReadFailed:'파일을 읽지 못했어요.', clPendingRead:'{sem} 과목 {n}개를 읽었어요', clReplaceNote:'저장하면 연세 워크스페이스 모든 사람의 {sem} 목록이 바뀌어요.', clSaveList:'목록 저장', clSaved:'{sem} 개설 과목을 저장했어요', clSearch:'과목, 교수, 학정번호 검색', clPicksOnly:'찜한 과목', clHideClash:'시간 안 겹치는 과목', clHideTaken:'아직 안 들은 과목', clTaken:'이수함', clAdded:'내 수업에 있음', clPick:'듣고 싶은 과목', clAddToCourses:'내 수업에 추가', clAddPicked:'찜한 과목을 내 수업에 추가', clPlanHead:'내 시간표 계획', clPicked:'{n}개 과목 찜함', clCount:'{n}개 과목', clClashWith:'{name} 수업과 시간이 겹쳐요', clCross:'교차 인정', clShowAll:'모든 과목 보기', clAddedToast:'내 수업에 {n}개 과목을 추가했어요', sortFieldCode:'학정번호', sortFieldProfessor:'교수', sortFieldTime:'요일·시간', sortFieldField:'분야', impBtn:'수업 가져오기', impChoose:'스크린샷 또는 PDF 선택', impKinds:'LearnUs·수강신청 화면 스크린샷, 성적 조회표 또는 성적증명서', hImpExamples:'파일마다 담을 내용', impExLearnUs:'LearnUs 내 강좌 화면에서 과목명부터 My Rate까지 모든 강좌 카드', impExTa:'My Rate가 없는 과목은 조교(TA)나 연구조교(RA)로 맡은 과목으로 추가돼요.', impRole:'역할', impRoleStudent:'수강생', impExReg:'수강신청 화면에서 수강신청 내역(Course Registration Details) 표', impFound:'{n}개 과목을 찾았어요', impSemester:'학기', impAlready:'이미 내 수업에 있음', impAddN:'{n}개 과목 추가', impNothing:'파일에서 과목을 찾지 못했어요.', wkImportBtn:'웰컴코리아에서 가져오기', lblWkImportLink:'공유 링크', wkImportGo:'가져오기', wkImportBadLink:'웰컴코리아 공유 링크가 아니에요.', wkImportGone:'이 링크는 더 이상 열리지 않아요. 웰컴코리아에서 공유가 꺼졌을 수 있어요.', wkImportOffline:'웰컴코리아에 연결하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.', wkImportSlow:'지금 웰컴코리아가 바빠요. 잠시 뒤에 다시 시도해 주세요.', wkImportUnreadable:'이 링크에서 이 사이트가 읽을 수 있는 여행을 찾지 못했어요.', wkImportNoEdit:'이 여행은 수정 권한이 없어서 업데이트할 수 없어요.', wkImported:'웰컴코리아에서 "{name}" 여행을 가져왔어요', wkRefreshed:'웰컴코리아의 내용으로 "{name}" 여행을 업데이트했어요', tripIdeas:'아이디어', tripDayN:'{n}일차', tripDayOf:'{total}일 중 {n}일차', tripStartsIn:'{n}일 후 시작', tripEnded:'끝난 여행이에요', tripAddPlaceholder:'장소나 일정 추가', tripAddIdeaPlaceholder:'아이디어 추가', tripAddBtn:'추가', tripNoStops:'이 날은 아직 계획이 없어요.', tripNoIdeas:'가 보고 싶은 곳을 여기에 모아 두었다가 날짜를 정하세요.', tripStopTitle:'이름', tripStopDay:'날짜', tripStopTime:'시간', tripStopDuration:'머무는 시간(분)', tripStopNote:'메모', tripMarkVisited:'방문함으로 표시', tripMarkNotVisited:'방문 표시 해제', tripVisited:'방문함', tripLegWalk:'{dist}, 도보 약 {time}', tripLegTransit:'{dist}, 대중교통 약 {time}', tripLegCar:'{dist}, 자동차 약 {time}', tripLegTip:'거리로 어림한 값이에요. 눌러서 이동 수단을 바꿀 수 있어요.', tripMin:'{n}분', tripHourMin:'{h}시간 {m}분', tripHour:'{h}시간', tripDirections:'길찾기', tripToday:'오늘', tripNext:'다음', tripAllVisited:'오늘 계획한 곳을 모두 방문했어요.', tripNothingToday:'오늘은 계획된 일정이 없어요.', tripStops:'{n}곳', tripStopNeedsTitle:'이름을 입력하세요.', tabCalendar:'캘린더', tabHome:'홈', tabOverview:'개요', lblQuickNav:'바로가기', homeMorning:'좋은 아침이에요', complimentAnother:'다른 칭찬 보기', encourageAnother:'응원 하나 더', homeAfternoon:'좋은 오후예요', homeEvening:'좋은 저녁이에요', homeToday:'오늘', homeTodos:'할 일', homeTodosNone:'오늘 할 일이 없어요', homeAllDone:'오늘 할 일을 다 했어요', homeNextUp:'다음 일정', homeTodayWord:'오늘', homeStreak:'{n}일 연속', homeReading:'읽는 중', 
     leaderboard:'순위표', lbRank:'#', lbName:'이름', lbStreak:'연속', lbWeek:'이번 주', lbTotal:'총합',
     logStudy:'공부 시간 기록', date:'날짜', activity:'활동', hours:'시간', addSession:'기록 추가',
     studyHint:'여기서 기록한 내용은 내 계정에만 저장돼요.',
@@ -17871,6 +17898,8 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    topikHide:'Ẩn đếm ngược', topikNth:'TOPIK lần {n}', topikRegDates:'{from} đến {to}', topikRegUntil:'Đến {date}', topikNextReg:'Đợt đăng ký tới', topikNotOut:'Chưa công bố', topikHiddenToast:'Đã ẩn đếm ngược. Bạn có thể bật lại trong Cài đặt.', settingsTopikCountdownLabel:'Hiện đếm ngược TOPIK', settingsTopikCountdownHint:'Hiện ngày thi và đợt đăng ký tiếp theo phía trên lịch. Chỉ áp dụng trên thiết bị này.',
+    trMixesMore:'Các tổ hợp khác bạn có thể hoàn thành',
     tripPdfBtn:'Tải về dạng PDF', tripPdfFail:'Không tạo được PDF. Hãy thử lại.', tripPdfOffline:'Cần có kết nối mạng để tạo PDF.', pdfItinerary:'Lịch trình', pdfTheDays:'Các ngày', pdfTravelDay:'Ngày di chuyển', pdfTonight:'Chỗ ngủ tối nay', pdfDriver:'Đưa tài xế xem khi đi taxi', pdfFlights:'Chuyến bay', pdfStays:'Chỗ ở', pdfOthers:'Đặt chỗ khác', pdfScan:'Quét để xem lịch trình mới nhất', pdfTodayLive:'Ngày này, bản mới nhất', pdfOsm:'Dữ liệu bản đồ © những người đóng góp OpenStreetMap', pdfMadeWith:'Tạo bằng Productivity Tracker', pdfInKorea:'Số khẩn cấp ở Hàn Quốc', pdfPolice:'Cảnh sát', pdfFire:'Cấp cứu và cứu hỏa', pdfTourist:'Đường dây hỗ trợ du lịch (có tiếng Việt, tiếng Anh và nhiều thứ tiếng khác)', pdfMade:'Tạo ngày {date}. Lịch trình trực tuyến có mọi thay đổi sau đó.', pdfDays:'{n} ngày',
     wgEditJobs:'Xin việc', wgEditJobsD:'Hồ sơ ứng tuyển của bạn, hoặc các tin CDC sắp hết hạn',
     wkPartTrip:'Chỉ những ngày của chuyến này',
@@ -17895,7 +17924,7 @@ const I18N = {
     noteMenuText:'Chữ', noteFont:'Phông chữ', noteFontDefaultIs:'Mặc định ({font})', noteFontSetDefault:'Phông chữ mặc định', noteFontDefaultHint:'Chữ không có phông riêng sẽ dùng phông này, trong mọi ghi chú trên thiết bị này.', noteLineSpacingCustom:'Tùy chỉnh', noteLineSpacingApply:'Áp dụng', noteTocInsertBtn:'Mục lục', noteTocUpdateBtn:'Cập nhật mục lục', noteGoHeading:'Đi tới tiêu đề', noteMenuPara:'Đoạn văn', noteMenuInsert:'Chèn', noteStrike:'Gạch ngang', noteClean:'Xóa định dạng', noteVideo:'Video', noteAlign:'Căn lề', noteAlignLeft:'Căn trái', noteAlignCenter:'Căn giữa', noteAlignRight:'Căn phải', noteAlignJustify:'Căn đều hai bên', noteIndent:'Thụt lề', noteIndentLess:'Giảm thụt lề', noteIndentMore:'Tăng thụt lề', noteImgLayout:'Tùy chọn bố cục', noteImgInline:'Cùng dòng với văn bản', noteImgWrapping:'Văn bản bao quanh', noteImgSquare:'Hình vuông', noteImgTight:'Khít', noteImgTopBottom:'Trên và dưới', noteImgBehind:'Sau văn bản', noteImgFront:'Trước văn bản', noteImgSide:'Vị trí', noteImgLeft:'Trái', noteImgCenter:'Giữa', noteImgRight:'Phải', noteImgMoveHint:'Kéo hình để di chuyển.', noteImgMoveHintTouch:'Nhấn giữ hình rồi di chuyển.', noteImgDraw:'Vẽ lên hình',
     signIn:'Đăng nhập', authLastUsed:'Dùng gần đây', signUp:'Đăng ký', yourName:'Tên của bạn', email:'Email', password:'Mật khẩu', createAccount:'Tạo tài khoản',
     signOut:'Đăng xuất',
-    tabStudy:'Tiếng Hàn', tabReading:'Đọc sách', tabJobs:'Xin việc', tripAllDays:'Tất cả các ngày', tripAddToDay:'Thêm điểm dừng', tripAddIdeaBtn:'Thêm ý tưởng', tripSortByTime:'Xếp theo giờ', tripBeforePrev:'Sớm hơn điểm dừng phía trên', tripLateText:'Đến khoảng {time}, dự kiến {plan}', tripAboutTime:'khoảng {time}', tripSheetMore:'Xem thêm lịch trình', tripSheetLess:'Xem thêm bản đồ', tripKindSight:'Điểm tham quan', tripKindMuseum:'Bảo tàng', tripKindFood:'Ăn uống', tripKindCafe:'Cà phê', tripKindBar:'Quán bar', tripKindShop:'Mua sắm', tripKindPark:'Thiên nhiên', tripKindStay:'Lưu trú', tripKindTransport:'Di chuyển', tripKindOther:'Khác', tripStopKind:'Loại địa điểm', tripUseTime:'Dùng {time}', tripDupOn:'Đã có ở {day}: {name}', tripDupShow:'Xem', tripDupAdd:'Thêm lần nữa', tripStayAnchor:'Mỗi ngày bắt đầu và kết thúc ở đây', tripFromStay:'Từ {name}', tripBackTo:'Về {name}', tripBkOnMap:'Có trên bản đồ', tripOpen24:'Mở cửa 24 giờ', tripClosedAllDay:'Đóng cửa', tripDirFromPrev:'Chỉ đường từ {name}', tripOpenInMaps:'Mở trong Google Maps', tripStopLink:'Liên kết', tripHoursTitle:'Giờ mở cửa', tripCostTitle:'Chi phí', tripCostTotal:'Tổng', tripCostAdd:'Thêm chi phí', tripLinkInvalid:'Liên kết này không phải địa chỉ web.', expForStop:'Cho {name}', tripLegWalkExact:'{dist}, đi bộ {time}', tripLegTransitExact:'{dist}, phương tiện công cộng {time}', tripLegCarExact:'{dist}, ô tô {time}', tripModeWalk:'Đi bộ', tripModeTransit:'Phương tiện công cộng', tripModeCar:'Ô tô', tripLegHow:'Cách đi', tripClosedAt:'Thường đóng cửa vào giờ này', tripClosedDay:'Thường đóng cửa vào ngày này trong tuần', tripClosesAt:'Thường đóng cửa lúc {time}, trước khi điểm dừng này kết thúc', tabTravel:'Du lịch', tabMore:'Thêm', travelSubPlan:'Lịch trình', tripShareHead:'Liên kết chỉ xem', tripShareToggle:'Ai có liên kết đều xem được lịch trình', tripShareCopy:'Sao chép liên kết', tripShareQrAlt:'Mã QR của liên kết chỉ xem', tripCanEdit:'Được chỉnh sửa', tripViewOnly:'Chỉ xem', travelSubBookings:'Đặt chỗ', tripBkPaste:'Dán email', tripBkAdd:'Thêm đặt chỗ', tripBkRead:'Điền vào biểu mẫu', tripBkPastePh:'Dán email xác nhận vào đây', tripBkNone:'Chưa có đặt chỗ nào.', tripBkCopy:'Sao chép mã', tripBkDraftOf:'Đặt chỗ {n}/{total}', tripBkKind:'Loại', tripBkCode:'Mã đặt chỗ', tripBkNeedsTitle:'Hãy nhập tên cho lượt đặt chỗ.', tripBkEndBeforeStart:'Giờ kết thúc sớm hơn giờ bắt đầu.', tripBkReadNone:'Không tìm thấy thông tin đặt chỗ trong đoạn văn bản đó. Hãy tự điền vào biểu mẫu.', tripBkReadFound:'Đã tìm thấy {n} đặt chỗ. Hãy kiểm tra từng cái trước khi lưu.', tripBkReadFilled:'Đã điền {n} mục. Hãy kiểm tra trước khi lưu.', tripBkFlightN:'Chuyến bay {n}', tripBkSave:'Lưu', tripBkSkip:'Bỏ qua', tripBkNights:'{n} đêm', tripBkFlight:'Chuyến bay', tripBkStay:'Chỗ ở', tripBkTrain:'Tàu hỏa', tripBkBus:'Xe buýt', tripBkCar:'Xe thuê', tripBkOther:'Khác', tripBkDeparts:'Khởi hành', tripBkArrives:'Đến nơi', tripBkCheckIn:'Nhận phòng', tripBkCheckOut:'Trả phòng', tripBkPickUp:'Nhận xe', tripBkDropOff:'Trả xe', tripBkStarts:'Bắt đầu', tripBkEnds:'Kết thúc', tripBkFrom:'Từ', tripBkTo:'Đến', tripBkAddress:'Địa chỉ', tripBkPickUpAt:'Nơi nhận xe', tripBkDropOffAt:'Nơi trả xe', tripBkWhere:'Địa điểm', lblTripDestination:'Điểm đến', lblTripTimeZone:'Múi giờ', lblTripCover:'Ảnh bìa', tripCoverRemove:'Xóa ảnh', tripCoverChoose:'Chọn ảnh', tripMadeBy:'Người tạo: {name}', settingsEncourage:'Lời động viên', settingsEncourageHint:'Lời chào và lời khen ở Trang chủ, thỉnh thoảng một lời khen khi bạn làm xong việc gì đó, và lời động viên trong Việc cần làm và Hồ sơ ứng tuyển.', notesBySemester:'Chia theo học kỳ', semSpring:'Học kỳ xuân {y}', semSummer:'Học kỳ hè {y}', semFall:'Học kỳ thu {y}', semWinter:'Học kỳ đông {y}', semOther:'Ghi chú khác', semNumber:'Học kỳ thứ {n}', semNumberEdit:'Học kỳ thứ mấy', tabCourseList:'Danh sách môn học', tabTranscript:'Bảng điểm', trCumGpa:'Điểm trung bình tích lũy', trCreditsEarned:'Tín chỉ đã đạt', trWithProjected:'Tính cả điểm dự kiến', trSemGpa:'Điểm TB {gpa}', trSemProjected:'dự kiến {gpa}', trCreditsN:'{n} tín chỉ', trGrade:'Điểm', trProjected:'Dự kiến', trNoGrade:'Chưa có', trCredits:'Tín chỉ', trCountsAs:'Tính vào', trCountsNone:'Không', trMajor:'Chuyên ngành chính', trMinor:'Chuyên ngành phụ', trNotChosen:'Chưa chọn', trAuto:'Tự động ({sub})', trAutoNone:'Tự động', trOfFour:'{n}/4', trPlanned:'+{n} dự kiến', trComplete:'Đã đủ', trFieldsHead:'Số môn theo lĩnh vực', trCore:'Cốt lõi', trElective:'Tự chọn', trRequired:'Bắt buộc', trUnlisted:'{n} môn không có trong danh sách môn học nào', trMixesHead:'Cách kết hợp tốt nhất', trMixLine:'Chính {major} ({a}/4), phụ {minor} ({b}/4)', trMixMove:'{course} tính vào {sub}', trUseMix:'Dùng cách này', trMixInUse:'Đang dùng', trEmpty:'Chưa có môn học nào.', trSemOther:'Không rõ học kỳ', impFillGrades:'Thêm điểm', hGsisList:'Danh sách môn học GSIS', clUpload:'Tải danh sách môn học lên', clLoadFailed:'Không tải được danh sách môn học.', clNotListing:'Tệp PDF này không phải danh sách môn học của GSIS.', clReadFailed:'Không đọc được tệp này.', clPendingRead:'Đã đọc {n} môn của {sem}', clReplaceNote:'Lưu sẽ thay danh sách {sem} cho mọi người trong không gian Yonsei.', clSaveList:'Lưu danh sách', clSaved:'Đã lưu danh sách môn học {sem}', clSearch:'Tìm môn học, giảng viên, mã môn', clPicksOnly:'Môn đã chọn', clHideClash:'Không trùng giờ', clHideTaken:'Chưa học', clTaken:'Đã học', clAdded:'Có trong môn của tôi', clPick:'Muốn học', clAddToCourses:'Thêm vào môn của tôi', clAddPicked:'Thêm các môn đã chọn vào môn của tôi', clPlanHead:'Kế hoạch của tôi', clPicked:'Đã chọn {n} môn', clCount:'{n} môn', clClashWith:'Trùng giờ với {name}', clCross:'liên kết chéo', clShowAll:'Xem tất cả các môn', clAddedToast:'Đã thêm {n} môn vào môn của tôi', sortFieldCode:'Mã môn', sortFieldProfessor:'Giảng viên', sortFieldTime:'Ngày và giờ', sortFieldField:'Lĩnh vực', impBtn:'Nhập môn học', impChoose:'Chọn ảnh chụp màn hình hoặc PDF', impKinds:'Ảnh chụp LearnUs hoặc trang đăng ký môn học, báo cáo điểm hoặc bảng điểm của bạn', hImpExamples:'Mỗi tệp cần có gì', impExLearnUs:'LearnUs, mục My courses, với mọi thẻ môn học từ tên môn đến My Rate', impExTa:'Môn không có My Rate được thêm là môn bạn làm trợ giảng (TA) hoặc trợ lý nghiên cứu (RA).', impRole:'Vai trò', impRoleStudent:'Sinh viên', impExReg:'Đăng ký môn học, có bảng Course Registration Details', impFound:'Tìm thấy {n} môn', impSemester:'Học kỳ', impAlready:'Đã có trong môn của bạn', impAddN:'Thêm {n} môn', impNothing:'Không tìm thấy môn học nào trong tệp này.', wkImportBtn:'Nhập từ Welcome Korea', lblWkImportLink:'Liên kết chia sẻ', wkImportGo:'Nhập', wkImportBadLink:'Đây không phải liên kết chia sẻ của Welcome Korea.', wkImportGone:'Liên kết này không còn dùng được. Có thể chế độ chia sẻ đã bị tắt trong Welcome Korea.', wkImportOffline:'Không kết nối được với Welcome Korea. Kiểm tra kết nối và thử lại.', wkImportSlow:'Welcome Korea đang bận. Hãy thử lại sau một phút.', wkImportUnreadable:'Không đọc được chuyến đi nào từ liên kết này.', wkImportNoEdit:'Bạn không có quyền sửa chuyến đi này nên không thể cập nhật.', wkImported:'Đã sao chép "{name}" từ Welcome Korea', wkRefreshed:'Đã cập nhật "{name}" từ Welcome Korea', tripIdeas:'Ý tưởng', tripDayN:'Ngày {n}', tripDayOf:'Ngày {n}/{total}', tripStartsIn:'Bắt đầu sau {n} ngày', tripEnded:'Chuyến đi đã kết thúc', tripAddPlaceholder:'Thêm địa điểm hoặc điểm dừng', tripAddIdeaPlaceholder:'Thêm ý tưởng', tripAddBtn:'Thêm', tripNoStops:'Chưa có kế hoạch cho ngày này.', tripNoIdeas:'Những nơi bạn muốn ghé sẽ nằm ở đây cho đến khi được xếp ngày.', tripStopTitle:'Tên', tripStopDay:'Ngày', tripStopTime:'Giờ', tripStopDuration:'Số phút ở đó', tripStopNote:'Ghi chú', tripMarkVisited:'Đánh dấu đã ghé', tripMarkNotVisited:'Bỏ đánh dấu đã ghé', tripVisited:'Đã ghé', tripLegWalk:'{dist}, đi bộ khoảng {time}', tripLegTransit:'{dist}, phương tiện công cộng khoảng {time}', tripLegCar:'{dist}, ô tô khoảng {time}', tripLegTip:'Ước tính theo khoảng cách. Nhấn để đổi cách di chuyển.', tripMin:'{n} phút', tripHourMin:'{h} giờ {m} phút', tripHour:'{h} giờ', tripDirections:'Chỉ đường', tripToday:'Hôm nay', tripNext:'Tiếp theo', tripAllVisited:'Bạn đã ghé hết những nơi đã định cho hôm nay.', tripNothingToday:'Hôm nay chưa có kế hoạch nào.', tripStops:'{n} điểm dừng', tripStopNeedsTitle:'Hãy đặt tên cho điểm dừng.', tabCalendar:'Lịch', tabHome:'Trang chủ', tabOverview:'Tổng quan', lblQuickNav:'Đi đến', homeMorning:'Chào buổi sáng', complimentAnother:'Xem lời khen khác', encourageAnother:'Thêm lời động viên', homeAfternoon:'Chào buổi chiều', homeEvening:'Chào buổi tối', homeToday:'Hôm nay', homeTodos:'Việc cần làm', homeTodosNone:'Hôm nay không có việc gì', homeAllDone:'Đã xong hết hôm nay', homeNextUp:'Sắp tới', homeTodayWord:'Hôm nay', homeStreak:'Chuỗi {n} ngày', homeReading:'Đang đọc', 
+    tabStudy:'Tiếng Hàn', tabReading:'Đọc sách', tabJobs:'Xin việc', tripAllDays:'Tất cả các ngày', tripAddToDay:'Thêm điểm dừng', tripAddIdeaBtn:'Thêm ý tưởng', tripSortByTime:'Xếp theo giờ', tripBeforePrev:'Sớm hơn điểm dừng phía trên', tripLateText:'Đến khoảng {time}, dự kiến {plan}', tripAboutTime:'khoảng {time}', tripSheetMore:'Xem thêm lịch trình', tripSheetLess:'Xem thêm bản đồ', tripKindSight:'Điểm tham quan', tripKindMuseum:'Bảo tàng', tripKindFood:'Ăn uống', tripKindCafe:'Cà phê', tripKindBar:'Quán bar', tripKindShop:'Mua sắm', tripKindPark:'Thiên nhiên', tripKindStay:'Lưu trú', tripKindTransport:'Di chuyển', tripKindOther:'Khác', tripStopKind:'Loại địa điểm', tripUseTime:'Dùng {time}', tripDupOn:'Đã có ở {day}: {name}', tripDupShow:'Xem', tripDupAdd:'Thêm lần nữa', tripStayAnchor:'Mỗi ngày bắt đầu và kết thúc ở đây', tripFromStay:'Từ {name}', tripBackTo:'Về {name}', tripBkOnMap:'Có trên bản đồ', tripOpen24:'Mở cửa 24 giờ', tripClosedAllDay:'Đóng cửa', tripDirFromPrev:'Chỉ đường từ {name}', tripOpenInMaps:'Mở trong Google Maps', tripStopLink:'Liên kết', tripHoursTitle:'Giờ mở cửa', tripCostTitle:'Chi phí', tripCostTotal:'Tổng', tripCostAdd:'Thêm chi phí', tripLinkInvalid:'Liên kết này không phải địa chỉ web.', expForStop:'Cho {name}', tripLegWalkExact:'{dist}, đi bộ {time}', tripLegTransitExact:'{dist}, phương tiện công cộng {time}', tripLegCarExact:'{dist}, ô tô {time}', tripModeWalk:'Đi bộ', tripModeTransit:'Phương tiện công cộng', tripModeCar:'Ô tô', tripLegHow:'Cách đi', tripClosedAt:'Thường đóng cửa vào giờ này', tripClosedDay:'Thường đóng cửa vào ngày này trong tuần', tripClosesAt:'Thường đóng cửa lúc {time}, trước khi điểm dừng này kết thúc', tabTravel:'Du lịch', tabMore:'Thêm', travelSubPlan:'Lịch trình', tripShareHead:'Liên kết chỉ xem', tripShareToggle:'Ai có liên kết đều xem được lịch trình', tripShareCopy:'Sao chép liên kết', tripShareQrAlt:'Mã QR của liên kết chỉ xem', tripCanEdit:'Được chỉnh sửa', tripViewOnly:'Chỉ xem', travelSubBookings:'Đặt chỗ', tripBkPaste:'Dán email', tripBkAdd:'Thêm đặt chỗ', tripBkRead:'Điền vào biểu mẫu', tripBkPastePh:'Dán email xác nhận vào đây', tripBkNone:'Chưa có đặt chỗ nào.', tripBkCopy:'Sao chép mã', tripBkDraftOf:'Đặt chỗ {n}/{total}', tripBkKind:'Loại', tripBkCode:'Mã đặt chỗ', tripBkNeedsTitle:'Hãy nhập tên cho lượt đặt chỗ.', tripBkEndBeforeStart:'Giờ kết thúc sớm hơn giờ bắt đầu.', tripBkReadNone:'Không tìm thấy thông tin đặt chỗ trong đoạn văn bản đó. Hãy tự điền vào biểu mẫu.', tripBkReadFound:'Đã tìm thấy {n} đặt chỗ. Hãy kiểm tra từng cái trước khi lưu.', tripBkReadFilled:'Đã điền {n} mục. Hãy kiểm tra trước khi lưu.', tripBkFlightN:'Chuyến bay {n}', tripBkSave:'Lưu', tripBkSkip:'Bỏ qua', tripBkNights:'{n} đêm', tripBkFlight:'Chuyến bay', tripBkStay:'Chỗ ở', tripBkTrain:'Tàu hỏa', tripBkBus:'Xe buýt', tripBkCar:'Xe thuê', tripBkOther:'Khác', tripBkDeparts:'Khởi hành', tripBkArrives:'Đến nơi', tripBkCheckIn:'Nhận phòng', tripBkCheckOut:'Trả phòng', tripBkPickUp:'Nhận xe', tripBkDropOff:'Trả xe', tripBkStarts:'Bắt đầu', tripBkEnds:'Kết thúc', tripBkFrom:'Từ', tripBkTo:'Đến', tripBkAddress:'Địa chỉ', tripBkPickUpAt:'Nơi nhận xe', tripBkDropOffAt:'Nơi trả xe', tripBkWhere:'Địa điểm', lblTripDestination:'Điểm đến', lblTripTimeZone:'Múi giờ', lblTripCover:'Ảnh bìa', tripCoverRemove:'Xóa ảnh', tripCoverChoose:'Chọn ảnh', tripMadeBy:'Người tạo: {name}', settingsEncourage:'Lời động viên', settingsEncourageHint:'Lời chào và lời khen ở Trang chủ, thỉnh thoảng một lời khen khi bạn làm xong việc gì đó, và lời động viên trong Việc cần làm và Hồ sơ ứng tuyển.', notesBySemester:'Chia theo học kỳ', semSpring:'Học kỳ xuân {y}', semSummer:'Học kỳ hè {y}', semFall:'Học kỳ thu {y}', semWinter:'Học kỳ đông {y}', semOther:'Ghi chú khác', semNumber:'Học kỳ thứ {n}', semNumberEdit:'Học kỳ thứ mấy', tabCourseList:'Danh sách môn học', tabTranscript:'Bảng điểm', trCumGpa:'Điểm trung bình tích lũy', trCreditsEarned:'Tín chỉ đã đạt', trWithProjected:'Tính cả điểm dự kiến', trSemGpa:'Điểm TB {gpa}', trSemProjected:'dự kiến {gpa}', trCreditsN:'{n} tín chỉ', trGrade:'Điểm', trProjected:'Dự kiến', trNoGrade:'Chưa có', trCredits:'Tín chỉ', trCountsAs:'Tính vào', trCountsNone:'Không', trMajor:'Chuyên ngành chính', trMinor:'Chuyên ngành phụ', trNotChosen:'Chưa chọn', trAuto:'Tự động ({sub})', trAutoNone:'Tự động', trOfFour:'{n}/4', trPlanned:'+{n} dự kiến', trComplete:'Đã đủ', trFieldsHead:'Số môn theo lĩnh vực', trCore:'Cốt lõi', trElective:'Tự chọn', trRequired:'Bắt buộc', trUnlisted:'{n} môn không có trong danh sách môn học nào', trMixesHead:'Các tổ hợp khả thi', trMixLine:'Chính {major} ({a}/4), phụ {minor} ({b}/4)', trMixMove:'{course} tính vào {sub}', trUseMix:'Dùng cách này', trMixInUse:'Đang dùng', trEmpty:'Chưa có môn học nào.', trSemOther:'Không rõ học kỳ', impFillGrades:'Thêm điểm', hGsisList:'Danh sách môn học GSIS', clUpload:'Tải danh sách môn học lên', clLoadFailed:'Không tải được danh sách môn học.', clNotListing:'Tệp PDF này không phải danh sách môn học của GSIS.', clReadFailed:'Không đọc được tệp này.', clPendingRead:'Đã đọc {n} môn của {sem}', clReplaceNote:'Lưu sẽ thay danh sách {sem} cho mọi người trong không gian Yonsei.', clSaveList:'Lưu danh sách', clSaved:'Đã lưu danh sách môn học {sem}', clSearch:'Tìm môn học, giảng viên, mã môn', clPicksOnly:'Môn đã chọn', clHideClash:'Không trùng giờ', clHideTaken:'Chưa học', clTaken:'Đã học', clAdded:'Có trong môn của tôi', clPick:'Muốn học', clAddToCourses:'Thêm vào môn của tôi', clAddPicked:'Thêm các môn đã chọn vào môn của tôi', clPlanHead:'Kế hoạch của tôi', clPicked:'Đã chọn {n} môn', clCount:'{n} môn', clClashWith:'Trùng giờ với {name}', clCross:'liên kết chéo', clShowAll:'Xem tất cả các môn', clAddedToast:'Đã thêm {n} môn vào môn của tôi', sortFieldCode:'Mã môn', sortFieldProfessor:'Giảng viên', sortFieldTime:'Ngày và giờ', sortFieldField:'Lĩnh vực', impBtn:'Nhập môn học', impChoose:'Chọn ảnh chụp màn hình hoặc PDF', impKinds:'Ảnh chụp LearnUs hoặc trang đăng ký môn học, báo cáo điểm hoặc bảng điểm của bạn', hImpExamples:'Mỗi tệp cần có gì', impExLearnUs:'LearnUs, mục My courses, với mọi thẻ môn học từ tên môn đến My Rate', impExTa:'Môn không có My Rate được thêm là môn bạn làm trợ giảng (TA) hoặc trợ lý nghiên cứu (RA).', impRole:'Vai trò', impRoleStudent:'Sinh viên', impExReg:'Đăng ký môn học, có bảng Course Registration Details', impFound:'Tìm thấy {n} môn', impSemester:'Học kỳ', impAlready:'Đã có trong môn của bạn', impAddN:'Thêm {n} môn', impNothing:'Không tìm thấy môn học nào trong tệp này.', wkImportBtn:'Nhập từ Welcome Korea', lblWkImportLink:'Liên kết chia sẻ', wkImportGo:'Nhập', wkImportBadLink:'Đây không phải liên kết chia sẻ của Welcome Korea.', wkImportGone:'Liên kết này không còn dùng được. Có thể chế độ chia sẻ đã bị tắt trong Welcome Korea.', wkImportOffline:'Không kết nối được với Welcome Korea. Kiểm tra kết nối và thử lại.', wkImportSlow:'Welcome Korea đang bận. Hãy thử lại sau một phút.', wkImportUnreadable:'Không đọc được chuyến đi nào từ liên kết này.', wkImportNoEdit:'Bạn không có quyền sửa chuyến đi này nên không thể cập nhật.', wkImported:'Đã sao chép "{name}" từ Welcome Korea', wkRefreshed:'Đã cập nhật "{name}" từ Welcome Korea', tripIdeas:'Ý tưởng', tripDayN:'Ngày {n}', tripDayOf:'Ngày {n}/{total}', tripStartsIn:'Bắt đầu sau {n} ngày', tripEnded:'Chuyến đi đã kết thúc', tripAddPlaceholder:'Thêm địa điểm hoặc điểm dừng', tripAddIdeaPlaceholder:'Thêm ý tưởng', tripAddBtn:'Thêm', tripNoStops:'Chưa có kế hoạch cho ngày này.', tripNoIdeas:'Những nơi bạn muốn ghé sẽ nằm ở đây cho đến khi được xếp ngày.', tripStopTitle:'Tên', tripStopDay:'Ngày', tripStopTime:'Giờ', tripStopDuration:'Số phút ở đó', tripStopNote:'Ghi chú', tripMarkVisited:'Đánh dấu đã ghé', tripMarkNotVisited:'Bỏ đánh dấu đã ghé', tripVisited:'Đã ghé', tripLegWalk:'{dist}, đi bộ khoảng {time}', tripLegTransit:'{dist}, phương tiện công cộng khoảng {time}', tripLegCar:'{dist}, ô tô khoảng {time}', tripLegTip:'Ước tính theo khoảng cách. Nhấn để đổi cách di chuyển.', tripMin:'{n} phút', tripHourMin:'{h} giờ {m} phút', tripHour:'{h} giờ', tripDirections:'Chỉ đường', tripToday:'Hôm nay', tripNext:'Tiếp theo', tripAllVisited:'Bạn đã ghé hết những nơi đã định cho hôm nay.', tripNothingToday:'Hôm nay chưa có kế hoạch nào.', tripStops:'{n} điểm dừng', tripStopNeedsTitle:'Hãy đặt tên cho điểm dừng.', tabCalendar:'Lịch', tabHome:'Trang chủ', tabOverview:'Tổng quan', lblQuickNav:'Đi đến', homeMorning:'Chào buổi sáng', complimentAnother:'Xem lời khen khác', encourageAnother:'Thêm lời động viên', homeAfternoon:'Chào buổi chiều', homeEvening:'Chào buổi tối', homeToday:'Hôm nay', homeTodos:'Việc cần làm', homeTodosNone:'Hôm nay không có việc gì', homeAllDone:'Đã xong hết hôm nay', homeNextUp:'Sắp tới', homeTodayWord:'Hôm nay', homeStreak:'Chuỗi {n} ngày', homeReading:'Đang đọc', 
     leaderboard:'Bảng xếp hạng', lbRank:'#', lbName:'Tên', lbStreak:'Chuỗi ngày', lbWeek:'Tuần này', lbTotal:'Tổng cộng',
     logStudy:'Ghi lại buổi học', date:'Ngày', activity:'Hoạt động', hours:'Số giờ', addSession:'Thêm buổi học',
     studyHint:'Chỉ ghi vào tài khoản của bạn.',
@@ -18026,6 +18055,8 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    topikHide:'カウントダウンを隠す', topikNth:'第{n}回TOPIK', topikRegDates:'{from}〜{to}', topikRegUntil:'{date}まで', topikNextReg:'次の申込', topikNotOut:'まだ発表前', topikHiddenToast:'カウントダウンを非表示にしました。設定からまた表示できます。', settingsTopikCountdownLabel:'TOPIKカウントダウンを表示', settingsTopikCountdownHint:'カレンダーの上に次の試験日と次の申込日を表示します。この端末だけの設定です。',
+    trMixesMore:'ほかに満たせる組み合わせ',
     tripPdfBtn:'PDFでダウンロード', tripPdfFail:'PDFを作成できませんでした。もう一度お試しください。', tripPdfOffline:'PDFの作成にはインターネット接続が必要です。', pdfItinerary:'旅程', pdfTheDays:'日ごとの予定', pdfTravelDay:'移動日', pdfTonight:'今夜の宿', pdfDriver:'タクシーでは運転手さんへ', pdfFlights:'フライト', pdfStays:'宿泊', pdfOthers:'その他の予約', pdfScan:'読み取ると最新の旅程が見られます', pdfTodayLive:'この日の最新の予定', pdfOsm:'地図データ © OpenStreetMap contributors', pdfMadeWith:'Productivity Trackerで作成', pdfInKorea:'韓国の緊急電話番号', pdfPolice:'警察', pdfFire:'救急・消防', pdfTourist:'観光案内ダイヤル(日本語・英語など)', pdfMade:'{date}に作成。その後の変更はオンラインの旅程で確認できます。', pdfDays:'{n}日間',
     wgEditJobs:'就活', wgEditJobsD:'自分の応募状況、または締め切りが近いCDCの求人',
     wkPartTrip:'この旅行の日程分だけ',
@@ -18440,7 +18471,7 @@ const I18N = {
     trCumGpa:'通算GPA', trCreditsEarned:'取得単位', trWithProjected:'見込み成績を含む', trSemGpa:'GPA {gpa}', trSemProjected:'見込み {gpa}', trCreditsN:'{n}単位', trGrade:'成績',
     trProjected:'見込み', trNoGrade:'未評価', trCredits:'単位', trCountsAs:'算入先', trCountsNone:'なし', trMajor:'主専攻', trMinor:'副専攻', trNotChosen:'未選択', trAuto:'自動({sub})',
     trAutoNone:'自動', trOfFour:'4件中{n}件', trPlanned:'+{n}件予定', trComplete:'達成', trFieldsHead:'分野別の授業', trCore:'共通', trElective:'選択', trRequired:'必修',
-    trUnlisted:'{n}件の授業はどの授業一覧にもありません', trMixesHead:'おすすめの組み合わせ', trMixLine:'主専攻 {major}(4件中{a}件)、副専攻 {minor}(4件中{b}件)', trMixMove:'{course}を{sub}として',
+    trUnlisted:'{n}件の授業はどの授業一覧にもありません', trMixesHead:'可能な組み合わせ', trMixLine:'主専攻 {major}(4件中{a}件)、副専攻 {minor}(4件中{b}件)', trMixMove:'{course}を{sub}として',
     trUseMix:'この組み合わせを使う', trMixInUse:'使用中', trEmpty:'授業はまだありません。', trSemOther:'学期なし', impFillGrades:'成績を追加', cgBtn:'操作ガイド', cgPrev:'戻る', cgNext:'次へ', cgDone:'完了',
     cgStepOf:'{n}/{total}', cgTabsT:'タブ', cgTabsD:'上のタブでサイトの各セクションを切り替えます。その下の列で、セクション内のページを切り替えます。',
     cgTabsDTouch:'下のバーでサイトの各セクションを切り替えます。そのほかは「{more}」にあります。バーの上の列で、セクション内のページを切り替えます。', cgSearchT:'検索',
@@ -18455,6 +18486,8 @@ const I18N = {
     
   },
   'zh-Hans': {
+    topikHide:'隐藏倒计时', topikNth:'第{n}届 TOPIK', topikRegDates:'{from}至{to}', topikRegUntil:'截至{date}', topikNextReg:'下次报名', topikNotOut:'尚未公布', topikHiddenToast:'已隐藏倒计时。可以在设置里重新打开。', settingsTopikCountdownLabel:'显示 TOPIK 倒计时', settingsTopikCountdownHint:'在日历上方显示下一次考试日和下一次报名日。只对这台设备有效。',
+    trMixesMore:'其他可以完成的组合',
     tripPdfBtn:'下载 PDF', tripPdfFail:'PDF 生成失败，请再试一次。', tripPdfOffline:'生成 PDF 需要联网。', pdfItinerary:'行程', pdfTheDays:'每日行程', pdfTravelDay:'交通日', pdfTonight:'今晚住宿', pdfDriver:'乘出租车时给司机看', pdfFlights:'航班', pdfStays:'住宿', pdfOthers:'其他预订', pdfScan:'扫码查看最新行程', pdfTodayLive:'这一天的最新安排', pdfOsm:'地图数据 © OpenStreetMap 贡献者', pdfMadeWith:'由 Productivity Tracker 制作', pdfInKorea:'韩国紧急电话', pdfPolice:'报警', pdfFire:'急救和火警', pdfTourist:'旅游咨询热线（中文、英语等多种语言）', pdfMade:'制作于 {date}。之后的改动请看在线行程。', pdfDays:'{n} 天',
     wgEditJobs:'求职', wgEditJobsD:'我的申请进展，或即将截止的 CDC 招聘',
     wkPartTrip:'仅限本次旅行的日期',
@@ -18826,7 +18859,7 @@ const I18N = {
     offlineSignOutConfirm:'部分离线待办更改尚未保存，现在退出登录会丢失这些更改。仍要退出吗？', tabTranscript:'成绩单', trCumGpa:'累计 GPA', trCreditsEarned:'已获学分', trWithProjected:'含预估成绩',
     trSemGpa:'GPA {gpa}', trSemProjected:'预估 {gpa}', trCreditsN:'{n} 学分', trGrade:'成绩', trProjected:'预估', trNoGrade:'暂无', trCredits:'学分', trCountsAs:'认定为',
     trCountsNone:'无', trMajor:'主修', trMinor:'辅修', trNotChosen:'尚未选择', trAuto:'最佳匹配（{sub}）', trAutoNone:'最佳匹配', trOfFour:'{n} / 4', trPlanned:'+{n} 计划中', trComplete:'已满足',
-    trFieldsHead:'各领域课程', trCore:'核心', trElective:'选修', trRequired:'必修', trUnlisted:'{n} 门课程不在任何开课目录中', trMixesHead:'最佳组合',
+    trFieldsHead:'各领域课程', trCore:'核心', trElective:'选修', trRequired:'必修', trUnlisted:'{n} 门课程不在任何开课目录中', trMixesHead:'可行的组合',
     trMixLine:'主修 {major}（{a} / 4），辅修 {minor}（{b} / 4）', trMixMove:'{course} 认定为 {sub}', trUseMix:'使用这个组合', trMixInUse:'使用中', trEmpty:'还没有课程。', trSemOther:'未分学期',
     impFillGrades:'补充成绩', cgBtn:'操作指南', cgPrev:'上一步', cgNext:'下一步', cgDone:'完成', cgStepOf:'{n}/{total}', cgTabsT:'标签页', cgTabsD:'顶部的标签页用来切换网站的各个部分。下面一行用来切换每个部分里的页面。',
     cgTabsDTouch:'底部的栏用来切换网站的各个部分，其余的在“{more}”里。栏上方的一行用来切换每个部分里的页面。', cgSearchT:'搜索', cgSearchD:'搜索可以找到标签页、设置、笔记、语法和待办。在任何地方按 Ctrl+K（Mac 上按 Cmd+K）或 / 都能打开。',
@@ -18838,6 +18871,8 @@ const I18N = {
     
   },
   'zh-Hant': {
+    topikHide:'隱藏倒數', topikNth:'第{n}屆 TOPIK', topikRegDates:'{from}至{to}', topikRegUntil:'截至{date}', topikNextReg:'下次報名', topikNotOut:'尚未公布', topikHiddenToast:'已隱藏倒數。可以在設定裡重新開啟。', settingsTopikCountdownLabel:'顯示 TOPIK 倒數', settingsTopikCountdownHint:'在行事曆上方顯示下一次考試日和下一次報名日。只對這台裝置有效。',
+    trMixesMore:'其他可以完成的組合',
     tripPdfBtn:'下載 PDF', tripPdfFail:'無法產生 PDF，請再試一次。', tripPdfOffline:'產生 PDF 需要連上網路。', pdfItinerary:'行程', pdfTheDays:'每日行程', pdfTravelDay:'交通日', pdfTonight:'今晚住宿', pdfDriver:'搭計程車時請給司機看', pdfFlights:'航班', pdfStays:'住宿', pdfOthers:'其他預訂', pdfScan:'掃描查看最新行程', pdfTodayLive:'這一天的最新安排', pdfOsm:'地圖資料 © OpenStreetMap 貢獻者', pdfMadeWith:'由 Productivity Tracker 製作', pdfInKorea:'韓國緊急電話', pdfPolice:'報警', pdfFire:'救護車與消防', pdfTourist:'觀光諮詢專線（中文、英語等多種語言）', pdfMade:'製作於 {date}。之後的更動請看線上行程。', pdfDays:'{n} 天',
     wgEditJobs:'求職', wgEditJobsD:'我的申請進度，或即將截止的 CDC 職缺',
     wkPartTrip:'僅限這趟旅行的日期',
@@ -19210,7 +19245,7 @@ const I18N = {
     offlineSignOutConfirm:'離線時做的部分待辦事項變更尚未儲存。現在登出會捨棄這些變更。仍要登出嗎？', tabTranscript:'成績單', trCumGpa:'累計 GPA', trCreditsEarned:'已取得學分', trWithProjected:'含預估成績',
     trSemGpa:'GPA {gpa}', trSemProjected:'預估 {gpa}', trCreditsN:'{n} 學分', trGrade:'成績', trProjected:'預估', trNoGrade:'尚無', trCredits:'學分', trCountsAs:'認列為',
     trCountsNone:'不認列', trMajor:'主修', trMinor:'輔修', trNotChosen:'尚未選擇', trAuto:'最佳配對（{sub}）', trAutoNone:'最佳配對', trOfFour:'{n} / 4', trPlanned:'+{n} 計畫中',
-    trComplete:'已達標', trFieldsHead:'各領域課程', trCore:'核心', trElective:'選修', trRequired:'必修', trUnlisted:'{n} 門課程不在任何開課清單中', trMixesHead:'最佳組合',
+    trComplete:'已達標', trFieldsHead:'各領域課程', trCore:'核心', trElective:'選修', trRequired:'必修', trUnlisted:'{n} 門課程不在任何開課清單中', trMixesHead:'可行的組合',
     trMixLine:'主修 {major}（{a} / 4），輔修 {minor}（{b} / 4）', trMixMove:'{course} 認列為 {sub}', trUseMix:'採用這個組合', trMixInUse:'採用中', trEmpty:'還沒有課程。', trSemOther:'未指定學期',
     impFillGrades:'加入成績', cgBtn:'操作指南', cgPrev:'上一步', cgNext:'下一步', cgDone:'完成', cgStepOf:'{n}/{total}', cgTabsT:'分頁', cgTabsD:'上方的分頁用來切換網站的各個部分。下面一列用來切換每個部分裡的頁面。',
     cgTabsDTouch:'下方的列用來切換網站的各個部分，其餘的在「{more}」裡。上面一列用來切換每個部分裡的頁面。', cgSearchT:'搜尋', cgSearchD:'搜尋可以找到分頁、設定、筆記、文法和待辦。在任何地方按 Ctrl+K（Mac 按 Cmd+K）或 / 都能開啟。',
@@ -19278,6 +19313,7 @@ const STATIC_MAP = {
   hCalExport:'calExportTitle', lblCalExportInclude:'calExportInclude',
   calExportAllBtn:'calExportAll', calExportNoneBtn:'calExportNone', calExportGoBtn:'calExportGo',
   settingsShowTopikLabel:'settingsShowTopikLabel', settingsShowTopikHint:'settingsShowTopikHint',
+  settingsTopikCountdownLabel:'settingsTopikCountdownLabel', settingsTopikCountdownHint:'settingsTopikCountdownHint',
   settingsMessagingLabel:'settingsMessagingLabel', settingsMessagingHint:'settingsMessagingHint',
   settingsMsgBannerLabel:'settingsMsgBannerLabel', settingsMsgBannerHint:'settingsMsgBannerHint', settingsNotifBannerLabel:'settingsNotifBannerLabel', settingsNotifBannerHint:'settingsNotifBannerHint', settingsChecklistSplitLabel:'settingsChecklistSplitLabel', settingsChecklistSplitHint:'settingsChecklistSplitHint',
   settingsPushLabel:'settingsPushLabel',
@@ -19596,7 +19632,7 @@ let hiddenTabs = []; // current user's own hidden top-level/sub tab keys, see TA
 // Expenses was Home's third sub-tab before the Travel tab took it, so a hidden
 // 'calendar.expenditure' is the same choice made about 'travel.expenses'.
 function migrateTabKeys(list){ return Array.from(new Set((list || []).map(k=> k === 'calendar.expenditure' ? 'travel.expenses' : k))); }
-let showTopik = false; // profiles.show_topik -- TOPIK is opt-in, see TOPIK_CAL_EVENTS/ensureTopikEvents
+let showTopik = false; // profiles.show_topik -- TOPIK is opt-in, see topikNext/ensureTopikEvents
 let notifyYonseiBoard = false; // current user's own email-notification opt-in, default off
 let notifyDailyRecapEmail = false;
 let notifyDailyRecapInapp = false;
@@ -22371,6 +22407,7 @@ async function openAccountSettings(){
   renderChecklistSplitChips();
   document.querySelectorAll('.anim-toggle').forEach(cb=>{ cb.checked = animEnabled(cb.dataset.anim); });
   document.getElementById('settingsShowTopikToggle').checked = showTopik;
+  syncTopikCountdownSetting();
   renderRecapPrefsRows();
   renderNotifPrefs();
   renderPushDeviceRow();
@@ -22506,7 +22543,7 @@ const SET_PAGE_CARDS = {
     { key: 'setCapTopBar', sel: ['#settingsStickyTopBarRow'] },
     { key: 'setCapBottomBar', sel: ['#settingsDockGlassRow', '#settingsDockSizeRow'] },
     { from: 'lblAnimations', sel: ['#settingsAnimRow'] },
-    { key: 'setCapCalendar', sel: ['#settingsShowTopikRow'] },
+    { key: 'setCapCalendar', sel: ['#settingsShowTopikRow', '#settingsTopikCountdownRow'] },
     { key: 'setCapTabs', sel: ['#settingsWorkspaceRow', '#manageTabsHeader'] },
   ],
   setGroupNotify: [
@@ -26230,7 +26267,7 @@ function applyGuestUiRestrictions(){
   hide('settingsMessagingRow');
   hide('lblNotifPrefs'); hide('notifPrefsList');
   hide('settingsRecapsHeaderRow'); hide('settingsWeeklyRecapRow'); hide('settingsDailyRecapRow'); hide('recapExtraOptionsWrap');
-  hide('settingsShowTopikRow');
+  hide('settingsShowTopikRow'); hide('settingsTopikCountdownRow');
   hide('settingsEmailChangeWrap'); hide('settingsEmailMsg');
   hide('lblSettingsPasswordSection'); hide('sendPasswordResetBtn'); hide('settingsPasswordMsg');
   hide('lblSettings2fa'); hide('settings2faStatusWrap'); hide('settings2faEnrollPanel'); hide('settings2faBackupPanel'); hide('settings2faButtonsWrap'); hide('settings2faMsg');
@@ -29691,7 +29728,7 @@ function shareKeyAt(target, touch){
   if(el.dataset.ev && shareFindEvent(el.dataset.ev)) return 'event:' + el.dataset.ev + (el.dataset.date ? '|' + el.dataset.date : '');
   return null;
 }
-function shareToast(text, openId){
+function shareToast(text, openId, action){
   let el = document.getElementById('shareToast');
   if(!el){
     el = document.createElement('div');
@@ -29700,12 +29737,13 @@ function shareToast(text, openId){
     el.setAttribute('role', 'status');
     document.body.appendChild(el);
   }
-  el.innerHTML = `<span>${escapeHtml(text)}</span>` + (openId ? `<button type="button" class="share-toast-open">${escapeHtml(t('shareOpenChat'))}</button>` : '');
+  const btn = openId ? t('shareOpenChat') : action ? action.label : '';
+  el.innerHTML = `<span>${escapeHtml(text)}</span>` + (btn ? `<button type="button" class="share-toast-open">${escapeHtml(btn)}</button>` : '');
   const b = el.querySelector('.share-toast-open');
-  if(b) b.addEventListener('click', ()=>{ el.classList.remove('show'); openCircleMessage(openId); });
+  if(b) b.addEventListener('click', ()=>{ el.classList.remove('show'); if(openId) openCircleMessage(openId); else action.run(); });
   el.classList.add('show');
   clearTimeout(el._timer);
-  el._timer = setTimeout(()=> el.classList.remove('show'), 3400);
+  el._timer = setTimeout(()=> el.classList.remove('show'), action ? 6000 : 3400);
 }
 async function shareCopyDraft(draft){
   if(!draft) return;
@@ -36110,14 +36148,16 @@ async function loadAllData(){
   if(GRAMMAR_DATA.some(g => !g.number)){
     GRAMMAR_DATA.slice().sort((a,b)=>a.pattern.localeCompare(b.pattern,'ko')).forEach((g,i)=>{ g.number = i+1; });
   }
-  // Runs on every load, not just the toggle: a NEW exam cycle added to
-  // TOPIK_CAL_EVENTS reaches already-opted-in accounts here. Idempotent
+  // Runs on every load, not just the toggle: the next sitting read from
+  // topik.go.kr reaches already-opted-in accounts here. Idempotent
   // and skips past dates, so the usual load costs zero writes.
   // backfillShortLinks() needs the links AND allJobs/allCourses, so it is the
   // one thing here with a real predecessor. ensureTopikEvents() only needs
   // showTopik and allEvents, both already in, so the two go together.
   await __fileLinksDone;
   await Promise.all([backfillShortLinks(), ensureTopikEvents()]);
+  // The list of sittings, read after the page is up (once a day per device).
+  setTimeout(()=> topikSchedRefresh(), 5000);
   await __vacationsDone;
   undoReapplyPending();
   // In case the Expenses sub-tab is already on screen and showing its
@@ -43602,33 +43642,118 @@ function formatCountdown(target){
   const mins = Math.floor((diff%3600000)/60000);
   return `${days}${t('countdownDaysShort')} ${hours}${t('countdownHoursShort')} ${mins}${t('countdownMinsShort')}`;
 }
-// Both dates are fixed KST wall-clock instants (see TOPIK_REG/TOPIK_TEST
-// above) -- always shown as that same KST time regardless of the viewer's
-// own timezone, just with the date/AM-PM formatting localized.
+// Both dates are KST wall-clock instants, always shown as that same KST time
+// whatever the viewer's own timezone, with the date/AM-PM formatting localized.
 function formatTopikDateTime(d){
   const dateStr = capFirst(d.toLocaleDateString(appLocale(), {month:'short', day:'numeric', year:'numeric', timeZone:'Asia/Seoul'}));
   const hhmm = d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'Asia/Seoul'});
   return `${dateStr} · ${formatTime12h(hhmm)} KST`;
 }
+const topikAt = (day, hhmm)=> new Date(day + 'T' + hhmm + ':00+09:00');
+const topikDay = (day)=> capFirst(topikAt(day, '12:00').toLocaleDateString(appLocale(), {month:'short', day:'numeric', timeZone:'Asia/Seoul'}));
+function topikExams(){
+  if(topikSched === null){
+    try { topikSched = JSON.parse(localStorage.getItem(TOPIK_SCHED_KEY) || 'null') || false; } catch(_){ topikSched = false; }
+  }
+  const ok = (d)=> typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const list = (topikSched && Array.isArray(topikSched.exams) ? topikSched.exams : [])
+    .filter(e=> e && e.kind === 'paper' && ok(e.test) && (!e.regStart || ok(e.regStart)) && (!e.regEnd || ok(e.regEnd)));
+  return (list.length ? list : TOPIK_KNOWN).slice().sort((a, b)=> a.test.localeCompare(b.test));
+}
+// The next test day, and the next sign-up still to come or open now (open to
+// the end of its last day in Korea). Either can be null: topik.go.kr puts up
+// the next year's sittings some weeks before it starts.
+function topikNext(){
+  const now = Date.now(), exams = topikExams();
+  return {
+    test: exams.find(e=> topikAt(e.test, TOPIK_TEST_TIME) > now) || null,
+    reg: exams.find(e=> e.regStart && topikAt(e.regEnd || e.regStart, '23:59') > now) || null,
+  };
+}
+// Read once a day per device while TOPIK is on. A new sitting, or a date
+// moved, makes its events and redraws the card.
+async function topikSchedRefresh(force){
+  if(!showTopik || !tabsShown('study')) return;
+  topikExams();
+  if(!force && topikSched && topikSched.at && Date.now() - Date.parse(topikSched.at) < 86400000) return;
+  try {
+    const res = await fetch(SUPABASE_URL + '/functions/v1/topik-news-signal?schedule=1');
+    const data = res.ok ? await res.json() : null;
+    if(!data || data.error || !Array.isArray(data.exams) || !data.exams.length) return;
+    const before = JSON.stringify(topikExams());
+    topikSched = { exams: data.exams, at: new Date().toISOString() };
+    try { localStorage.setItem(TOPIK_SCHED_KEY, JSON.stringify(topikSched)); } catch(_){}
+    if(JSON.stringify(topikExams()) === before) return;
+    await ensureTopikEvents();
+    renderTopikCountdown();
+    renderCalendarTab();
+  } catch(e){ console.warn('TOPIK dates not read:', e); }
+}
+function topikCountdownOn(){ try { return localStorage.getItem(TOPIK_COUNTDOWN_OFF) !== '1'; } catch(_){ return true; } }
+function syncTopikCountdownSetting(){
+  const cb = document.getElementById('settingsTopikCountdownToggle');
+  if(cb) cb.checked = topikCountdownOn();
+  // The countdown only exists while the TOPIK dates are on.
+  document.getElementById('settingsTopikCountdownRow')?.classList.toggle('hidden', !showTopik || !!guestMode);
+}
 function renderTopikCountdown(){
-  // A Korean exam, so it goes with the Korean tab. The setting stays where it
-  // is: it is also what removes the TOPIK dates and their reminders.
-  const shown = showTopik && tabsShown('study');
+  // A Korean exam, so it goes with the Korean tab. The dates setting stays
+  // where it is: it is also what removes the TOPIK dates and their reminders.
+  const shown = showTopik && tabsShown('study') && topikCountdownOn();
   document.getElementById('topikCountdownCard').classList.toggle('hidden', !shown);
   if(!shown) return;
+  const { test, reg } = topikNext();
+  const nth = (e)=> t('topikNth').replace('{n}', String(e.n));
   const testVal = document.getElementById('topikTestVal');
-  const testCd = formatCountdown(TOPIK_TEST);
-  testVal.textContent = testCd ? testCd : t('examPassed');
-  document.getElementById('topikTestDate').textContent = formatTopikDateTime(TOPIK_TEST);
+  if(test){
+    const at = topikAt(test.test, TOPIK_TEST_TIME);
+    testVal.textContent = formatCountdown(at) || t('examPassed');
+    document.getElementById('topikTestDate').textContent = nth(test) + ' · ' + formatTopikDateTime(at);
+  } else {
+    testVal.textContent = t('topikNotOut');
+    document.getElementById('topikTestDate').textContent = '';
+  }
+  const regLabel = document.getElementById('topikRegLabel'), regVal = document.getElementById('topikRegVal'), regDate = document.getElementById('topikRegDate');
+  if(reg && topikAt(reg.regStart, TOPIK_REG_TIME) > Date.now()){
+    regLabel.textContent = t('regOpensIn');
+    regVal.textContent = formatCountdown(topikAt(reg.regStart, TOPIK_REG_TIME));
+    regDate.textContent = nth(reg) + ' · ' + (reg.regEnd && reg.regEnd !== reg.regStart
+      ? t('topikRegDates').replace('{from}', topikDay(reg.regStart)).replace('{to}', topikDay(reg.regEnd)) : topikDay(reg.regStart));
+  } else if(reg){
+    regLabel.textContent = t('regIsOpen');
+    regVal.textContent = t('topikRegUntil').replace('{date}', topikDay(reg.regEnd || reg.regStart));
+    regDate.textContent = nth(reg);
+  } else {
+    regLabel.textContent = t('topikNextReg');
+    regVal.textContent = t('topikNotOut');
+    regDate.textContent = '';
+  }
   syncTopikLocationInput();
 }
+document.getElementById('topikHideBtn').innerHTML = ICON.minus(18);
+document.getElementById('topikHideBtn').addEventListener('click', ()=>{
+  try { localStorage.setItem(TOPIK_COUNTDOWN_OFF, '1'); } catch(_){}
+  renderTopikCountdown();
+  syncTopikCountdownSetting();
+  shareToast(t('topikHiddenToast'), null, { label: t('hAccountSettings'), run: async ()=>{
+    await openAccountSettings();
+    const sec = document.getElementById('setGroupAppearance');
+    if(sec && !sec.classList.contains('hidden')) openSettingsPage(sec);
+    setTimeout(()=> document.getElementById('settingsTopikCountdownRow')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 400);
+  } });
+});
+document.getElementById('settingsTopikCountdownToggle').addEventListener('change', (e)=>{
+  try { if(e.target.checked) localStorage.removeItem(TOPIK_COUNTDOWN_OFF); else localStorage.setItem(TOPIK_COUNTDOWN_OFF, '1'); } catch(_){}
+  renderTopikCountdown();
+});
 // The venue lives on the TOPIK test EVENT, not on the profile, so it belongs
 // to one sitting: a new cycle creates a new event and starts blank rather
 // than carrying the last venue forward. See topik_test_location_migration.
 function topikTestEvent(){
   if(!currentUser) return null;
-  const testKey = (TOPIK_CAL_EVENTS.find(e=>e.key.indexOf('-test-') !== -1) || {}).key;
-  if(!testKey) return null;
+  const next = topikNext().test;
+  if(!next) return null;
+  const testKey = 'topik-test-' + next.test;
   return (allEvents[currentUser.id] || []).find(ev=>ev.topik_key === testKey) || null;
 }
 function syncTopikLocationInput(){
@@ -43667,7 +43792,11 @@ async function ensureTopikEvents(){
   if(!showTopik || guestMode || !currentUser || !tabsShown('study')) return;
   if(!allEvents[currentUser.id]) allEvents[currentUser.id] = [];
   const mine = allEvents[currentUser.id];
-  for(const te of TOPIK_CAL_EVENTS){
+  const { test, reg } = topikNext();
+  const want = [];
+  if(reg) want.push({ key: 'topik-reg-' + reg.regStart, date: reg.regStart, time: TOPIK_REG_TIME, title: 'TOPIK ' + reg.n + ': Registration opens' });
+  if(test) want.push({ key: 'topik-test-' + test.test, date: test.test, time: TOPIK_TEST_TIME, title: 'TOPIK ' + test.n + ': Test day' });
+  for(const te of want){
     if(new Date(te.date + 'T23:59:59') < new Date()) continue;
     if(mine.some(ev=>ev.topik_key === te.key)) continue;
     const row = {
@@ -43705,7 +43834,9 @@ document.getElementById('settingsShowTopikToggle').addEventListener('change', as
   await supabaseClient.from('profiles').update({ show_topik: showTopik }).eq('id', currentUser.id);
   if(showTopik) await ensureTopikEvents();
   else await removeTopikEvents();
+  syncTopikCountdownSetting();
   renderTopikCountdown();
+  if(showTopik) topikSchedRefresh();
   renderCalendarTab();
 });
 setInterval(()=>{ if(currentUser && activeTab === 'calendar') renderDeadlineList(); }, 30000);
@@ -75842,31 +75973,42 @@ function renderTranscript(){
   const unlisted = items.filter(it=> !it.l && !it.counts_as).length;
   if(unlisted && fieldsOpen) html += `<p class="hint tr-unlisted">${escapeHtml(tCount('trUnlisted', unlisted))}</p>`;
 
-  // The best mixes, when a course could count for more than one subfield.
+  // The mixes, when a course could count for more than one subfield: the
+  // three best as the recommendations, then every other mix that fills both
+  // to 4 behind a fold of its own (10 Dec, a real user: "i could also do ITFM2
+  // PIC1 but that is not listed").
   if(items.some(it=> it.live && it.opts.length > 1)){
     const seen = new Set();
-    const mixes = trPairs(items, field, null, null).filter(m=> m.score > 0 && m.nb > 0).filter(m=>{
+    const all = trPairs(items, field, null, null).filter(m=> m.score > 0 && m.nb > 0).filter(m=>{
       const k = m.A + '|' + m.B;
       if(seen.has(k)) return false;
       seen.add(k);
       return true;
-    }).slice(0, 3);
+    });
+    const mixes = all.slice(0, 3);
+    const more = all.slice(3).filter(m=> m.score === 2 * TR_NEED);
     if(mixes.length){
       // Open by itself only while the best mix is not the one in use.
       const m0 = mixes[0];
       const bestInUse = majorSub === m0.A && minorSub === m0.B && majorCnt.live === m0.na && minorCnt.live === m0.nb;
       const mixesOpen = folds.mixes !== undefined ? folds.mixes : !bestInUse;
-      html += trFoldHead('mixes', mixesOpen, `<span class="tr-h3">${escapeHtml(t('trMixesHead'))}</span>`) + `<div class="tr-mixes"${mixesOpen ? '' : ' hidden'}>`;
-      mixes.forEach((m, i)=>{
+      const mixRow = (m, i)=>{
         const inUse = majorSub === m.A && minorSub === m.B && majorCnt.live === m.na && minorCnt.live === m.nb;
         const moves = m.inA.filter(it=> it.opts.length > 1).map(it=> [it, m.A]).concat(m.inB.filter(it=> it.opts.length > 1).map(it=> [it, m.B]));
-        html += `<div class="tr-mix${inUse ? ' on' : ''}"><div class="tr-mix-main"><strong>${escapeHtml(t('trMixLine').replace('{major}', trSubLabel(m.A)).replace('{a}', String(Math.min(m.na, TR_NEED))).replace('{minor}', trSubLabel(m.B)).replace('{b}', String(Math.min(m.nb, TR_NEED))))}</strong>`
+        return `<div class="tr-mix${inUse ? ' on' : ''}"><div class="tr-mix-main"><strong>${escapeHtml(t('trMixLine').replace('{major}', trSubLabel(m.A)).replace('{a}', String(Math.min(m.na, TR_NEED))).replace('{minor}', trSubLabel(m.B)).replace('{b}', String(Math.min(m.nb, TR_NEED))))}</strong>`
           + (moves.length ? `<span class="hint">${moves.map(([it, s])=> escapeHtml(t('trMixMove').replace('{course}', it.c.title).replace('{sub}', trSubLabel(s)))).join(' · ')}</span>` : '')
           + `</div>` + (inUse ? `<span class="cl-badge added">${escapeHtml(t('trMixInUse'))}</span>` : `<button type="button" class="export-btn tr-mix-use" data-i="${i}" data-tr-focus="mix${i}">${escapeHtml(t('trUseMix'))}</button>`)
           + `</div>`;
-      });
+      };
+      html += trFoldHead('mixes', mixesOpen, `<span class="tr-h3">${escapeHtml(t('trMixesHead'))}</span>`) + `<div class="tr-mixes"${mixesOpen ? '' : ' hidden'}>`;
+      mixes.forEach((m, i)=>{ html += mixRow(m, i); });
+      if(more.length){
+        const moreOpen = !!folds.mixesMore;
+        html += trFoldHead('mixesMore', moreOpen, `<span class="tr-h4">${escapeHtml(t('trMixesMore'))}</span>`, 'tr-fold-sub')
+          + `<div class="tr-mixes tr-mixes-more"${moreOpen ? '' : ' hidden'}>` + more.map((m, i)=> mixRow(m, mixes.length + i)).join('') + `</div>`;
+      }
       html += `</div>`;
-      body._trMixes = mixes;
+      body._trMixes = mixes.concat(more);
     }
   }
   html += `</div>`;
