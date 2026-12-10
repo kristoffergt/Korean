@@ -30019,8 +30019,11 @@ document.addEventListener('click', (e)=>{
   openBrandLightbox(icon);
 });
 document.getElementById('appTitleHome').addEventListener('click', ()=>{
+  // Already on Home's overview: the title takes you to its top instead.
+  const again = !appDataLoading && activeTab === 'calendar' && !document.getElementById('calendarOverviewSection').classList.contains('hidden');
   switchTopLevelTab('calendar');
   switchCalendarSubTab('overview');
+  if(again) scrollTabTop();
 });
 document.getElementById('brandLightboxClose').addEventListener('click', closeBrandLightbox);
 closeOnBackdrop(document.getElementById('brandLightbox'), closeBrandLightbox);
@@ -36307,8 +36310,8 @@ function dockMoreRender(nav, more){
 function dockChoose(btn){
   const key = btn && btn.dataset.tab;
   if(!key) return;
-  if(key !== 'more'){ closeMoreSheet(true); switchTopLevelTab(key); return; }
-  if(btn.dataset.direct){ switchTopLevelTab(btn.dataset.direct); return; }
+  if(key !== 'more'){ const again = !appDataLoading && key === activeTab; closeMoreSheet(true); switchTopLevelTab(key); if(again) scrollTabTop(); return; }
+  if(btn.dataset.direct){ const again = !appDataLoading && btn.dataset.direct === activeTab; switchTopLevelTab(btn.dataset.direct); if(again) scrollTabTop(); return; }
   if(moreSheetOpen) closeMoreSheet(); else openMoreSheet();
 }
 function ensureMoreSheet(){
@@ -38526,10 +38529,20 @@ function switchTopLevelTab(view){
   // The More slot wears the page's mark while you are on one of its pages.
   appSendTabs();
 }
+// The tab you are already on, pressed again, goes back to its top, as the
+// iPhone app's bar does (real-user request, 11 Dec: "if i click a tab im
+// already on, or if i click more than once on gsis thing that takes me back to
+// home, it should scroll to the top"). Gliding, unless motion is off.
+function scrollTabTop(){
+  const still = !animEnabled('ui') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+}
 document.getElementById('tabNav').addEventListener('click', (e)=>{
   const btn = e.target.closest('button');
   if(!btn) return;
+  const again = !appDataLoading && btn.dataset.tab === activeTab;
   switchTopLevelTab(btn.dataset.tab);
+  if(again) scrollTabTop();
 });
 // Home's own sub-tabs (Overview/Calendar) -- same pattern as
 // switchYonseiSubTab/switchJobsSubTab. Deep links and notification
