@@ -5620,6 +5620,28 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .author-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;display:inline-block;}
 /* The Yonsei tab's course list (renderCourseList). */
 .cl-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
+.cl-head-acts{display:flex;align-items:center;gap:8px;}
+.cl-head-icon{color:var(--ink-soft);}
+.cl-head-icon:hover, .cl-head-icon:focus{color:var(--ink);}
+/* The course list at full size (real-user request, 10 Dec: "you should be
+   able to view the course list in a full view"): the same list, moved into a
+   page over everything (#clMove travels between #clHome and #clFullSlot, so
+   every filter, star and the week keep working), with room for each column. */
+.modal-overlay.cl-full{background:var(--paper);padding:0;display:block;}
+.cl-full-body{position:absolute;inset:0;overflow-y:auto;background:var(--paper);overscroll-behavior:contain;
+  padding:calc(env(safe-area-inset-top) + 14px + var(--ios-top-gap, 0px)) clamp(14px, 3vw, 40px) calc(env(safe-area-inset-bottom) + 28px);}
+.cl-full-inner{max-width:1480px;margin:0 auto;}
+.cl-full-head{display:flex;align-items:center;gap:10px;margin:0 0 12px;}
+.cl-full-head h2{flex:1;min-width:0;margin:0;}
+.cl-full-close{background:none;border:none;padding:6px;margin-right:-6px;font-size:18px;line-height:1;color:var(--ink-soft);cursor:pointer;}
+.cl-full-close:hover, .cl-full-close:focus{background:none;color:var(--ink);}
+.cl-full .cl-split.with-plan{grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:24px;}
+.cl-full .cl-plan{top:0;}
+.cl-full .cl-row{grid-template-columns:28px minmax(0,1fr) 170px 110px 132px;gap:12px;}
+.cl-full .cl-title{font-size:14.5px;}
+.cl-full .cl-sub, .cl-full .cl-when{font-size:13px;}
+.cl-full .cl-week{--cl-row:26px;font-size:11px;}
+.cl-full .cl-block{font-size:10.5px;}
 .cl-sems{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px;}
 .cl-sem{border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:600;cursor:pointer;}
 .cl-sem:hover, .cl-sem:focus{background:var(--paper);color:var(--ink);}
@@ -5696,14 +5718,15 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .cl-plan-list .cl-plan-del:hover, .cl-plan-list .cl-plan-del:focus{background:none;color:var(--danger);}
 .cl-add-all{margin-top:10px;width:100%;}
 @media (max-width: 900px){
-  .cl-split.with-plan{grid-template-columns:minmax(0,1fr);}
+  .cl-split.with-plan, .cl-full .cl-split.with-plan{grid-template-columns:minmax(0,1fr);}
   .cl-plan{position:static;order:-1;}
 }
 @media (max-width: 640px){
   .cl-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -4px;padding:1px 4px;}
   .cl-chips::-webkit-scrollbar{display:none;}
   .cl-chip{flex:none;}
-  .cl-row{grid-template-columns:26px minmax(0,1fr) auto;grid-template-areas:"pick main end" "pick when when" "pick fields fields";row-gap:4px;}
+  .cl-full-head h2{font-size:21px;}
+  .cl-row, .cl-full .cl-row{grid-template-columns:26px minmax(0,1fr) auto;grid-template-areas:"pick main end" "pick when when" "pick fields fields";gap:4px 10px;}
   .cl-pick{grid-area:pick;align-self:start;}
   .cl-main{grid-area:main;}
   .cl-when{grid-area:when;}
@@ -7924,11 +7947,13 @@ button.search-clear:active{transform:scale(0.92);}
     </div>
     <div id="yonseiCatalogSection" class="hidden">
     <div class="card">
-      <h2 class="cl-head"><span id="hGsisList"></span><button type="button" class="export-btn" id="clUploadBtn"></button></h2>
+      <h2 class="cl-head"><span id="hGsisList"></span><span class="cl-head-acts"><button type="button" class="linkbtn act-icon cl-head-icon cl-has-rows hidden" id="clFullBtn" data-title-key="clFullView" data-aria-key="clFullView"></button><button type="button" class="linkbtn act-icon cl-head-icon trip-pdf-btn cl-pdf-btn cl-has-rows hidden" id="clPdfBtn" data-title-key="tripPdfBtn" data-aria-key="tripPdfBtn"></button><button type="button" class="export-btn" id="clUploadBtn"></button></span></h2>
       <input type="file" id="clUploadInput" accept="application/pdf,.pdf" hidden>
+      <div id="clHome"><div id="clMove">
       <div class="cl-sems" id="clSemesters"></div>
       <div class="hint hidden" id="clMsg" role="status"></div>
       <div id="clBody"></div>
+      </div></div>
     </div>
     </div>
     <div id="yonseiTranscriptSection" class="hidden">
@@ -9453,6 +9478,18 @@ button.search-clear:active{transform:scale(0.92);}
     <div class="hint" id="wgLockFresh"></div>
     <div class="hint" id="wgLockOptions"></div>
     <button type="button" class="export-btn" id="wgOpenShortcuts"></button>
+  </div>
+</div>
+<div class="modal-overlay hidden cl-full" id="clFullModal" role="dialog" aria-modal="true" aria-labelledby="clFullHead">
+  <div class="cl-full-body" id="clFullBody">
+    <div class="cl-full-inner">
+      <div class="cl-full-head">
+        <h2 id="clFullHead"></h2>
+        <button type="button" class="linkbtn act-icon cl-head-icon trip-pdf-btn cl-pdf-btn" id="clFullPdfBtn" data-title-key="tripPdfBtn" data-aria-key="tripPdfBtn"></button>
+        <button type="button" class="cl-full-close" id="clFullClose" data-close data-title-key="closeNoteBtn" data-aria-key="closeNoteBtn">✕</button>
+      </div>
+      <div id="clFullSlot"></div>
+    </div>
   </div>
 </div>
 <div class="modal-overlay hidden wg-page" id="boardPostModal" role="dialog" aria-modal="true" aria-labelledby="bpHead">
@@ -17735,6 +17772,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    clFullView:'Full view', clPdfMade:'Made on {date}', clPdfFiltered:'Only the courses that match your filters', clPdfCode:'Code', clPdfCourse:'Course', clPdfProf:'Professor', clPdfWhen:'Day and time', clPdfFields:'Fields', clPdfOther:'Other',
     topikHide:'Hide the countdown', topikNth:'TOPIK {n}', topikRegDates:'{from} to {to}', topikRegUntil:'Until {date}', topikNextReg:'Next sign-up', topikNotOut:'Not out yet', topikHiddenToast:'The countdown is hidden. You can show it again in Settings.', settingsTopikCountdownLabel:'Show the TOPIK countdown', settingsTopikCountdownHint:'Shows the next test day and the next sign-up above your calendar. Only on this device.',
     trMixesMore:'Other mixes you can finish',
     tripPdfBtn:'Download as PDF', tripPdfFail:'Could not make the PDF. Try again.', tripPdfOffline:'The PDF needs a connection. Try again when you are online.', pdfItinerary:'Itinerary', pdfTheDays:'The days', pdfTravelDay:'Travel day', pdfTonight:'Tonight', pdfDriver:'For the driver if taking a taxi', pdfFlights:'Flights', pdfStays:'Stays', pdfOthers:'Other bookings', pdfScan:'Scan for the trip as it is now', pdfTodayLive:'This day, as it is now', pdfOsm:'Map data © OpenStreetMap contributors', pdfMadeWith:'Made with Productivity Tracker', pdfInKorea:'Emergency numbers in Korea', pdfPolice:'Police', pdfFire:'Ambulance and fire', pdfTourist:'Tourist helpline in English and other languages', pdfMade:'Made on {date}. The live trip shows every change since then.', pdfDays:'{n} days', pdfDaysOne:'{n} day',
@@ -17895,6 +17933,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. Signing out now throws them away. Sign out anyway?'
   },
   ko: {
+    clFullView:'크게 보기', clPdfMade:'{date}에 만들었어요', clPdfFiltered:'필터에 맞는 과목만 담았어요', clPdfCode:'학수번호', clPdfCourse:'과목명', clPdfProf:'담당 교수', clPdfWhen:'요일·시간', clPdfFields:'분야', clPdfOther:'기타',
     topikHide:'카운트다운 숨기기', topikNth:'제{n}회 TOPIK', topikRegDates:'{from}~{to}', topikRegUntil:'{date}까지', topikNextReg:'다음 접수', topikNotOut:'아직 발표 전', topikHiddenToast:'카운트다운을 숨겼어요. 설정에서 다시 켤 수 있어요.', settingsTopikCountdownLabel:'TOPIK 카운트다운 보기', settingsTopikCountdownHint:'캘린더 위에 다음 시험일과 다음 접수일을 보여 줘요. 이 기기에서만 적용돼요.',
     trMixesMore:'그 밖에 채울 수 있는 조합',
     tripPdfBtn:'PDF로 내려받기', tripPdfFail:'PDF를 만들지 못했어요. 다시 해 보세요.', tripPdfOffline:'PDF는 인터넷에 연결되어 있어야 만들 수 있어요.', pdfItinerary:'여행 일정', pdfTheDays:'날짜별 일정', pdfTravelDay:'이동하는 날', pdfTonight:'오늘 밤 숙소', pdfDriver:'택시를 타면 기사님께 보여 주세요', pdfFlights:'항공편', pdfStays:'숙소', pdfOthers:'기타 예약', pdfScan:'스캔하면 최신 일정을 볼 수 있어요', pdfTodayLive:'이날의 최신 일정', pdfOsm:'지도 데이터 © OpenStreetMap 기여자', pdfMadeWith:'Productivity Tracker로 만들었어요', pdfInKorea:'한국 긴급 전화번호', pdfPolice:'경찰', pdfFire:'구급차·소방', pdfTourist:'관광 안내 전화 (영어 등 여러 언어)', pdfMade:'{date}에 만들었어요. 그 뒤에 바뀐 내용은 온라인 일정에서 볼 수 있어요.', pdfDays:'{n}일',
@@ -18053,6 +18092,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    clFullView:'Xem toàn màn hình', clPdfMade:'Tạo ngày {date}', clPdfFiltered:'Chỉ gồm các môn khớp với bộ lọc của bạn', clPdfCode:'Mã môn', clPdfCourse:'Môn học', clPdfProf:'Giảng viên', clPdfWhen:'Ngày và giờ', clPdfFields:'Lĩnh vực', clPdfOther:'Khác',
     topikHide:'Ẩn đếm ngược', topikNth:'TOPIK lần {n}', topikRegDates:'{from} đến {to}', topikRegUntil:'Đến {date}', topikNextReg:'Đợt đăng ký tới', topikNotOut:'Chưa công bố', topikHiddenToast:'Đã ẩn đếm ngược. Bạn có thể bật lại trong Cài đặt.', settingsTopikCountdownLabel:'Hiện đếm ngược TOPIK', settingsTopikCountdownHint:'Hiện ngày thi và đợt đăng ký tiếp theo phía trên lịch. Chỉ áp dụng trên thiết bị này.',
     trMixesMore:'Các tổ hợp khác bạn có thể hoàn thành',
     tripPdfBtn:'Tải về dạng PDF', tripPdfFail:'Không tạo được PDF. Hãy thử lại.', tripPdfOffline:'Cần có kết nối mạng để tạo PDF.', pdfItinerary:'Lịch trình', pdfTheDays:'Các ngày', pdfTravelDay:'Ngày di chuyển', pdfTonight:'Chỗ ngủ tối nay', pdfDriver:'Đưa tài xế xem khi đi taxi', pdfFlights:'Chuyến bay', pdfStays:'Chỗ ở', pdfOthers:'Đặt chỗ khác', pdfScan:'Quét để xem lịch trình mới nhất', pdfTodayLive:'Ngày này, bản mới nhất', pdfOsm:'Dữ liệu bản đồ © những người đóng góp OpenStreetMap', pdfMadeWith:'Tạo bằng Productivity Tracker', pdfInKorea:'Số khẩn cấp ở Hàn Quốc', pdfPolice:'Cảnh sát', pdfFire:'Cấp cứu và cứu hỏa', pdfTourist:'Đường dây hỗ trợ du lịch (có tiếng Việt, tiếng Anh và nhiều thứ tiếng khác)', pdfMade:'Tạo ngày {date}. Lịch trình trực tuyến có mọi thay đổi sau đó.', pdfDays:'{n} ngày',
@@ -18212,6 +18252,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    clFullView:'全画面で見る', clPdfMade:'{date}に作成', clPdfFiltered:'絞り込みに合う科目だけを載せています', clPdfCode:'科目番号', clPdfCourse:'科目名', clPdfProf:'担当教員', clPdfWhen:'曜日・時間', clPdfFields:'分野', clPdfOther:'その他',
     topikHide:'カウントダウンを隠す', topikNth:'第{n}回TOPIK', topikRegDates:'{from}〜{to}', topikRegUntil:'{date}まで', topikNextReg:'次の申込', topikNotOut:'まだ発表前', topikHiddenToast:'カウントダウンを非表示にしました。設定からまた表示できます。', settingsTopikCountdownLabel:'TOPIKカウントダウンを表示', settingsTopikCountdownHint:'カレンダーの上に次の試験日と次の申込日を表示します。この端末だけの設定です。',
     trMixesMore:'ほかに満たせる組み合わせ',
     tripPdfBtn:'PDFでダウンロード', tripPdfFail:'PDFを作成できませんでした。もう一度お試しください。', tripPdfOffline:'PDFの作成にはインターネット接続が必要です。', pdfItinerary:'旅程', pdfTheDays:'日ごとの予定', pdfTravelDay:'移動日', pdfTonight:'今夜の宿', pdfDriver:'タクシーでは運転手さんへ', pdfFlights:'フライト', pdfStays:'宿泊', pdfOthers:'その他の予約', pdfScan:'読み取ると最新の旅程が見られます', pdfTodayLive:'この日の最新の予定', pdfOsm:'地図データ © OpenStreetMap contributors', pdfMadeWith:'Productivity Trackerで作成', pdfInKorea:'韓国の緊急電話番号', pdfPolice:'警察', pdfFire:'救急・消防', pdfTourist:'観光案内ダイヤル(日本語・英語など)', pdfMade:'{date}に作成。その後の変更はオンラインの旅程で確認できます。', pdfDays:'{n}日間',
@@ -18645,6 +18686,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    clFullView:'全屏查看', clPdfMade:'制作于 {date}', clPdfFiltered:'只列出符合筛选条件的课程', clPdfCode:'课程编号', clPdfCourse:'课程名称', clPdfProf:'授课教师', clPdfWhen:'星期和时间', clPdfFields:'领域', clPdfOther:'其他',
     topikHide:'隐藏倒计时', topikNth:'第{n}届 TOPIK', topikRegDates:'{from}至{to}', topikRegUntil:'截至{date}', topikNextReg:'下次报名', topikNotOut:'尚未公布', topikHiddenToast:'已隐藏倒计时。可以在设置里重新打开。', settingsTopikCountdownLabel:'显示 TOPIK 倒计时', settingsTopikCountdownHint:'在日历上方显示下一次考试日和下一次报名日。只对这台设备有效。',
     trMixesMore:'其他可以完成的组合',
     tripPdfBtn:'下载 PDF', tripPdfFail:'PDF 生成失败，请再试一次。', tripPdfOffline:'生成 PDF 需要联网。', pdfItinerary:'行程', pdfTheDays:'每日行程', pdfTravelDay:'交通日', pdfTonight:'今晚住宿', pdfDriver:'乘出租车时给司机看', pdfFlights:'航班', pdfStays:'住宿', pdfOthers:'其他预订', pdfScan:'扫码查看最新行程', pdfTodayLive:'这一天的最新安排', pdfOsm:'地图数据 © OpenStreetMap 贡献者', pdfMadeWith:'由 Productivity Tracker 制作', pdfInKorea:'韩国紧急电话', pdfPolice:'报警', pdfFire:'急救和火警', pdfTourist:'旅游咨询热线（中文、英语等多种语言）', pdfMade:'制作于 {date}。之后的改动请看在线行程。', pdfDays:'{n} 天',
@@ -19032,6 +19074,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    clFullView:'全螢幕檢視', clPdfMade:'製作於 {date}', clPdfFiltered:'只列出符合篩選條件的課程', clPdfCode:'課程編號', clPdfCourse:'課程名稱', clPdfProf:'授課教師', clPdfWhen:'星期與時間', clPdfFields:'領域', clPdfOther:'其他',
     topikHide:'隱藏倒數', topikNth:'第{n}屆 TOPIK', topikRegDates:'{from}至{to}', topikRegUntil:'截至{date}', topikNextReg:'下次報名', topikNotOut:'尚未公布', topikHiddenToast:'已隱藏倒數。可以在設定裡重新開啟。', settingsTopikCountdownLabel:'顯示 TOPIK 倒數', settingsTopikCountdownHint:'在行事曆上方顯示下一次考試日和下一次報名日。只對這台裝置有效。',
     trMixesMore:'其他可以完成的組合',
     tripPdfBtn:'下載 PDF', tripPdfFail:'無法產生 PDF，請再試一次。', tripPdfOffline:'產生 PDF 需要連上網路。', pdfItinerary:'行程', pdfTheDays:'每日行程', pdfTravelDay:'交通日', pdfTonight:'今晚住宿', pdfDriver:'搭計程車時請給司機看', pdfFlights:'航班', pdfStays:'住宿', pdfOthers:'其他預訂', pdfScan:'掃描查看最新行程', pdfTodayLive:'這一天的最新安排', pdfOsm:'地圖資料 © OpenStreetMap 貢獻者', pdfMadeWith:'由 Productivity Tracker 製作', pdfInKorea:'韓國緊急電話', pdfPolice:'報警', pdfFire:'救護車與消防', pdfTourist:'觀光諮詢專線（中文、英語等多種語言）', pdfMade:'製作於 {date}。之後的更動請看線上行程。', pdfDays:'{n} 天',
@@ -20294,6 +20337,7 @@ const ICON_PATHS = {
   repeat: '<polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path>',
   chevD:  '<polyline points="6 9 12 15 18 9"></polyline>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line>',
+  expand:   '<polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line>',
   /* Two heads: a group chat, beside the plain name of a direct one. */
   lock:   '<rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path>',
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.2-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"></path><circle cx="7.5" cy="11" r="1"></circle><circle cx="10" cy="7" r="1"></circle><circle cx="15" cy="7.5" r="1"></circle>',
@@ -20440,6 +20484,7 @@ const ICON = {
   moveTo:  function(sz){ return svgIcon(ICON_PATHS.moveTo, sz); },
   chevD:   function(sz){ return svgIcon(ICON_PATHS.chevD, sz); },
   download:function(sz){ return svgIcon(ICON_PATHS.download, sz); },
+  expand:  function(sz){ return svgIcon(ICON_PATHS.expand, sz); },
   arrowL:  function(sz){ return svgIcon(ICON_PATHS.arrowL, sz); },
   arrowR:  function(sz){ return svgIcon(ICON_PATHS.arrowR, sz); },
   pageAdd: function(sz){ return svgIcon(ICON_PATHS.pageAdd, sz); },
@@ -25575,6 +25620,7 @@ function closeOnBackdrop(overlay, close){
   });
 }
 const MODAL_CLOSE_BTN = {
+  clFullModal: 'clFullClose',
   wgPicModal: 'wgPicClose',
   widgetGuideModal: 'wgGuideBackBtn',
   boardPostModal: 'bpBackBtn',
@@ -75675,6 +75721,32 @@ function clSay(key, bad, vars){
   el.classList.toggle('hidden', !key);
 }
 
+// The semester's rows through the search and the chips (the list and its PDF).
+function clFilterRows(rows, v, mine, entries){
+  const q = v.q.trim().toLowerCase();
+  return rows.filter(r=>{
+    if(q && ![r.title, r.code, r.section, r.prof_en, r.prof_ko, r.code + '-' + (r.section || '')].join(' ').toLowerCase().includes(q)) return false;
+    if(v.fields.length && !clFieldCodes(r).some(c=> v.fields.includes(c))) return false;
+    if(v.days.length && !clTimes(r).some(x=> v.days.includes(x.day))) return false;
+    if(v.slots.length && !clTimes(r).some(x=> CL_SLOTS.some(([a, b, label])=> v.slots.includes(label) && x.periods.some(p=> p >= a && p <= b)))) return false;
+    const isPick = clPicks.has(clPickKey(r));
+    if(v.picks && !isPick) return false;
+    if(v.clash && !isPick && clStateFor(r, mine) !== 'added' && clClashList(r, entries).length) return false;
+    if(v.taken && clStateFor(r, mine) === 'taken') return false;
+    return true;
+  });
+}
+function clSortRows(list){
+  const valueOf = (r, f)=>{
+    if(f === 'code') return r.code + (r.section || '');
+    if(f === 'title') return (r.title || '').toLowerCase();
+    if(f === 'professor') return clProf(r).toLowerCase();
+    if(f === 'field') return clFieldRank(clFieldCodes(r)[0] || 'zz') * 1000 + (r.sort_index || 0);
+    const tm = clTimes(r)[0];
+    return tm ? (clDayNum(tm.day) || 7) * 100 + Math.min(...tm.periods) : 9999;
+  };
+  return sortRowsBy(list, clSort.levels, valueOf, (a, b)=> (a.sort_index || 0) - (b.sort_index || 0));
+}
 function renderCourseList(){
   const body = document.getElementById('clBody');
   const semRow = document.getElementById('clSemesters');
@@ -75700,6 +75772,7 @@ function renderCourseList(){
   const v = clView();
   const rows = clRowsFor(clSem);
   const mine = clMine();
+  document.querySelectorAll('.cl-has-rows').forEach(b=> b.classList.toggle('hidden', !rows.length));
   const sem = clSplitKey(clSem);
   const picked = rows.filter(r=> clPicks.has(clPickKey(r)));
   // With a pointer the week is always there (pointing at a course previews it
@@ -75714,27 +75787,7 @@ function renderCourseList(){
   const fields = [...fieldSet.keys()].sort((a, b)=> clFieldRank(a) - clFieldRank(b) || a.localeCompare(b));
   const days = CL_DAYS.filter(d=> rows.some(r=> clTimes(r).some(x=> x.day === d)));
 
-  const q = v.q.trim().toLowerCase();
-  let list = rows.filter(r=>{
-    if(q && ![r.title, r.code, r.section, r.prof_en, r.prof_ko, r.code + '-' + (r.section || '')].join(' ').toLowerCase().includes(q)) return false;
-    if(v.fields.length && !clFieldCodes(r).some(c=> v.fields.includes(c))) return false;
-    if(v.days.length && !clTimes(r).some(x=> v.days.includes(x.day))) return false;
-    if(v.slots.length && !clTimes(r).some(x=> CL_SLOTS.some(([a, b, label])=> v.slots.includes(label) && x.periods.some(p=> p >= a && p <= b)))) return false;
-    const isPick = clPicks.has(clPickKey(r));
-    if(v.picks && !isPick) return false;
-    if(v.clash && !isPick && clStateFor(r, mine) !== 'added' && clClashList(r, entries).length) return false;
-    if(v.taken && clStateFor(r, mine) === 'taken') return false;
-    return true;
-  });
-  const valueOf = (r, f)=>{
-    if(f === 'code') return r.code + (r.section || '');
-    if(f === 'title') return (r.title || '').toLowerCase();
-    if(f === 'professor') return clProf(r).toLowerCase();
-    if(f === 'field') return clFieldRank(clFieldCodes(r)[0] || 'zz') * 1000 + (r.sort_index || 0);
-    const tm = clTimes(r)[0];
-    return tm ? (clDayNum(tm.day) || 7) * 100 + Math.min(...tm.periods) : 9999;
-  };
-  list = sortRowsBy(list, clSort.levels, valueOf, (a, b)=> (a.sort_index || 0) - (b.sort_index || 0));
+  const list = clSortRows(clFilterRows(rows, v, mine, entries));
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   if(clPage > totalPages) clPage = totalPages;
   const shown = list.slice((clPage - 1) * PAGE_SIZE, clPage * PAGE_SIZE);
@@ -75977,6 +76030,135 @@ async function clSavePending(){
   } finally {
     if(btn) btn.disabled = false;
     renderCourseList();
+  }
+}
+// ---- The course list at full size, and as a PDF ----
+// Full view: #clMove (the semesters, the message and the list) moves into a
+// page over everything and back when it closes, so the list keeps its one set
+// of ids and everything on it works as it does in the card. Back closes it
+// (it pushes a history entry), and so do Escape and the close mark; inside
+// the iPhone app the bar steps aside for it like for any .modal-overlay.
+var clFullReturn = null;
+function clFullIsOpen(){ const m = document.getElementById('clFullModal'); return !!m && !m.classList.contains('hidden'); }
+function clFullShow(){
+  const m = document.getElementById('clFullModal');
+  if(!m || clFullIsOpen()) return;
+  clGhostClear();
+  clFullReturn = document.activeElement;
+  document.getElementById('clFullHead').textContent = t('hGsisList');
+  document.getElementById('clFullSlot').appendChild(document.getElementById('clMove'));
+  m.classList.remove('hidden');
+  document.getElementById('clFullBody').scrollTop = 0;
+  try { history.pushState({ clFull: 1 }, ''); } catch(e){}
+  renderCourseList();
+  const x = document.getElementById('clFullClose');
+  if(x) x.focus({ preventScroll: true });
+}
+function clFullClose(fromPop){
+  if(!clFullIsOpen()) return;
+  // Closing by hand takes our history entry back off; popstate then closes.
+  if(!fromPop && history.state && history.state.clFull){
+    history.back();
+    setTimeout(()=>{ if(clFullIsOpen()) clFullClose(true); }, 400);
+    return;
+  }
+  clGhostClear();
+  document.getElementById('clHome').appendChild(document.getElementById('clMove'));
+  document.getElementById('clFullModal').classList.add('hidden');
+  renderCourseList();
+  const back = clFullReturn;
+  clFullReturn = null;
+  if(back && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true });
+}
+window.addEventListener('popstate', ()=>{ if(clFullIsOpen()) clFullClose(true); });
+document.getElementById('clFullBtn').innerHTML = ICON.expand(16);
+document.getElementById('clFullBtn').addEventListener('click', clFullShow);
+document.getElementById('clFullClose').addEventListener('click', ()=> clFullClose(false));
+document.querySelectorAll('.cl-pdf-btn').forEach(b=>{ b.innerHTML = ICON.download(16); b.addEventListener('click', clPdfDownload); });
+
+// The PDF: the semester as the list shows it (the search and chips applied,
+// so a filtered list prints as a short plan; nothing filtered, or nothing
+// left after the filters, prints the whole semester), one table per field in
+// the school's field order, each course under its own field (under the
+// field you picked when the chips choose fields), by day and time inside it.
+var clPdfBusy = false;
+function clPdfSemTag(year, term){ return year + '-' + ({ spring: '1', fall: '2' }[term] || term); }
+function clPdfDoc(){
+  const sem = clSplitKey(clSem);
+  const rows = clRowsFor(clSem);
+  if(!sem || !rows.length) return null;
+  const v = clView();
+  const mine = clMine();
+  const picked = rows.filter(r=> clPicks.has(clPickKey(r)));
+  const entries = clWeekEntries(sem, picked, mine);
+  const filtered = clFilterRows(rows, v, mine, entries);
+  const narrowed = clFiltered(v) && filtered.length > 0 && filtered.length < rows.length;
+  const src = narrowed ? filtered : rows;
+  const names = new Map();
+  rows.forEach(r=> (Array.isArray(r.fields) ? r.fields : []).forEach(f=>{
+    if(f && f.code && r.grp && f.role !== 'cross') names.set(f.code, r.grp);
+  }));
+  const wanted = narrowed && v.fields.length ? v.fields : null;
+  const groups = new Map();
+  src.forEach(r=>{
+    const fs = (Array.isArray(r.fields) ? r.fields : []).filter(f=> f && f.code);
+    const own = (fs.find(f=> f.role !== 'cross') || fs[0] || {}).code || '';
+    const key = (wanted && (fs.find(f=> wanted.includes(f.code)) || {}).code) || own;
+    if(!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  });
+  const when = r=>{ const tm = clTimes(r)[0]; return tm ? (clDayNum(tm.day) || 7) * 100 + Math.min(...tm.periods) : 9999; };
+  const ko = currentLang === 'ko';
+  const out = [...groups.entries()]
+    .sort((a, b)=> (a[0] ? 0 : 1) - (b[0] ? 0 : 1) || clFieldRank(a[0]) - clFieldRank(b[0]) || a[0].localeCompare(b[0]))
+    .map(([code, list])=> ({
+      code: code || t('clPdfOther'), name: code ? (names.get(code) || '') : '',
+      rows: list.slice().sort((a, b)=> when(a) - when(b) || (a.code + (a.section || '')).localeCompare(b.code + (b.section || ''))).map(r=>{
+        const state = clStateFor(r, mine);
+        const prof = ko ? (r.prof_ko || r.prof_en || '') : (r.prof_en || r.prof_ko || '');
+        const alt = ko ? (r.prof_ko && r.prof_en ? r.prof_en : '') : (r.prof_en && r.prof_ko ? r.prof_ko : '');
+        return {
+          star: clPicks.has(clPickKey(r)), code: r.code + (r.section ? '-' + r.section : ''), title: impTitleCase(r.title),
+          tag: state === 'added' ? t('clAdded') : state === 'taken' ? t('clTaken') : null,
+          prof, profAlt: alt || null,
+          when: clTimes(r).map(x=>{ const sp = clSpan(x.periods); return clDayShort(x.day) + ' ' + sp.start + '–' + sp.end; }),
+          fields: (Array.isArray(r.fields) ? r.fields : []).filter(f=> f && f.code).map(f=> ({ code: f.code, cross: f.role === 'cross' })),
+        };
+      }),
+    }));
+  const semName = clSemLabel(sem.year, sem.term);
+  const made = new Date().toLocaleDateString(LOCALE_TAGS[currentLang] || 'en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  return {
+    paper: tripPdfPaper(), lang: currentLang, brand: 'Productivity Tracker', logo: tripPdfLogo(),
+    title: t('hGsisList'), sem: semName, sub: semName + ' · ' + tCount('clCount', src.length),
+    made: t('clPdfMade').replace('{date}', made), note: narrowed ? t('clPdfFiltered') : null,
+    fontBase: tripPdfFiles() + '/pdf-fonts/v1/',
+    words: { code: t('clPdfCode'), course: t('clPdfCourse'), prof: t('clPdfProf'), when: t('clPdfWhen'), fields: t('clPdfFields'), starred: t('clPicksOnly'), cross: t('clCross') },
+    groups: out,
+    file: t('hGsisList') + ' ' + clPdfSemTag(sem.year, sem.term) + '.pdf',
+  };
+}
+async function clPdfDownload(){
+  if(clPdfBusy) return;
+  const doc = clPdfDoc();
+  if(!doc) return;
+  clPdfBusy = true;
+  const mark = on=> document.querySelectorAll('.cl-pdf-btn').forEach(b=>{
+    b.classList.toggle('busy', on);
+    if(on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy');
+  });
+  mark(true);
+  try {
+    await loadScriptOnce(TRIP_PDF_SRC);
+    const bytes = await window.TripPdf.courses(doc);
+    // The app turns a download into its share sheet (Files, AirDrop, Print).
+    downloadBlob(new Blob([bytes], { type: 'application/pdf' }), doc.file.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ''));
+  } catch(e){
+    console.error('Course list PDF failed:', e);
+    shareToast(t(offlineNow() ? 'tripPdfOffline' : 'tripPdfFail'));
+  } finally {
+    clPdfBusy = false;
+    mark(false);
   }
 }
 document.getElementById('clUploadBtn').addEventListener('click', ()=> document.getElementById('clUploadInput').click());
@@ -77681,7 +77863,7 @@ function loadQrCode(){
 // code. trip-pdf.js lays it out and loads only on the press. It reads the
 // fonts and the map of Korea (OpenStreetMap data) from Welcome Korea, which
 // keeps them at fixed /v1/ paths for this site too.
-var TRIP_PDF_SRC = 'trip-pdf.js?v=1';
+var TRIP_PDF_SRC = 'trip-pdf.js?v=2';
 var TRIP_PDF_FILES = 'https://welcomekorea.org';
 var tripPdfBusy = false;
 function tripPdfFiles(){

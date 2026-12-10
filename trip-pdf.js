@@ -1207,5 +1207,171 @@
     }
   }
 
-  window.TripPdf = { make: make };
+
+  // ── The GSIS course list ───────────────────────────────────────────────────
+  /*
+   * window.TripPdf.courses(doc) -> Promise<Uint8Array>: the same fonts and
+   * engine as the trip, laid out landscape as one table per field.
+   *
+   * @typedef {Object} CourseListDoc
+   * @property {'A4'|'Letter'} paper
+   * @property {string} lang, brand, fontBase
+   * @property {string|null} logo
+   * @property {string} title             "GSIS course list"
+   * @property {string} sem               "Fall 2026"
+   * @property {string} sub               "Fall 2026 · 48 courses"
+   * @property {string} made              "Made on December 10, 2026"
+   * @property {string|null} note         a line saying the list is filtered, or null
+   * @property {Object<string,string>} words  code, course, prof, when, fields, starred, cross
+   * @property {{code:string, name:string, rows:CourseListRow[]}[]} groups
+   *
+   * @typedef {Object} CourseListRow
+   * @property {boolean} star
+   * @property {string} code, title
+   * @property {string|null} tag          "In my courses" / "Taken"
+   * @property {string|null} prof, profAlt
+   * @property {string[]} when
+   * @property {{code:string, cross:boolean}[]} fields
+   */
+  var GOLD = '#A8790A';
+  var STAR_D = 'M5 .4l1.4 2.9 3.2.5-2.3 2.2.5 3.2L5 7.7 2.2 9.2l.5-3.2L.4 3.8l3.2-.5z';
+  function registerFonts(pdfMake, plan, bufs) {
+    var vfs = {}, fonts = {};
+    plan.files.forEach(function (file, i) {
+      var name = nameOf(file);
+      if (registered[name]) return;
+      var p = 'tripPdf/' + file;
+      vfs[p] = { data: new Uint8Array(bufs[i]) };
+      fonts[name] = { normal: p, bold: p, italics: p, bolditalics: p };
+      registered[name] = true;
+    });
+    if (Object.keys(vfs).length) pdfMake.addVirtualFileSystem(vfs);
+    if (Object.keys(fonts).length) pdfMake.addFonts(fonts);
+  }
+
+  async function courses(doc) {
+    if (!doc || typeof doc !== 'object') throw new Error('Course PDF: no document');
+    doc.groups = doc.groups || [];
+    var fontBase = slash(doc.fontBase);
+    var libP = loadLib();
+    var idx = await limited(function () {
+      return fetch(fontBase + 'index.json').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    }).catch(function (e) { throw new Error('Course PDF: could not load the font list (' + (e && e.message || e) + ')'); });
+    var plan = planFonts(idx, doc);
+    var bufs = await Promise.all(plan.files.map(function (f) { return getFont(fontBase + f); }));
+    var pdfMake = await libP;
+    registerFonts(pdfMake, plan, bufs);
+    var runs = makeFonter(plan);
+    var W = doc.words || {};
+    var base = runs('a', '400')[0].font;
+
+    function T(parts, o) {
+      o = o || {};
+      if (!Array.isArray(parts)) parts = [{ text: parts }];
+      var inl = [];
+      parts.forEach(function (p) {
+        if (!p || (!has(p.text) && !/^ +$/.test(String(p.text || '')))) return;
+        runs(String(p.text), p.w || o.w || '400').forEach(function (r) {
+          var it = { text: r.text, font: r.font };
+          if (p.color) it.color = p.color;
+          if (p.size) it.fontSize = p.size;
+          inl.push(it);
+        });
+      });
+      if (!inl.length || !inl.some(function (x) { return x.text.trim(); })) return null;
+      var n = { text: inl, font: inl[0].font, fontSize: o.size || 9, color: o.color || C.ink, lineHeight: o.lh || 1.25 };
+      ['alignment', 'margin', 'characterSpacing', 'noWrap'].forEach(function (k) { if (o[k] !== undefined) n[k] = o[k]; });
+      if (o.tnum) n.fontFeatures = ['tnum'];
+      return n;
+    }
+    function star(size, extra) {
+      var n = { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="' + STAR_D + '" fill="' + GOLD + '"/></svg>', width: size, height: size, font: base };
+      for (var k in (extra || {})) n[k] = extra[k];
+      return n;
+    }
+    function cell(stack, extra) {
+      var n = { stack: compact(stack) };
+      if (!n.stack.length) n = { text: '' };
+      for (var k in (extra || {})) n[k] = extra[k];
+      return n;
+    }
+
+    var A4 = { width: 841.89, height: 595.28 }, LETTER = { width: 792, height: 612 };
+    var page = doc.paper === 'Letter' ? LETTER : A4;
+    var side = 40, cw = page.width - side * 2;
+    var anyStar = doc.groups.some(function (g) { return g.rows.some(function (r) { return r.star; }); });
+
+    var head = [];
+    var brand = [];
+    if (doc.logo) brand.push({ width: 'auto', stack: [{ image: doc.logo, height: 16 }] });
+    var bt = T(doc.brand, { size: 8, color: C.muted, margin: [doc.logo ? 6 : 0, 3.5, 0, 0] });
+    if (bt) brand.push({ width: '*', stack: [bt] });
+    if (brand.length) head.push({ columns: brand });
+    head.push(T(doc.title, { size: 24, w: '700', lh: 1.15, margin: [0, 14, 0, 0] }));
+    head.push(T(doc.sub, { size: 12, color: C.muted, margin: [0, 3, 0, 0] }));
+    var legend = anyStar ? { width: 'auto', columns: [star(8, { width: 8, margin: [0, 2, 0, 0] }), { width: 'auto', stack: compact([T(W.starred, { size: 8.5, color: C.muted, margin: [4, 0, 0, 0] })]) }] } : null;
+    head.push({ columns: compact([{ width: '*', stack: compact([T(join([doc.made, doc.note]), { size: 8.5, color: C.muted })]) }, legend]), margin: [0, 8, 0, 0] });
+    head.push({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: cw, y2: 0, lineWidth: 0.8, lineColor: C.ink }], margin: [0, 10, 0, 0] });
+
+    var widths = [10, 62, '*', 150, 112, 96];
+    var labels = [W.code, W.course, W.prof, W.when, W.fields];
+    var content = head.slice();
+    doc.groups.forEach(function (g, gi) {
+      var body = [];
+      var named = has(g.name) && g.name !== g.code;
+      body.push([cell([T([{ text: g.code, w: '700' }, { text: named ? '   ' : '' }, { text: named ? g.name : '', color: C.muted, size: 9.5 }], { size: 12.5, lh: 1.2 })], { colSpan: 6, margin: [0, gi ? 16 : 12, 0, 3] }), {}, {}, {}, {}, {}]);
+      body.push([{ text: '' }].concat(labels.map(function (l) { return cell([T(l, { size: 7, color: C.muted, characterSpacing: 0.3 })]); })));
+      g.rows.forEach(function (r) {
+        var fieldRuns = [];
+        (r.fields || []).forEach(function (f, i) {
+          if (i) fieldRuns.push({ text: '  ' });
+          fieldRuns.push({ text: f.code, w: f.cross ? '400' : '700', color: f.cross ? C.muted : C.ink });
+        });
+        var hasCross = (r.fields || []).some(function (f) { return f.cross; });
+        var when = (r.when || []).map(function (w) { return T(w, { size: 8.5, tnum: true }); });
+        var row = [
+          r.star ? star(8, { margin: [0, 2.5, 0, 0] }) : { text: '' },
+          cell([T(r.code, { size: 8.5, tnum: true, noWrap: true })]),
+          cell([T(r.title, { size: 9.5, w: '700', lh: 1.25 }), T(r.tag, { size: 7.5, color: C.muted, margin: [0, 1, 0, 0] })]),
+          cell([T(r.prof, { size: 8.5 }), T(r.profAlt, { size: 8, color: C.muted })]),
+          cell(when.length ? when : [T('–', { size: 8.5, color: C.muted })]),
+          cell([T(fieldRuns, { size: 8, lh: 1.35 }), hasCross ? T(W.cross, { size: 7, color: C.muted }) : null])
+        ];
+        if (r.star) row.forEach(function (c) { c.fillColor = mix(GOLD, 0.08); });
+        body.push(row);
+      });
+      content.push({
+        table: { widths: widths, headerRows: 2, keepWithHeaderRows: 1, dontBreakRows: true, body: body },
+        layout: {
+          hLineWidth: function (i, node) { return i === 2 ? 0.8 : i > 2 && i < node.table.body.length ? 0.4 : 0; },
+          hLineColor: function (i) { return i === 2 ? C.muted : C.hair; },
+          vLineWidth: function () { return 0; },
+          paddingLeft: function (i) { return i === 0 ? 2 : 6; },
+          paddingRight: function (i) { return i === 5 ? 2 : 6; },
+          paddingTop: function (i) { return i < 2 ? 0 : 6; },
+          paddingBottom: function (i) { return i < 2 ? 3 : 6; }
+        }
+      });
+    });
+
+    var foot = join([doc.title, doc.sem]);
+    var def = {
+      pageSize: { width: page.width, height: page.height },
+      pageMargins: [side, 34, side, 42],
+      info: { title: foot, author: str(doc.brand), creator: str(doc.brand), producer: str(doc.brand) },
+      language: doc.lang || 'en',
+      defaultStyle: { font: base, fontSize: 9, color: C.ink, lineHeight: 1.25, lineHeightMode: 'css' },
+      footer: function (cur, total) {
+        return { columns: [
+          { width: '*', stack: compact([T(foot, { size: 7, color: C.muted })]) },
+          { width: 'auto', stack: compact([T(cur + ' / ' + total, { size: 7, color: C.muted, tnum: true })]) }
+        ], margin: [side, 16, side, 0] };
+      },
+      content: compact(content)
+    };
+    var buf = await pdfMake.createPdf(def).getBuffer();
+    return new Uint8Array(buf.buffer ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) : buf);
+  }
+
+  window.TripPdf = { make: make, courses: courses };
 })();
