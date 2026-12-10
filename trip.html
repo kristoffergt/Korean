@@ -129,7 +129,19 @@
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
 
   var app = document.getElementById('app');
-  var slug = location.hash.replace(/^#/, '');
+  // The link is #<slug>, or #<slug>/<YYYY-MM-DD> for one day (the QR on each
+  // day page of the trip's PDF), which opens on that day instead of today.
+  var slug = '', focusDay = '';
+  function readHash(){
+    var h = location.hash.replace(/^#/, '').split('/');
+    slug = h[0] || '';
+    focusDay = /^\d{4}-\d{2}-\d{2}$/.test(h[1] || '') ? h[1] : '';
+  }
+  readHash();
+  function scrollToFocus(){
+    var el = (focusDay && app.querySelector('section[data-day="' + focusDay + '"]')) || document.getElementById('today');
+    if(el) el.scrollIntoView({ block: 'start' });
+  }
   var data = null, loadedAt = 0;
   // Only the newest load counts; an older answer arriving late is dropped.
   var loadSeq = 0, slowTimer = null;
@@ -223,7 +235,7 @@
       });
       marks.sort(function(x, y){ return (x.time || '').localeCompare(y.time || ''); });
       var isToday = day === today;
-      html += '<section class="day' + (isToday ? ' today' : '') + '" style="--day:' + color + '"' + (isToday ? ' id="today"' : '') + '>'
+      html += '<section class="day' + (isToday ? ' today' : '') + '" data-day="' + esc(day) + '" style="--day:' + color + '"' + (isToday ? ' id="today"' : '') + '>'
         + '<h2 class="day-h"><span class="dot" aria-hidden="true"></span>' + esc((n >= 0 ? t('dayN').replace('{n}', n + 1) + ' · ' : '') + dayLabel(day))
         + (isToday ? ' <span class="today-tag">' + esc(t('today')) + '</span>' : '') + '</h2>';
       marks.forEach(function(m){
@@ -268,7 +280,7 @@
       var first = !data;
       data = j;
       render();
-      if(first){ var el = document.getElementById('today'); if(el) el.scrollIntoView({ block: 'start' }); }
+      if(first) scrollToFocus();
     }).catch(function(){
       if(my !== loadSeq) return;
       clearTimeout(slowTimer);
@@ -281,7 +293,12 @@
   document.addEventListener('visibilitychange', function(){
     if(document.visibilityState === 'visible' && data && Date.now() - loadedAt > 60000) load();
   });
-  window.addEventListener('hashchange', function(){ slug = location.hash.replace(/^#/, ''); data = null; load(); });
+  window.addEventListener('hashchange', function(){
+    var was = slug;
+    readHash();
+    if(slug === was && data){ scrollToFocus(); return; }
+    data = null; load();
+  });
   load();
 })();
 </script>
