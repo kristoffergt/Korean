@@ -27054,10 +27054,10 @@ function tourBuild(){
   const add = (o)=> S.push(o);
   add({ k: 'welcome', title: ()=> t('tourWelcomeT'), text: ()=> t('tourWelcomeD') });
   // The top bar.
-  add({ k: 'search', fixed: true, el: ()=> tourEl('appSearchBtn'), title: ()=> t('cgSearchT'), text: ()=> t(touch ? 'cgSearchDTouch' : 'cgSearchD') });
-  if(tourVisible(tourEl('notifBellBtn'))) add({ k: 'bell', fixed: true, el: ()=> tourEl('notifBellBtn'), title: ()=> t('lblNotifBell'), text: ()=> t('tourBellD') });
-  if(tourVisible(tourEl('friendsBtn'))) add({ k: 'circle', fixed: true, el: ()=> tourEl('friendsBtn'), title: ()=> t('tourCircleT'), text: ()=> t('tourCircleD') });
-  add({ k: 'settings', fixed: true, el: ()=> tourVisible(tourEl('whoName')) ? tourEl('whoNameWrap') : tourEl('accountSettingsBtn'), title: ()=> t('tourSettingsT'), text: ()=> t('tourSettingsD') });
+  add({ k: 'search', fixed: true, open: ()=> openAppSearch(), el: ()=> tourEl('appSearchBtn'), title: ()=> t('cgSearchT'), text: ()=> t(touch ? 'cgSearchDTouch' : 'cgSearchD') });
+  if(tourVisible(tourEl('notifBellBtn'))) add({ k: 'bell', fixed: true, open: ()=> tourEl('notifBellBtn').click(), el: ()=> tourEl('notifBellBtn'), title: ()=> t('lblNotifBell'), text: ()=> t('tourBellD') });
+  if(tourVisible(tourEl('friendsBtn'))) add({ k: 'circle', fixed: true, open: ()=> tourEl('friendsBtn').click(), el: ()=> tourEl('friendsBtn'), title: ()=> t('tourCircleT'), text: ()=> t('tourCircleD') });
+  add({ k: 'settings', fixed: true, open: ()=> openAccountSettings(), el: ()=> tourVisible(tourEl('whoName')) ? tourEl('whoNameWrap') : tourEl('accountSettingsBtn'), title: ()=> t('tourSettingsT'), text: ()=> t('tourSettingsD') });
   // How to move between tabs. The app's own bar cannot be lit from the page.
   // In the app the page's own row of pages is lit, the app's bar below it is not.
   if(IN_APP) add({ k: 'tabs', fixed: true, el: ()=> tourVisible(tourEl('subDock')) ? tourEl('subDock') : null, title: ()=> t('cgTabsT'), text: ()=> t('tourAppBarD') });
@@ -27612,13 +27612,17 @@ tourEl('tourNextBtn').addEventListener('click', ()=> tourStep(1));
 tourEl('tourBackBtn').addEventListener('click', ()=> tourStep(-1));
 tourEl('tourCloseBtn').addEventListener('click', ()=> closeTour());
 // Ends the tour on this step's page with your own things on it, the lit
-// part brought into view (or, in the bars, given the focus).
+// part brought into view (or, in the bars, given the focus). A step about one
+// of the bar's buttons opens it (real-user request, 11 Dec: "when i click try
+// it here, shouldnt it open these things? like search and circle etc"); on the
+// next tick, or the click that pressed Try it here closes the panel again.
 function tourTry(){
   const st = tourState;
   if(!st) return;
   const step = st.steps[st.i];
   closeTour({ stay: true });
   try { if(step.go) step.go(); } catch(_){}
+  if(step.open){ setTimeout(()=>{ try { step.open(); } catch(_){} }, 0); return; }
   let els = null;
   try { els = step.el ? step.el() : null; } catch(_){}
   els = (Array.isArray(els) ? els : [els]).filter(tourVisible);
