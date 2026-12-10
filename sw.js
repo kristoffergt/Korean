@@ -255,7 +255,9 @@ function pushDate(iso, lang) {
   const parts = String(iso).split('-');
   if (parts.length !== 3) return String(iso);
   // Year first in Korean, Japanese and Chinese, as the page writes it.
-  return ['ko', 'ja', 'zh-Hans', 'zh-Hant'].includes(lang) ? parts[0] + '/' + parts[1] + '/' + parts[2] : parts[2] + '/' + parts[1] + '/' + parts[0];
+  if (['ko', 'ja', 'zh-Hans', 'zh-Hant'].includes(lang)) return parts[0] + '/' + parts[1] + '/' + parts[2];
+  // German writes the day first with dots.
+  return lang === 'de' ? parts[2] + '.' + parts[1] + '.' + parts[0] : parts[2] + '/' + parts[1] + '/' + parts[0];
 }
 
 function pushText(n, i18n) {
@@ -273,7 +275,7 @@ function pushText(n, i18n) {
   // A reminder written to the app: what it said, then the time it was for.
   // localeTag mirrors LOCALE_TAGS in index.html.
   if (n.type === 'pt_reminder') {
-    const localeTag = ({ ko: 'ko-KR', ja: 'ja-JP', vi: 'vi-VN', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' })[lang] || 'en-US';
+    const localeTag = ({ ko: 'ko-KR', ja: 'ja-JP', vi: 'vi-VN', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW', fr: 'fr-FR', de: 'de-DE', es: 'es-ES', id: 'id-ID', ms: 'ms-MY' })[lang] || 'en-US';
     let time = '';
     try { if (p.at) time = new Date(p.at).toLocaleTimeString(localeTag, { hour: '2-digit', minute: '2-digit' }); } catch (_) {}
     const word = s.ptReminderTitle || 'Reminder';

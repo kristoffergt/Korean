@@ -1,10 +1,10 @@
 import Foundation
 
-/// The app's and the widgets' own words, in the page's six languages. The
+/// The app's and the widgets' own words, in the page's eleven languages. The
 /// page's language decides (it is sent over the bridge and stored with the
 /// widgets' data); before the page has said, the phone's own.
 enum L10n {
-    static let languages = ["en", "ko", "vi", "ja", "zh-hans", "zh-hant"]
+    static let languages = ["en", "ko", "vi", "ja", "zh-hans", "zh-hant", "fr", "de", "es", "id", "ms"]
 
     /// The page sends "zh-Hans"; everything here compares lower case.
     static func lang(_ code: String?) -> String {
@@ -23,6 +23,11 @@ enum L10n {
         case "ja": return Locale(identifier: "ja_JP")
         case "zh-hans": return Locale(identifier: "zh_CN")
         case "zh-hant": return Locale(identifier: "zh_TW")
+        case "fr": return Locale(identifier: "fr_FR")
+        case "de": return Locale(identifier: "de_DE")
+        case "es": return Locale(identifier: "es_ES")
+        case "id": return Locale(identifier: "id_ID")
+        case "ms": return Locale(identifier: "ms_MY")
         default: return Locale(identifier: "en_US")
         }
     }
@@ -35,16 +40,22 @@ enum L10n {
         case "ja": return more[key]?.0 ?? row.0
         case "zh-hans": return more[key]?.1 ?? row.0
         case "zh-hant": return more[key]?.2 ?? row.0
+        case "fr": return five[key]?.0 ?? row.0
+        case "de": return five[key]?.1 ?? row.0
+        case "es": return five[key]?.2 ?? row.0
+        case "id": return five[key]?.3 ?? row.0
+        case "ms": return five[key]?.4 ?? row.0
         default: return row.0
         }
     }
 
     /// A word with a number in it: `key` is the plural ("{n} days left"),
-    /// `key + "One"` the singular, used for exactly 1. Only English inflects;
-    /// Korean, Vietnamese, Japanese and Chinese have one form, the same text
-    /// in both entries.
+    /// `key + "One"` the singular, used for 1 (and for 0 in French, which
+    /// counts zero as singular). English, French, German and Spanish inflect;
+    /// the other languages have one form, the same text in both entries.
     static func count(_ key: String, _ n: Int, _ lang: String) -> String {
-        let form = n == 1 && table[key + "One"] != nil ? key + "One" : key
+        let one = n == 1 || (n == 0 && lang.lowercased() == "fr")
+        let form = one && table[key + "One"] != nil ? key + "One" : key
         return t(form, lang).replacingOccurrences(of: "{n}", with: String(n))
     }
 
@@ -288,5 +299,119 @@ enum L10n {
         "booksYear": ("今年{n}冊読了", "今年读完 {n} 本", "今年讀完 {n} 本"),
         "booksYearOne": ("今年{n}冊読了", "今年读完 {n} 本", "今年讀完 {n} 本"),
         "booksQueue": ("積読{n}冊", "待读 {n} 本", "待讀 {n} 本"),
+    ]
+
+    /// French, German, Spanish, Indonesian and Malay, by the same keys (10 Dec).
+    private static let five: [String: (String, String, String, String, String)] = [
+        "ok": ("OK", "OK", "Aceptar", "OK", "OK"),
+        "cancel": ("Annuler", "Abbrechen", "Cancelar", "Batal", "Batal"),
+        "offlineTitle": ("Vous êtes hors ligne", "Du bist offline", "Estás sin conexión", "Anda sedang offline", "Anda di luar talian"),
+        "offlineBody": ("Vérifiez votre connexion et réessayez.", "Überprüfe deine Verbindung und versuche es erneut.", "Revisa tu conexión y vuelve a intentarlo.", "Periksa koneksi Anda, lalu coba lagi.", "Semak sambungan anda dan cuba lagi."),
+        "retry": ("Réessayer", "Erneut versuchen", "Reintentar", "Coba lagi", "Cuba lagi"),
+        "lockTitle": ("Verrouillé", "Gesperrt", "Bloqueado", "Terkunci", "Dikunci"),
+        "unlock": ("Déverrouiller", "Entsperren", "Desbloquear", "Buka kunci", "Buka kunci"),
+        "lockReason": ("Déverrouiller l'app", "App entsperren", "Desbloquear la app", "Buka kunci aplikasi", "Buka kunci apl"),
+        "open": ("Ouvrir", "Öffnen", "Abrir", "Buka", "Buka"),
+        "openInSafari": ("Ouvrir dans Safari", "In Safari öffnen", "Abrir en Safari", "Buka di Safari", "Buka dalam Safari"),
+        "copyLink": ("Copier le lien", "Link kopieren", "Copiar enlace", "Salin tautan", "Salin pautan"),
+        "share": ("Partager", "Teilen", "Compartir", "Bagikan", "Kongsi"),
+        "wUpNextName": ("À suivre", "Als Nächstes", "A continuación", "Berikutnya", "Seterusnya"),
+        "wUpNextDesc": ("Ce mois-ci et ce qui vous attend.", "Dieser Monat und was bald ansteht.", "Este mes y lo que viene.", "Bulan ini dan yang akan datang.", "Bulan ini dan apa yang akan datang."),
+        "wWeekName": ("Semaine", "Woche", "Semana", "Minggu", "Minggu"),
+        "wWeekDesc": ("Votre semaine, jour par jour.", "Deine Woche, Tag für Tag.", "Tu semana, día a día.", "Minggu Anda, hari demi hari.", "Minggu anda, hari demi hari."),
+        "wDayName": ("Jour", "Tag", "Día", "Hari", "Hari"),
+        "wDayDesc": ("Les événements et tâches du jour, dans l'ordre.", "Heutige Termine und Aufgaben der Reihe nach.", "Los eventos y tareas de hoy, en orden.", "Acara dan tugas hari ini secara berurutan.", "Acara dan tugasan hari ini mengikut urutan."),
+        "wMonthName": ("Cinq semaines", "Fünf Wochen", "Cinco semanas", "Lima minggu", "Lima minggu"),
+        "wMonthDesc": ("La semaine dernière et les quatre suivantes.", "Letzte Woche und die vier danach.", "La semana pasada y las cuatro siguientes.", "Minggu lalu dan empat minggu berikutnya.", "Minggu lalu dan empat minggu seterusnya."),
+        "wTodoName": ("Tâches", "Aufgaben", "Tareas", "Tugas", "Tugasan"),
+        "wTodoDesc": ("Une de vos listes de tâches.", "Eine deiner Aufgabenlisten.", "Una de tus listas de tareas.", "Salah satu daftar tugas Anda.", "Salah satu senarai tugasan anda."),
+        "wYearName": ("Année", "Jahr", "Año", "Tahun", "Tahun"),
+        "wYearDesc": ("La part de l'année déjà écoulée.", "Wie viel vom Jahr schon vorbei ist.", "Cuánto del año ha pasado ya.", "Berapa persen tahun ini sudah berlalu.", "Berapa peratus tahun ini sudah berlalu."),
+        "wStudyName": ("Aujourd'hui", "Heute", "Hoy", "Hari ini", "Hari ini"),
+        "wStudyDesc": ("Votre temps d'étude et ce qu'il reste à faire aujourd'hui.", "Deine Lernzeit und was heute noch zu tun ist.", "Tu tiempo de estudio y lo que te queda por hacer hoy.", "Waktu belajar dan sisa tugas hari ini.", "Masa belajar dan baki tugasan hari ini."),
+        "wOverviewName": ("Vue d'ensemble", "Übersicht", "Resumen", "Ringkasan", "Ringkasan"),
+        "wOverviewDesc": ("Votre mois, ce qui vous attend, votre semaine et vos listes de tâches sur une seule page.", "Dein Monat, was als Nächstes kommt, deine Woche und deine Aufgabenlisten auf einen Blick.", "Tu mes, lo que viene, tu semana y tus listas de tareas en una sola página.", "Bulan Anda, yang berikutnya, minggu Anda, dan daftar tugas dalam satu halaman.", "Bulan anda, yang seterusnya, minggu anda dan senarai tugasan dalam satu halaman."),
+        "listToday": ("Aujourd'hui", "Heute", "Hoy", "Hari ini", "Hari ini"),
+        "listTomorrow": ("Demain", "Morgen", "Mañana", "Besok", "Esok"),
+        "listWeek": ("Cette semaine", "Diese Woche", "Esta semana", "Minggu ini", "Minggu ini"),
+        "listMonth": ("Ce mois-ci", "Dieser Monat", "Este mes", "Bulan ini", "Bulan ini"),
+        "listYear": ("Cette année", "Dieses Jahr", "Este año", "Tahun ini", "Tahun ini"),
+        "listUpcoming": ("À venir", "Demnächst", "Próximamente", "Mendatang", "Akan datang"),
+        "upcoming": ("À suivre", "Als Nächstes", "A continuación", "Berikutnya", "Seterusnya"),
+        "allDay": ("toute la journée", "ganztägig", "todo el día", "sepanjang hari", "sepanjang hari"),
+        "allDayLong": ("Toute la journée", "Ganztägig", "Todo el día", "Sepanjang hari", "Sepanjang hari"),
+        "today": ("Aujourd'hui", "Heute", "Hoy", "Hari ini", "Hari ini"),
+        "tomorrow": ("Demain", "Morgen", "Mañana", "Besok", "Esok"),
+        "more": ("+{n} autres", "+{n} weitere", "+{n} más", "+{n} lainnya", "+{n} lagi"),
+        "nothingNext": ("Rien à venir", "Nichts steht an", "Nada a la vista", "Belum ada agenda", "Tiada acara akan datang"),
+        "nothingToday": ("Rien de prévu aujourd'hui", "Heute nichts geplant", "Nada previsto para hoy", "Tidak ada rencana hari ini", "Tiada rancangan hari ini"),
+        "listEmpty": ("Rien ici", "Nichts hier", "No hay nada", "Belum ada apa-apa", "Tiada apa-apa di sini"),
+        "allDone": ("Tout est fait", "Alles erledigt", "Todo hecho", "Semua selesai", "Semua selesai"),
+        "todosLeft": ("Encore {n} tâches", "Noch {n} Aufgaben", "Quedan {n} tareas", "{n} tugas lagi", "{n} tugasan lagi"),
+        "todosLeftOne": ("Encore {n} tâche", "Noch {n} Aufgabe", "Queda {n} tarea", "{n} tugas lagi", "{n} tugasan lagi"),
+        "studied": ("Étudié aujourd'hui", "Heute gelernt", "Estudiado hoy", "Belajar hari ini", "Belajar hari ini"),
+        "goalOf": ("sur {g}", "von {g}", "de {g}", "dari {g}", "daripada {g}"),
+        "yearGone": ("Année écoulée à {p} %", "{p} % des Jahres vorbei", "Ha pasado el {p} % del año", "{p}% tahun ini sudah berlalu", "{p}% tahun ini sudah berlalu"),
+        "daysLeft": ("{n} jours restants", "Noch {n} Tage", "Quedan {n} días", "{n} hari lagi", "{n} hari lagi"),
+        "daysLeftOne": ("{n} jour restant", "Noch {n} Tag", "Queda {n} día", "{n} hari lagi", "{n} hari lagi"),
+        "openApp": ("Ouvrez l'app pour charger votre journée", "Öffne die App, um deinen Tag zu laden", "Abre la app para cargar tu día", "Buka aplikasi untuk memuat agenda Anda", "Buka apl untuk memuatkan jadual anda"),
+        "signIn": ("Connectez-vous dans l'app", "Melde dich in der App an", "Inicia sesión en la app", "Masuk di aplikasi", "Log masuk dalam apl"),
+        "chooseList": ("Liste", "Liste", "Lista", "Daftar", "Senarai"),
+        "wTripName": ("Programme du jour", "Plan für heute", "El plan de hoy", "Rencana hari ini", "Rancangan hari ini"),
+        "wTripDesc": ("Les étapes du jour, cochées au fil des visites.", "Die heutigen Stopps deiner Reise, abgehakt, sobald du dort warst.", "Las paradas de hoy en tu viaje, marcadas a medida que las visitas.", "Persinggahan hari ini di perjalanan Anda, dicentang saat dikunjungi.", "Persinggahan hari ini dalam perjalanan anda, ditanda apabila dilawati."),
+        "wCountName": ("Avant le départ", "Reise-Countdown", "Cuenta atrás", "Hitung mundur", "Kiraan detik"),
+        "wCountDesc": ("Les jours avant votre prochain voyage, sur son image de couverture.", "Die Tage bis zu deiner nächsten Reise, auf ihrem Titelbild.", "Los días que faltan para tu próximo viaje, sobre su imagen de portada.", "Hari menuju perjalanan berikutnya, di atas foto sampulnya.", "Hari menjelang perjalanan seterusnya, di atas gambar muka depannya."),
+        "tripNone": ("Aucun voyage prévu", "Keine Reise geplant", "No hay viajes previstos", "Belum ada perjalanan", "Tiada perjalanan dirancang"),
+        "tripStartsIn": ("Départ dans {n} jours", "Beginnt in {n} Tagen", "Empieza en {n} días", "Mulai dalam {n} hari", "Bermula dalam {n} hari"),
+        "tripStartsInOne": ("Départ demain", "Beginnt morgen", "Empieza mañana", "Mulai besok", "Bermula esok"),
+        "tripDayOf": ("Jour {n} sur {total}", "Tag {n} von {total}", "Día {n} de {total}", "Hari {n} dari {total}", "Hari {n} daripada {total}"),
+        "tripEnded": ("Ce voyage est terminé", "Diese Reise ist vorbei", "Este viaje ha terminado", "Perjalanan ini sudah selesai", "Perjalanan ini sudah tamat"),
+        "tripNext": ("Ensuite", "Als Nächstes", "Siguiente", "Berikutnya", "Seterusnya"),
+        "tripDirections": ("Itinéraire", "Route", "Cómo llegar", "Rute", "Arah"),
+        "tripAllVisited": ("Tout ce qui était prévu aujourd'hui a été visité.", "Alle Stopps für heute sind besucht.", "Ya has visitado todo lo previsto para hoy.", "Semua rencana hari ini sudah dikunjungi.", "Semua rancangan hari ini sudah dilawati."),
+        "tripNothingToday": ("Rien de prévu aujourd'hui.", "Für heute ist nichts geplant.", "No hay nada previsto para hoy.", "Tidak ada rencana hari ini.", "Tiada rancangan untuk hari ini."),
+        "tripMarkVisited": ("Marquer comme visité", "Als besucht markieren", "Marcar como visitado", "Tandai sudah dikunjungi", "Tanda sebagai dilawati"),
+        "tripVisited": ("Visité", "Besucht", "Visitado", "Sudah dikunjungi", "Dilawati"),
+        "tripDays": ("jours", "Tage", "días", "hari", "hari"),
+        "tripDaysOne": ("jour", "Tag", "día", "hari", "hari"),
+        "wClassesName": ("Cours", "Kurse", "Clases", "Kelas", "Kelas"),
+        "wClassesDesc": ("Votre prochain cours, ceux du jour et l'emploi du temps de la semaine.", "Dein nächster Kurs, die Kurse von heute und der Wochenplan.", "Tu próxima clase, las de hoy y el horario de la semana.", "Kelas berikutnya, kelas hari ini, dan jadwal minggu ini.", "Kelas seterusnya, kelas hari ini dan jadual minggu ini."),
+        "wJobsName": ("Emplois", "Jobs", "Empleos", "Pekerjaan", "Kerjaya"),
+        "wJobsDesc": ("Où en sont vos candidatures, ou les offres du CDC qui expirent en premier.", "Wo deine Bewerbungen stehen oder die CDC-Stellen, die am frühesten enden.", "Cómo van tus candidaturas o las ofertas del CDC que cierran antes.", "Status lamaran Anda, atau lowongan CDC yang paling cepat ditutup.", "Status permohonan anda, atau jawatan kosong CDC yang paling hampir tutup."),
+        "wReadingName": ("Lecture", "Lesen", "Lectura", "Bacaan", "Bacaan"),
+        "wReadingDesc": ("Les livres que vous lisez et où vous en êtes.", "Die Bücher, die du gerade liest, und wie weit du bist.", "Los libros que estás leyendo y cuánto llevas.", "Buku yang sedang Anda baca dan progresnya.", "Buku yang sedang anda baca dan sejauh mana anda sudah sampai."),
+        "classNext": ("Prochain cours", "Nächster Kurs", "Próxima clase", "Kelas berikutnya", "Kelas seterusnya"),
+        "classNow": ("Maintenant", "Jetzt", "Ahora", "Sekarang", "Sekarang"),
+        "classUntil": ("Jusqu'à {t}", "Bis {t}", "Hasta las {t}", "Sampai {t}", "Hingga {t}"),
+        "classInMin": ("Dans {n} min", "In {n} Min.", "En {n} min", "{n} menit lagi", "{n} minit lagi"),
+        "classInMinOne": ("Dans {n} min", "In {n} Min.", "En {n} min", "{n} menit lagi", "{n} minit lagi"),
+        "classesNone": ("Aucun cours cette semaine", "Diese Woche keine Kurse", "No hay clases esta semana", "Tidak ada kelas minggu ini", "Tiada kelas minggu ini"),
+        "classesBegin": ("Début des cours le {d}", "Kurse ab {d}", "Las clases empiezan el {d}", "Kelas mulai {d}", "Kelas bermula {d}"),
+        "classesWeek": ("Cette semaine", "Diese Woche", "Esta semana", "Minggu ini", "Minggu ini"),
+        "classesNextWeek": ("Semaine prochaine", "Nächste Woche", "Semana que viene", "Minggu depan", "Minggu depan"),
+        "examMid": ("Partiel", "Zwischenprüfung", "Parcial", "UTS", "Ujian pertengahan"),
+        "examFin": ("Examen final", "Abschlussprüfung", "Final", "UAS", "Peperiksaan akhir"),
+        "jobsTitle": ("Candidatures", "Bewerbungen", "Candidaturas", "Lamaran", "Permohonan"),
+        "jobsActive": ("en cours", "aktiv", "activas", "aktif", "aktif"),
+        "jobsNone": ("Aucune candidature", "Noch keine Bewerbungen", "Aún no hay candidaturas", "Belum ada lamaran", "Belum ada permohonan"),
+        "jobApplied": ("Envoyée", "Beworben", "Enviada", "Terkirim", "Dimohon"),
+        "jobInterview": ("Entretien", "Vorstellungsgespräch", "Entrevista", "Wawancara", "Temu duga"),
+        "jobAssignment": ("Test pratique", "Aufgabe", "Prueba práctica", "Tugas seleksi", "Tugasan penilaian"),
+        "jobOffer": ("Offre", "Angebot", "Oferta", "Tawaran", "Tawaran"),
+        "jobRejected": ("Refusée", "Abgelehnt", "Rechazada", "Ditolak", "Ditolak"),
+        "boardTitle": ("Date limite proche", "Endet bald", "Cierran pronto", "Segera ditutup", "Hampir tutup"),
+        "boardNone": ("Aucune date limite proche", "Nichts endet bald", "Nada cierra pronto", "Tidak ada yang segera ditutup", "Tiada yang hampir tutup"),
+        "boardOff": ("Les offres d'emploi font partie de l'espace Yonsei.", "Die Jobbörse gehört zum Yonsei-Bereich.", "La bolsa de empleo forma parte del espacio de Yonsei.", "Papan lowongan ada di ruang kerja Yonsei.", "Papan jawatan ada dalam ruang kerja Yonsei."),
+        "closesToday": ("Clôture aujourd'hui", "Endet heute", "Cierra hoy", "Tutup hari ini", "Tutup hari ini"),
+        "closesTomorrow": ("Clôture demain", "Endet morgen", "Cierra mañana", "Tutup besok", "Tutup esok"),
+        "closesIn": ("Clôture dans {n} jours", "Endet in {n} Tagen", "Cierra en {n} días", "Tutup dalam {n} hari", "Tutup dalam {n} hari"),
+        "inDays": ("{n} jours", "{n} Tage", "{n} días", "{n} hari", "{n} hari"),
+        "readingTitle": ("Lecture", "Lesen", "Lectura", "Bacaan", "Bacaan"),
+        "readingNone": ("Aucun livre en cours", "Gerade kein Buch", "Ningún libro en curso", "Belum ada bacaan", "Tiada buku sedang dibaca"),
+        "pageOf": ("p. {p} sur {n}", "S. {p} von {n}", "pág. {p} de {n}", "hlm. {p} dari {n}", "hlm. {p} daripada {n}"),
+        "pageAt": ("p. {p}", "S. {p}", "pág. {p}", "hlm. {p}", "hlm. {p}"),
+        "booksYear": ("{n} livres terminés cette année", "{n} Bücher dieses Jahr gelesen", "{n} libros terminados este año", "{n} buku selesai tahun ini", "{n} buku selesai tahun ini"),
+        "booksYearOne": ("{n} livre terminé cette année", "{n} Buch dieses Jahr gelesen", "{n} libro terminado este año", "{n} buku selesai tahun ini", "{n} buku selesai tahun ini"),
+        "booksQueue": ("{n} à lire", "{n} noch zu lesen", "{n} por leer", "{n} belum dibaca", "{n} belum dibaca"),
     ]
 }
