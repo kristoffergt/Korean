@@ -62,7 +62,7 @@
     gu: '#9D9586', osm: '#8A8577', minor: '#E2D9C6', casing: '#D3C6AA', tile: '#E4E5EE'
   };
   var CW = 523;
-  var SEP = ' · ';
+  var SEP = ' | ';
 
   var STOP_D = 'M8 1.1a4.9 4.9 0 0 0-4.9 4.9c0 3.6 4.2 8.4 4.4 8.6a.7.7 0 0 0 1 0c.2-.2 4.4-5 4.4-8.6A4.9 4.9 0 0 0 8 1.1zm0 6.8a1.9 1.9 0 1 1 0-3.8 1.9 1.9 0 0 1 0 3.8z';
   var PLANE_D = 'M2.2 8.9 1.3 6.3l1.6-.5 1.7 1.5 2.6-.7-2.5-4.3 1.9-.5 3.9 3.9 2.4-.6a1.4 1.4 0 0 1 .7 2.7L3.9 11.1a1 1 0 0 1-1.2-.7z';
@@ -1219,7 +1219,7 @@
    * @property {string|null} logo
    * @property {string} title             "GSIS course list"
    * @property {string} sem               "Fall 2026"
-   * @property {string} sub               "Fall 2026 · 48 courses"
+   * @property {string} sub               "Fall 2026 | 48 courses"
    * @property {string} made              "Made on December 10, 2026"
    * @property {string|null} note         a line saying the list is filtered, or null
    * @property {Object<string,string>} words  code, course, prof, when, fields, starred, cross

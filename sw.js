@@ -279,7 +279,7 @@ function pushText(n, i18n) {
     let time = '';
     try { if (p.at) time = new Date(p.at).toLocaleTimeString(localeTag, { hour: '2-digit', minute: '2-digit' }); } catch (_) {}
     const word = s.ptReminderTitle || 'Reminder';
-    return p.text ? { title: p.text, body: [word, time].filter(Boolean).join(' \u00b7 ') } : { title: word, body: time };
+    return p.text ? { title: p.text, body: [word, time].filter(Boolean).join(' | ') } : { title: word, body: time };
   }
   if (n.type === 'link_accepted' && p.name && s.linkAcceptedTpl) {
     return { title: s.linkAcceptedTpl.replace('{name}', p.name), body: n.body || '' };

@@ -106,7 +106,7 @@ export function pushText(n: PushRow, s: Record<string, string>, lang: string, tz
       if (p.at) time = new Date(p.at).toLocaleTimeString(localeTag, { hour: "2-digit", minute: "2-digit", ...(tz ? { timeZone: tz } : {}) });
     } catch { /* no time then */ }
     const word = s.ptReminderTitle || "Reminder";
-    return p.text ? { title: p.text, body: [word, time].filter(Boolean).join(" · ") } : { title: word, body: time };
+    return p.text ? { title: p.text, body: [word, time].filter(Boolean).join(" | ") } : { title: word, body: time };
   }
   if (n.type === "link_accepted" && p.name && s.linkAcceptedTpl) {
     return { title: s.linkAcceptedTpl.replace("{name}", p.name), body: n.body || "" };
