@@ -1001,6 +1001,11 @@ button.oauth-btn{width:100%;display:flex;align-items:center;justify-content:cent
 button.oauth-btn:hover{background:rgba(127,127,127,0.16);color:var(--ink);}
 button.oauth-btn:disabled{opacity:0.65;cursor:default;}
 button.oauth-btn svg{flex:none;width:17px;height:17px;}
+/* Each mark in the same slot at the left and the label centred in the whole
+   button, so the marks line up whatever the label's length (real-user report,
+   11 Dec, about the Google and Apple buttons: "it's also not aligned"). */
+button.oauth-btn{padding-left:46px;padding-right:46px;}
+button.oauth-btn > svg{position:absolute;left:18px;top:50%;margin-top:-8.5px;}
 /* "Last used": the way THIS device last signed in, a small tag sitting on the
    top edge of that button (the provider's, or Sign in for a password).
    Neutral, since it says what happened rather than what to press. */
@@ -3350,6 +3355,9 @@ body.tour-chat-lift #chatDock{translate:0 calc(-1 * var(--tour-lift, 0px));trans
 #chatDock.chat-full{top:var(--chat-vv-top,0px);bottom:auto;left:0;right:0;
   height:var(--chat-vv-h,100dvh);z-index:940;align-items:stretch;gap:0;}
 #chatDock.chat-full #chatLauncher{display:none;}
+/* Only with the app itself on screen: never over sign-in, the two-step code,
+   the account restore, choosing a name or a shared page. */
+body:has(#appScreen.hidden) #chatDock{display:none !important;}
 /* WITH THE KEYBOARD UP (real-user report, 27 Oct, with a screenshot: "this
    part is extremely messed up"). The dock is sized to the visual viewport,
    which ends at the top of the keyboard -- and on iOS 26 the keyboard and its
@@ -24917,6 +24925,13 @@ async function signOutOrExitGuest(){
   document.getElementById('guestBanner').classList.add('hidden');
   document.getElementById('appScreen').classList.add('hidden');
   document.getElementById('authScreen').classList.remove('hidden');
+  // The address goes back to the bare page: Settings closed with the session
+  // but its ?settings stayed, so the sign-in screen showed it and the next
+  // sign-in could open Settings again (real-user report, 11 Dec, with a
+  // screenshot). The chat bubble goes with the account (it stayed, and
+  // answered presses, on the sign-in screen).
+  try { history.replaceState({}, '', location.pathname); } catch(e){}
+  updateChatDockVisibility();
 }
 // Signing out on purpose takes this account's offline copy of the to-dos
 // with it (a shared computer keeps nothing). To-do changes that have not
