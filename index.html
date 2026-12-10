@@ -5833,6 +5833,28 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 .cl-badge.taken{background:color-mix(in srgb, var(--ink) 8%, transparent);color:var(--ink-soft);}
 .cl-badge.added{background:var(--on-soft);color:var(--on);}
 .cl-pager{margin-top:10px;}
+/* The page bar's row: page buttons at the left, the one-list switch on its
+   own at the right end (10 Dec: "on the right (like not right next to the
+   other buttons)"); on a phone it drops under the pages, still at the right. */
+.cl-pager-row{display:flex;align-items:flex-start;flex-wrap:wrap;gap:0 12px;}
+.cl-pager-row .cl-pager:empty{display:none;}
+.cl-flow-btn{margin:10px 0 0 auto;padding:6px 12px;white-space:nowrap;}
+.cl-flow-ico{display:none;}
+/* A phone shows the mark alone, so it fits at the right end of the page
+   buttons' own line (the words stay as its title and label). */
+@media (max-width: 640px){
+  .cl-pager-row{flex-wrap:nowrap;align-items:center;}
+  .cl-pager-row .cl-pager{min-width:0;}
+  .cl-flow-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;padding:5px 7px;min-width:32px;}
+  .cl-flow-ico{display:inline-flex;}
+  .cl-flow-word{display:none;}
+}
+/* CL VIEW: the PDF's pages, drawn by pdf.js, white sheets on the page. */
+.cl-pv-inner{max-width:940px;}
+.cl-pv-pages{display:flex;flex-direction:column;align-items:center;gap:18px;}
+.cl-pv-page{display:block;width:100%;height:auto;background:#fff;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.10);}
+body.dark .cl-pv-page{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.5);}
+.cl-pv-pages > .skeleton, .cl-pv-pages > [class*="skel"]{width:100%;}
 .cl-reset{display:block;margin-top:12px;}
 .cl-plan{position:sticky;top:calc(var(--sticky-top, 90px) + 10px);border:1px solid var(--line);border-radius:14px;padding:12px 12px 14px;background:var(--paper);}
 .cl-plan-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;}
@@ -8056,7 +8078,7 @@ button.search-clear:active{transform:scale(0.92);}
     </div>
     <div id="yonseiCatalogSection" class="hidden">
     <div class="card">
-      <h2 class="cl-head"><span id="hGsisList"></span><span class="cl-head-acts"><button type="button" class="linkbtn act-icon cl-head-icon cl-has-rows hidden" id="clFullBtn" data-title-key="clFullView" data-aria-key="clFullView"></button><button type="button" class="linkbtn act-icon cl-head-icon trip-pdf-btn cl-pdf-btn cl-has-rows hidden" id="clPdfBtn" data-title-key="tripPdfBtn" data-aria-key="tripPdfBtn"></button><button type="button" class="export-btn" id="clUploadBtn"></button></span></h2>
+      <h2 class="cl-head"><span id="hGsisList"></span><span class="cl-head-acts"><button type="button" class="linkbtn act-icon cl-head-icon cl-has-rows hidden" id="clFullBtn" data-title-key="clFullView" data-aria-key="clFullView"></button><button type="button" class="linkbtn act-icon cl-head-icon cl-view-btn cl-has-rows hidden" id="clViewBtn" data-title-key="clPdfView" data-aria-key="clPdfView"></button><button type="button" class="linkbtn act-icon cl-head-icon trip-pdf-btn cl-pdf-btn cl-has-rows hidden" id="clPdfBtn" data-title-key="tripPdfBtn" data-aria-key="tripPdfBtn"></button><button type="button" class="export-btn" id="clUploadBtn"></button></span></h2>
       <input type="file" id="clUploadInput" accept="application/pdf,.pdf" hidden>
       <div id="clHome"><div id="clMove">
       <div class="cl-sems" id="clSemesters"></div>
@@ -9625,10 +9647,24 @@ button.search-clear:active{transform:scale(0.92);}
     <div class="cl-full-inner">
       <div class="cl-full-head">
         <h2 id="clFullHead"></h2>
+        <button type="button" class="linkbtn act-icon cl-head-icon cl-view-btn" id="clFullViewBtn" data-title-key="clPdfView" data-aria-key="clPdfView"></button>
         <button type="button" class="linkbtn act-icon cl-head-icon trip-pdf-btn cl-pdf-btn" id="clFullPdfBtn" data-title-key="tripPdfBtn" data-aria-key="tripPdfBtn"></button>
         <button type="button" class="cl-full-close" id="clFullClose" data-close data-title-key="closeNoteBtn" data-aria-key="closeNoteBtn">✕</button>
       </div>
       <div id="clFullSlot"></div>
+    </div>
+  </div>
+</div>
+<!-- The course list's PDF, looked at here instead of downloaded (see CL VIEW). -->
+<div class="modal-overlay hidden cl-full" id="clPdfViewModal" role="dialog" aria-modal="true" aria-labelledby="clPdfViewHead">
+  <div class="cl-full-body" id="clPdfViewBody">
+    <div class="cl-full-inner cl-pv-inner">
+      <div class="cl-full-head">
+        <h2 id="clPdfViewHead"></h2>
+        <button type="button" class="linkbtn act-icon cl-head-icon trip-pdf-btn cl-pdf-btn" id="clPdfViewPdfBtn" data-title-key="tripPdfBtn" data-aria-key="tripPdfBtn"></button>
+        <button type="button" class="cl-full-close" id="clPdfViewClose" data-close data-title-key="closeNoteBtn" data-aria-key="closeNoteBtn">✕</button>
+      </div>
+      <div class="cl-pv-pages" id="clPdfViewPages"></div>
     </div>
   </div>
 </div>
@@ -17912,6 +17948,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    clPdfView:'View as PDF', clOneList:'Show as one list', clInPages:'Show in pages',
     setSearchPh:'Search settings',
     tipJarTitle:'Tip jar', tipJarOpen:'Leave a tip', tipJarLead:'{app} is free and made by one person. If it helps you, a tip keeps it going.', tipJarKakao:'Send with KakaoPay', tipJarScan:'Scan with your phone', tipJarBank:'Bank transfer', tipJarBankName:'Bank', tipJarAccount:'Account number', tipJarHolder:'Account holder', tipJarCopied:'Copied',
     settingsSchoolDatesLabel:'Show school dates', settingsSchoolDatesHint:'Shows the GSIS academic calendar beside your own dates, with registration, add and drop, exam weeks and holidays. Only on this device.',
@@ -18075,6 +18112,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. Signing out now throws them away. Sign out anyway?'
   },
   ko: {
+    clPdfView:'PDF로 보기', clOneList:'한 목록으로 보기', clInPages:'페이지로 나눠 보기',
     setSearchPh:'설정 검색',
     tipJarTitle:'후원하기', tipJarOpen:'후원하기', tipJarLead:'{app}는 무료이고 한 사람이 만들어요. 도움이 됐다면 작은 후원이 큰 힘이 돼요.', tipJarKakao:'카카오페이로 보내기', tipJarScan:'휴대폰으로 스캔', tipJarBank:'계좌 이체', tipJarBankName:'은행', tipJarAccount:'계좌번호', tipJarHolder:'예금주', tipJarCopied:'복사했어요',
     settingsSchoolDatesLabel:'학사 일정 보기', settingsSchoolDatesHint:'GSIS 학사 일정을 캘린더에 보여 줘요. 수강 신청, 정정 기간, 시험 주간, 공휴일이 나와요. 이 기기에서만 적용돼요.',
@@ -18236,6 +18274,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    clPdfView:'Xem dạng PDF', clOneList:'Xem thành một danh sách', clInPages:'Xem theo trang',
     setSearchPh:'Tìm trong cài đặt',
     tipJarTitle:'Ủng hộ', tipJarOpen:'Ủng hộ tác giả', tipJarLead:'{app} miễn phí và do một người làm. Nếu nó giúp ích cho bạn, một chút ủng hộ sẽ giúp ứng dụng tiếp tục.', tipJarKakao:'Gửi qua KakaoPay', tipJarScan:'Quét bằng điện thoại', tipJarBank:'Chuyển khoản', tipJarBankName:'Ngân hàng', tipJarAccount:'Số tài khoản', tipJarHolder:'Chủ tài khoản', tipJarCopied:'Đã sao chép',
     settingsSchoolDatesLabel:'Hiện lịch học vụ', settingsSchoolDatesHint:'Hiện lịch học vụ của GSIS bên cạnh lịch của bạn, gồm đăng ký môn, thời gian thêm và rút môn, tuần thi và ngày lễ. Chỉ áp dụng trên thiết bị này.',
@@ -18398,6 +18437,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    clPdfView:'PDFで見る', clOneList:'1つのリストで表示', clInPages:'ページごとに表示',
     setSearchPh:'設定を検索',
     tipJarTitle:'チップを送る', tipJarOpen:'チップを送る', tipJarLead:'{app}は無料で、ひとりで作っています。役に立っていたら、チップが続ける力になります。', tipJarKakao:'カカオペイで送る', tipJarScan:'スマホで読み取る', tipJarBank:'銀行振込', tipJarBankName:'銀行', tipJarAccount:'口座番号', tipJarHolder:'口座名義', tipJarCopied:'コピーしました',
     settingsSchoolDatesLabel:'学年暦を表示', settingsSchoolDatesHint:'GSISの学年暦をカレンダーに表示します。履修登録、追加・取消期間、試験週、祝日が入ります。この端末だけの設定です。',
@@ -18834,6 +18874,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    clPdfView:'以 PDF 查看', clOneList:'显示为一个列表', clInPages:'分页显示',
     setSearchPh:'搜索设置',
     tipJarTitle:'打赏', tipJarOpen:'打赏一下', tipJarLead:'{app} 是免费的，由一个人开发。如果它对你有帮助，打赏一点能让它继续做下去。', tipJarKakao:'用 KakaoPay 发送', tipJarScan:'用手机扫码', tipJarBank:'银行转账', tipJarBankName:'银行', tipJarAccount:'账号', tipJarHolder:'户名', tipJarCopied:'已复制',
     settingsSchoolDatesLabel:'显示校历', settingsSchoolDatesHint:'在你的日程旁边显示 GSIS 校历，包括选课、加退选、考试周和假日。只对这台设备有效。',
@@ -19224,6 +19265,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    clPdfView:'以 PDF 檢視', clOneList:'顯示為一個列表', clInPages:'分頁顯示',
     setSearchPh:'搜尋設定',
     tipJarTitle:'贊助', tipJarOpen:'贊助一下', tipJarLead:'{app} 是免費的，由一個人開發。如果它對你有幫助，一點贊助能讓它繼續做下去。', tipJarKakao:'用 KakaoPay 傳送', tipJarScan:'用手機掃描', tipJarBank:'銀行轉帳', tipJarBankName:'銀行', tipJarAccount:'帳號', tipJarHolder:'戶名', tipJarCopied:'已複製',
     settingsSchoolDatesLabel:'顯示校曆', settingsSchoolDatesHint:'在你的行程旁邊顯示 GSIS 校曆，包括選課、加退選、考試週和假日。只對這台裝置有效。',
@@ -19615,6 +19657,7 @@ const I18N = {
     
   },
   fr: {
+    clPdfView:'Voir en PDF', clOneList:'Afficher en une seule liste', clInPages:'Afficher par pages',
     setSearchPh:'Rechercher dans les réglages',
     settingsSchoolDatesLabel:'Afficher les dates scolaires', settingsSchoolDatesHint:'Affiche le calendrier universitaire de la GSIS à côté de vos dates : inscriptions, ajout et abandon de cours, semaines d\'examens et jours fériés. Uniquement sur cet appareil.', clFullView:'Vue complète', clPdfMade:'Créé le {date}', clPdfFiltered:'Seulement les cours qui correspondent à vos filtres', clPdfCode:'Code',
     clPdfCourse:'Cours', clPdfProf:'Enseignant', clPdfWhen:'Jour et heure', clPdfFields:'Domaines', clPdfOther:'Autre', topikHide:'Masquer le compte à rebours',
@@ -19991,6 +20034,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    clPdfView:'Als PDF ansehen', clOneList:'Alles in einer Liste', clInPages:'Seitenweise anzeigen',
     setSearchPh:'Einstellungen durchsuchen',
     settingsSchoolDatesLabel:'Uni-Termine anzeigen', settingsSchoolDatesHint:'Zeigt den Studienkalender der GSIS neben deinen eigenen Terminen, mit Anmeldung, Kurswechsel, Prüfungswochen und Feiertagen. Nur auf diesem Gerät.', clFullView:'Vollansicht', clPdfMade:'Erstellt am {date}', clPdfFiltered:'Nur die Kurse, die zu deinen Filtern passen', clPdfCode:'Code',
     clPdfCourse:'Kurs', clPdfProf:'Dozent', clPdfWhen:'Tag und Uhrzeit', clPdfFields:'Fachbereiche', clPdfOther:'Sonstiges', topikHide:'Countdown ausblenden',
@@ -20367,6 +20411,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    clPdfView:'Ver en PDF', clOneList:'Ver en una sola lista', clInPages:'Ver por páginas',
     setSearchPh:'Buscar en los ajustes',
     settingsSchoolDatesLabel:'Mostrar las fechas académicas', settingsSchoolDatesHint:'Muestra el calendario académico de la GSIS junto a tus fechas, con matrícula, altas y bajas, semanas de exámenes y festivos. Solo en este dispositivo.', clFullView:'Vista completa', clPdfMade:'Creado el {date}', clPdfFiltered:'Solo los cursos que coinciden con tus filtros', clPdfCode:'Código',
     clPdfCourse:'Curso', clPdfProf:'Profesor', clPdfWhen:'Día y hora', clPdfFields:'Áreas', clPdfOther:'Otros', topikHide:'Ocultar la cuenta atrás',
@@ -20743,6 +20788,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    clPdfView:'Lihat sebagai PDF', clOneList:'Tampilkan sebagai satu daftar', clInPages:'Tampilkan per halaman',
     setSearchPh:'Cari pengaturan',
     settingsSchoolDatesLabel:'Tampilkan tanggal kampus', settingsSchoolDatesHint:'Menampilkan kalender akademik GSIS di samping tanggal Anda sendiri, termasuk pendaftaran, tambah dan batal mata kuliah, minggu ujian, dan hari libur. Hanya di perangkat ini.', clFullView:'Tampilan penuh', clPdfMade:'Dibuat pada {date}', clPdfFiltered:'Hanya mata kuliah yang cocok dengan filter Anda', clPdfCode:'Kode',
     clPdfCourse:'Mata kuliah', clPdfProf:'Dosen', clPdfWhen:'Hari dan jam', clPdfFields:'Bidang', clPdfOther:'Lainnya', topikHide:'Sembunyikan hitung mundur',
@@ -21111,6 +21157,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    clPdfView:'Lihat sebagai PDF', clOneList:'Papar sebagai satu senarai', clInPages:'Papar mengikut halaman',
     setSearchPh:'Cari tetapan',
     settingsSchoolDatesLabel:'Tunjukkan tarikh universiti', settingsSchoolDatesHint:'Menunjukkan kalendar akademik GSIS di sebelah tarikh anda sendiri, termasuk pendaftaran, tambah dan gugur kursus, minggu peperiksaan dan cuti. Hanya pada peranti ini.', clFullView:'Paparan penuh', clPdfMade:'Dibuat pada {date}', clPdfFiltered:'Hanya kursus yang sepadan dengan penapis anda', clPdfCode:'Kod',
     clPdfCourse:'Kursus', clPdfProf:'Pensyarah', clPdfWhen:'Hari dan masa', clPdfFields:'Bidang', clPdfOther:'Lain-lain', topikHide:'Sembunyikan kiraan detik',
@@ -22539,6 +22586,9 @@ const ICON_PATHS = {
   glass:   '<path d="M5 4h14l-7 8z"></path><path d="M12 12v8"></path><path d="M8 20h8"></path>',
   bag:     '<path d="M5 8h14l-1 13H6z"></path><path d="M9 8V6a3 3 0 0 1 6 0v2"></path>',
   tree:    '<path d="M12 3 6 12h3l-3 5h12l-3-5h3z"></path><path d="M12 17v4"></path>',
+  // One continuous list (a bulleted list) and pages (two sheets side by side).
+  oneList: '<path d="M9 5h11"></path><path d="M9 10h11"></path><path d="M9 15h11"></path><path d="M9 20h11"></path><path d="M4.5 5h.01"></path><path d="M4.5 10h.01"></path><path d="M4.5 15h.01"></path><path d="M4.5 20h.01"></path>',
+  pagesTwo: '<rect x="3" y="4.5" width="7.5" height="15" rx="1.5"></rect><rect x="13.5" y="4.5" width="7.5" height="15" rx="1.5"></rect>',
   walk:    '<circle cx="13" cy="4.5" r="1.6"></circle><path d="M9.5 21l2-6"></path><path d="M15 21l-1.8-5.2-2.5-2.3 1.1-5 2.8 2.4 3 .6"></path><path d="M10.8 8.4 7.6 10.8v3.4"></path>'
 };
 const ICON = {
@@ -22636,7 +22686,9 @@ const ICON = {
   wrapFront:     function(sz){ return svgIcon(ICON_PATHS.wrapFront, sz); },
   share:   function(sz){ return svgIcon(ICON_PATHS.share, sz); },
   lock:    function(sz){ return svgIcon(ICON_PATHS.lock, sz); },
-  comment: function(sz){ return svgIcon(ICON_PATHS.comment, sz); }
+  comment: function(sz){ return svgIcon(ICON_PATHS.comment, sz); },
+  oneList: function(sz){ return svgIcon(ICON_PATHS.oneList, sz); },
+  pagesTwo: function(sz){ return svgIcon(ICON_PATHS.pagesTwo, sz); }
 };
 // ---- Dropdown and fold chevrons ----
 // Every control that opens a menu or a fold carries the same chevron: it
@@ -28019,6 +28071,7 @@ function closeOnBackdrop(overlay, close){
   });
 }
 const MODAL_CLOSE_BTN = {
+  clPdfViewModal: 'clPdfViewClose',
   clFullModal: 'clFullClose',
   wgPicModal: 'wgPicClose',
   widgetGuideModal: 'wgGuideBackBtn',
@@ -78049,6 +78102,10 @@ var clPicks = new Set();    // 'YYYY-term|CODE|SEC'
 var clSem = null;           // the semester on screen, 'YYYY-term'
 var clPending = null;       // { year, term, rows } read from a PDF and not saved yet
 var clPage = 1;
+// One continuous list instead of pages (real-user request, 10 Dec: "a button
+// down here that makes this table a continuous list instead of a table with
+// pages"). Per device, like the other display choices; absent = pages.
+var clOneList = (function(){ try { return localStorage.getItem('clOneList_v1') === '1'; } catch(e){ return false; } })();
 const CL_TERM_NUM = { spring: 1, summer: 2, fall: 3, winter: 4 };
 const CL_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const CL_SLOTS = [[1, 3, '9:00\u201312:00'], [4, 6, '12:00\u201315:00'], [7, 9, '15:00\u201318:00'], [10, 14, '18:00\u201321:00']];
@@ -78317,9 +78374,9 @@ function renderCourseList(){
   const days = CL_DAYS.filter(d=> rows.some(r=> clTimes(r).some(x=> x.day === d)));
 
   const list = clSortRows(clFilterRows(rows, v, mine, entries));
-  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const totalPages = clOneList ? 1 : Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   if(clPage > totalPages) clPage = totalPages;
-  const shown = list.slice((clPage - 1) * PAGE_SIZE, clPage * PAGE_SIZE);
+  const shown = clOneList ? list : list.slice((clPage - 1) * PAGE_SIZE, clPage * PAGE_SIZE);
 
   const chip = (kind, value, label, on, title)=>
     `<button type="button" class="cl-chip tap-word${on ? ' on' : ''}" data-kind="${kind}" data-v="${escapeHtml(value)}" aria-pressed="${on ? 'true' : 'false'}"${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(label)}</button>`;
@@ -78363,7 +78420,7 @@ function renderCourseList(){
     + `<div class="cl-split${showPlan ? ' with-plan' : ''}"><div class="cl-list-col">`
     + `<div class="cl-count">${escapeHtml(tCount('clCount', list.length))}</div>`
     + `<div class="cl-list">${shown.length ? shown.map(rowHtml).join('') : '<div class="empty">\u2013</div>'}</div>`
-    + `<div class="cl-pager"></div>`
+    + `<div class="cl-pager-row"><div class="cl-pager"></div>${list.length > PAGE_SIZE ? `<button type="button" class="page-btn cl-flow-btn" title="${escapeHtml(t(clOneList ? 'clInPages' : 'clOneList'))}" aria-label="${escapeHtml(t(clOneList ? 'clInPages' : 'clOneList'))}"><span class="cl-flow-ico">${clOneList ? ICON.pagesTwo(16) : ICON.oneList(16)}</span><span class="cl-flow-word">${escapeHtml(t(clOneList ? 'clInPages' : 'clOneList'))}</span></button>` : ''}</div>`
     + (clFiltered(v) ? `<button type="button" class="linkbtn cl-reset">${escapeHtml(t('clShowAll'))}</button>` : '')
     + `</div>` + (showPlan ? clPlanHtml(picked, mine, sem, rows) : '') + `</div>`;
 
@@ -78395,6 +78452,18 @@ function renderCourseList(){
   const reset = body.querySelector('.cl-reset');
   if(reset) reset.addEventListener('click', ()=> commitView({ q: '', fields: [], days: [], slots: [], picks: false, clash: false, taken: false }));
   renderPaginationBar(body.querySelector('.cl-pager'), clPage, totalPages, p=>{ clPage = p; renderCourseList(); });
+  const flow = body.querySelector('.cl-flow-btn');
+  if(flow) flow.addEventListener('click', ()=>{
+    clOneList = !clOneList;
+    try { clOneList ? localStorage.setItem('clOneList_v1', '1') : localStorage.removeItem('clOneList_v1'); } catch(e){}
+    clPage = 1;
+    renderCourseList();
+    // Back to pages, the list is short again: keep the switch where the
+    // pointer is, so the reader is not left below an empty stretch of page.
+    const again = document.querySelector('#clMove .cl-flow-btn');
+    if(again && !clOneList) again.scrollIntoView({ block: 'nearest' });
+    if(again) again.focus({ preventScroll: true });
+  });
   const byKey = new Map(rows.map(r=> [clPickKey(r), r]));
   body.querySelectorAll('.cl-row').forEach(row=>{
     const r = byKey.get(row.dataset.k);
@@ -78599,11 +78668,87 @@ function clFullClose(fromPop){
   clFullReturn = null;
   if(back && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true });
 }
-window.addEventListener('popstate', ()=>{ if(clFullIsOpen()) clFullClose(true); });
+window.addEventListener('popstate', ()=>{ if(clFullIsOpen() && !(history.state && history.state.clFull)) clFullClose(true); });
 document.getElementById('clFullBtn').innerHTML = ICON.expand(16);
 document.getElementById('clFullBtn').addEventListener('click', clFullShow);
 document.getElementById('clFullClose').addEventListener('click', ()=> clFullClose(false));
 document.querySelectorAll('.cl-pdf-btn').forEach(b=>{ b.innerHTML = ICON.download(16); b.addEventListener('click', clPdfDownload); });
+
+/* CL VIEW: the course list's PDF looked at here (real-user request, 10 Dec:
+   "we have a download button for the pdf of course list, but it should be
+   possible to also just open that course listing"). The same file the
+   download makes, drawn page by page by pdf.js (already used to read listing
+   PDFs), on a page over everything like Full view: no new window, so it
+   works the same on a computer, a phone and in the iPhone app. Back, Escape
+   and the close mark close it; it can sit on top of Full view. */
+var clViewReturn = null, clViewRun = 0;
+function clViewIsOpen(){ const m = document.getElementById('clPdfViewModal'); return !!m && !m.classList.contains('hidden'); }
+async function clViewShow(){
+  const m = document.getElementById('clPdfViewModal');
+  if(!m || clViewIsOpen()) return;
+  const doc = clPdfDoc();
+  if(!doc) return;
+  clGhostClear();
+  clViewReturn = document.activeElement;
+  document.getElementById('clPdfViewHead').textContent = doc.title + ' · ' + doc.sem;
+  const pages = document.getElementById('clPdfViewPages');
+  showSkeleton(pages, 'page');
+  m.classList.remove('hidden');
+  document.getElementById('clPdfViewBody').scrollTop = 0;
+  try { history.pushState({ clView: 1 }, ''); } catch(e){}
+  const x = document.getElementById('clPdfViewClose');
+  if(x) x.focus({ preventScroll: true });
+  const run = ++clViewRun;
+  const live = ()=> run === clViewRun && clViewIsOpen();
+  try {
+    await Promise.all([loadScriptOnce(TRIP_PDF_SRC), needPdfJs()]);
+    const bytes = await window.TripPdf.courses(doc);
+    if(!live()) return;
+    // A copy: pdf.js hands its buffer to its worker, which empties ours.
+    const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(bytes) }).promise;
+    if(!live()) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const wide = Math.max(320, pages.clientWidth || 900);
+    let first = true;
+    for(let n = 1; n <= pdf.numPages; n++){
+      const page = await pdf.getPage(n);
+      if(!live()) return;
+      const base = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: wide * dpr / base.width });
+      const c = document.createElement('canvas');
+      c.className = 'cl-pv-page';
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      c.style.aspectRatio = c.width + ' / ' + c.height;
+      c.setAttribute('role', 'img');
+      c.setAttribute('aria-label', doc.title + ' · ' + doc.sem + ' · ' + n + ' / ' + pdf.numPages);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      if(!live()) return;
+      if(first){ pages.innerHTML = ''; first = false; }
+      pages.appendChild(c);
+    }
+    try { pdf.destroy(); } catch(e){}
+  } catch(e){
+    console.error('Course list PDF view failed:', e);
+    if(live()) pages.innerHTML = `<div class="empty">${escapeHtml(t(offlineNow() ? 'tripPdfOffline' : 'tripPdfFail'))}</div>`;
+  }
+}
+function clViewClose(fromPop){
+  if(!clViewIsOpen()) return;
+  if(!fromPop && history.state && history.state.clView){
+    history.back();
+    setTimeout(()=>{ if(clViewIsOpen()) clViewClose(true); }, 400);
+    return;
+  }
+  clViewRun++;
+  document.getElementById('clPdfViewModal').classList.add('hidden');
+  document.getElementById('clPdfViewPages').innerHTML = '';
+  const back = clViewReturn;
+  clViewReturn = null;
+  if(back && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true });
+}
+window.addEventListener('popstate', ()=>{ if(clViewIsOpen() && !(history.state && history.state.clView)) clViewClose(true); });
+document.querySelectorAll('.cl-view-btn').forEach(b=>{ b.innerHTML = ICON.eye(16); b.addEventListener('click', clViewShow); });
+document.getElementById('clPdfViewClose').addEventListener('click', ()=> clViewClose(false));
 
 // The PDF: the semester as the list shows it (the search and chips applied,
 // so a filtered list prints as a short plan; nothing filtered, or nothing
