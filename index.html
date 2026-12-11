@@ -1094,6 +1094,20 @@ body.dark .auth-skyline{--sk-snow:#6c727b;--sk-snow-far:#3a3e44;--sk-snow-ground
 html.season-snow .sk-snow{display:inline;fill:var(--sk-snow);stroke:var(--sk-snow-edge);stroke-width:.6;}
 html.season-snow .sk-ground{stroke:none;fill:var(--sk-snow-ground,var(--sk-snow));}
 html.season-snow .sk-snow-far{fill:var(--sk-snow-far,var(--sk-snow));}
+/* The settled snow builds up while the sign-in screen is open (11 Dec: "does
+   the snow that falls accumulate?" "yep" "get very thick"). The scene has every
+   snow shape at four depths, sk-d1 (a dusting, a roof face see-through) to
+   sk-d4 (very thick), each following its shape's edge; authSnowBuild raises
+   data-snow on the box 1 to 4, and a depth fades in over the one before. With
+   no build running the scene shows depth 2, as it always did. */
+html.season-snow .auth-skyline .sk-snow{opacity:0;transition:opacity 1.6s ease;}
+html.season-snow .auth-skyline:not([data-snow]) .sk-snow.sk-d2,
+html.season-snow .auth-skyline[data-snow="1"] .sk-snow.sk-d1,
+html.season-snow .auth-skyline[data-snow="2"] .sk-snow:is(.sk-d1,.sk-d2),
+html.season-snow .auth-skyline[data-snow="3"] .sk-snow:is(.sk-d1,.sk-d2,.sk-d3),
+html.season-snow .auth-skyline[data-snow="4"] .sk-snow{opacity:1;}
+html.season-snow .auth-skyline[data-snow] .sk-snow.sk-d1.sk-dust{opacity:.5;}
+@media (prefers-reduced-motion: reduce){ html.season-snow .auth-skyline .sk-snow{transition:none;} }
 html.xmas .sk-wire{display:inline;fill:none;stroke:var(--sk-wire);stroke-width:1.1;stroke-linejoin:round;}
 html.xmas .sk-wire-cap{display:inline;fill:var(--sk-wire);}
 html.xmas .sk-bulb{display:inline;}
@@ -1115,6 +1129,8 @@ body.dark .auth-skyline{--sk-tree:#4a3818;--sk-tree-dot:#ffd27a;--sk-tree-line:r
 .sk-tree-body{fill:var(--sk-tree);}
 .sk-tree-dot{fill:var(--sk-tree-dot);}
 .sk-tree-line{fill:none;stroke:var(--sk-tree-line);stroke-width:1;stroke-linecap:round;}
+.sk-tree-stem{fill:none;stroke:var(--sk-tree-line);stroke-width:1.2;}
+body.dark .sk-tree-stem{stroke:#d9d2bf;}
 .sk-tree-star{fill:var(--sk-tree-star);stroke:#a9aeb2;stroke-width:.6;stroke-linejoin:round;}
 body.dark .sk-tree-star{stroke:none;}
 .sk-tree-lit{display:none;}
@@ -25003,23 +25019,44 @@ function authLegalFit(){
 // put inline so the page's colours reach it. The phone shows the middle of
 // it (Underwood Hall and its neighbours) whole; a computer the full width.
 var authSkyLoaded = false;
+// The settled snow on the quad builds from a dusting to very thick while the
+// sign-in screen is open, and starts over the next time it opens. With motion
+// off it is very thick at once. See the sk-d1..sk-d4 rules.
+var authSnowTimers = [];
+function authSnowBuild(box, on){
+  authSnowTimers.forEach(clearTimeout);
+  authSnowTimers = [];
+  if(!on){ box.removeAttribute('data-snow'); return; }
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('no-anim-ui');
+  if(still){ box.setAttribute('data-snow', '4'); return; }
+  box.setAttribute('data-snow', '1');
+  [[2, 20000], [3, 50000], [4, 100000]].forEach(([n, ms])=>{
+    authSnowTimers.push(setTimeout(()=> box.setAttribute('data-snow', String(n)), ms));
+  });
+}
 function authSceneSync(){
   const box = document.getElementById('authSkyline'), scr = document.getElementById('authScreen');
-  if(!box || !scr || scr.classList.contains('hidden')){ fireworksSync(); return; }
+  if(!box || !scr || scr.classList.contains('hidden')){
+    if(box && box.hasAttribute('data-snow')) authSnowBuild(box, false);
+    fireworksSync();
+    return;
+  }
   authLegalFit();
   fireworksSync();
   if(currentBrand !== 'ygsis') return;
   if(!authSkyLoaded){
     authSkyLoaded = true;
-    fetch('img/quad.svg?v=7').then(r=> r.ok ? r.text() : '').then(txt=>{
+    fetch('img/quad.svg?v=9').then(r=> r.ok ? r.text() : '').then(txt=>{
       if(txt.indexOf('<svg') !== 0){ authSkyLoaded = false; return; }
       box.innerHTML = txt;
       authSkyFit();
       box.classList.add('ready');
+      authSnowBuild(box, true);
     }).catch(()=>{ authSkyLoaded = false; });
     return;
   }
   authSkyFit();
+  if(!box.hasAttribute('data-snow')) authSnowBuild(box, true);
 }
 // THE SEASONS IN THE PAGE (see the first script). seasonSync puts the falling
 // snow up or takes it away, starts or stops the fireworks, and shows the
