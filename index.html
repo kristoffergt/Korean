@@ -25133,7 +25133,7 @@ document.getElementById('authSubmit').addEventListener('click', async ()=>{
     // templates (confirm-signup, reset-password, etc. -- see
     // supabase/email-templates/) can branch by {{ .Data.locale }} and send
     // this account's actual site language instead of a fixed default.
-    const { data, error } = await supabaseClient.auth.signUp({ email, password, options: { data: { display_name: displayName, locale: currentLang } } });
+    const { data, error } = await supabaseClient.auth.signUp({ email, password, options: { data: { display_name: displayName, locale: currentLang, brand: currentBrand === 'ygsis' ? 'ygsis' : 'pt' } } });
     if(error){
       // This address already has an unconfirmed account with a confirmation
       // sent inside Supabase's interval, so a mail is already on its way:
@@ -25454,8 +25454,9 @@ async function ensureProfileExists(user){
   // The thank-you email is sent by a trigger on this insert and is written in
   // the language in the account's metadata. An email sign-up put it there in
   // signUp(); a Google one arrives without it, so it is written now, first.
-  if(!(user.user_metadata && user.user_metadata.locale)){
-    try { await supabaseClient.auth.updateUser({ data: { locale: currentLang } }); }
+  // The same for the look (brand) of that email: the one on the sign-in screen.
+  if(!(user.user_metadata && user.user_metadata.locale && user.user_metadata.brand)){
+    try { await supabaseClient.auth.updateUser({ data: { locale: (user.user_metadata && user.user_metadata.locale) || currentLang, brand: currentBrand === 'ygsis' ? 'ygsis' : 'pt' } }); }
     catch(e){ console.error(e); }
   }
   const { error } = await supabaseClient.from('profiles').upsert({ id: user.id, display_name: finalName });
@@ -25581,6 +25582,10 @@ function handleDeepLinkParam(given){
     // Not into a tab the reader has hidden (the email still arrives; the
     // notification settings are where it is switched off).
     if(tabsShown('yonsei.boards')){ switchTopLevelTab('yonsei'); switchYonseiSubTab('boards'); }
+  } else if(go === 'notice'){
+    // One notice from the email (11 Dec, his screenshot: "open the post"):
+    // the board, with that post open in the reader over it.
+    openNoticeByNumber(params.get('no'));
   } else if(go === 'todos'){
     openTodoInList(null, false);
   } else if(go === 'ptchat'){
@@ -25621,7 +25626,18 @@ function handleDeepLinkParam(given){
   url.searchParams.delete('view');
   url.searchParams.delete('trip');
   url.searchParams.delete('top');
+  url.searchParams.delete('no');
   window.history.replaceState({}, '', url);
+}
+function openNoticeByNumber(raw){
+  const no = String(raw || '').replace(/\D/g, '').slice(0, 12);
+  if(!tabsShown('yonsei.boards')) return;
+  switchTopLevelTab('yonsei');
+  switchYonseiSubTab('boards');
+  if(!no) return;
+  const items = (yonseiBoardsCache && yonseiBoardsCache.items) || [];
+  const item = items.find(it=> bpArticleNo(it.link) === no) || { link: YONSEI_BOARD_URL + '?mode=view&articleNo=' + no, title: '' };
+  openBoardPost(item);
 }
 
 /* ---------- ACCOUNT SETTINGS ---------- */
@@ -28630,9 +28646,8 @@ function navigateToNotifTarget(n){
   // A notice or a reminder whose tab is hidden stays in the bell; pressing it
   // just does not open a tab the reader has put away.
   if(n.type === 'yonsei_board'){
-    if(!tabsShown('yonsei.boards')) return;
-    switchTopLevelTab('yonsei');
-    switchYonseiSubTab('boards');
+    // One new notice opens itself; several, the board.
+    openNoticeByNumber(p.article);
   } else if(n.type === 'suggestion'){
     openModSuggestions();
   } else if(n.type === 'todo_reminder'){

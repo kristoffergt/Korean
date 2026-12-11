@@ -199,8 +199,8 @@ the encryption question itself (`ITSAppUsesNonExemptEncryption = NO`).
 
 ## Later
 
-- **Universal links**: `com.apple.developer.associated-domains` with
-  `applinks:kristoffergt.com`, and `/.well-known/apple-app-site-association`
-  on the site (Jekyll publishes dotfolders only when `_config.yml` includes
-  them). Then the emails' links and `/f/` file links open in the app, and the
-  sign-in sheet can end on an https address instead of `kristoffergt://`.
+- **More universal links**: the app already opens `kristoffergt.com/?go=...`
+  and `/?notif=...` (the emails' links; `applinks:kristoffergt.com` in the
+  entitlements, `/.well-known/apple-app-site-association` on the site, from
+  build 5). `/f/` file links could be added to the file's components, and the
+  sign-in sheet could end on an https address instead of `kristoffergt://`.

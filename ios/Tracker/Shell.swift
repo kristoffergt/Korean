@@ -475,7 +475,11 @@ final class Shell: NSObject {
             return
         }
         if AppConfig.isAppDocument(url) {
-            load(url)
+            // An email's link to the site (a universal link, ?go=... or
+            // ?notif=...): the page takes the query as a widget's press does,
+            // queued until it says hello, instead of loading again.
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
+            if query.contains("go=") || query.contains("notif=") { go(query) } else { load(url) }
         } else if AppConfig.isOwn(url) {
             ExternalLinks.showInApp(url)
         }
