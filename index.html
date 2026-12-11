@@ -1482,10 +1482,13 @@ header{display:flex;flex-direction:row;align-items:center;justify-content:space-
    button's flat bottom edge, inside the corners, so the string hangs from
    the button and moves with it. lights-*.svg is Welcome Korea's garland
    without the header rule it carries there. Inside the tab row's own 22px
-   margin, so nothing under it is covered. */
-html.xmas .tabs button::after{content:'';position:absolute;left:9px;right:9px;top:calc(100% - 2.4px);height:16px;pointer-events:none;
+   margin, so nothing under it is covered. Only the main tabs (the row's own
+   buttons): the fly-out's sub-tab buttons sit in the same row, and a second
+   string under them was one too many (12 Dec: "let's not have double
+   christmas lights"). */
+html.xmas .tabs > button::after{content:'';position:absolute;left:9px;right:9px;top:calc(100% - 2.4px);height:16px;pointer-events:none;
   background:url(img/xmas/lights-light.svg) 0 0/96px 16px round;}
-html.xmas body.dark .tabs button::after{background-image:url(img/xmas/lights-dark.svg);}
+html.xmas body.dark .tabs > button::after{background-image:url(img/xmas/lights-dark.svg);}
 /* Snow lying along the top of every card: Welcome Korea's snowcap with its
    two rounded ends kept and its middle stretched. A block at the top of the
    card's padding, pulled up over its top edge and given its room back, so
@@ -2042,6 +2045,11 @@ body.no-anim-ui .card{animation:none;}
      that text there"); fitHomeTitle sizes it to the room left (14-22px). */
   html.brand-ygsis #topBar #appTitleHome{display:block;}
   html.brand-ygsis .home-app{display:none;}
+  /* Unless even 14px GSIS would push the controls onto a second line (a
+     320px phone with every control showing, measured by fitHomeTitle): then
+     the bar keeps the Y alone and the name goes back over the greeting. */
+  html.brand-ygsis.bar-title-off #topBar #appTitleHome{display:none;}
+  html.brand-ygsis.bar-title-off .home-app{display:block;}
 }
 .home-hello{font-family:'Noto Serif KR',serif;font-size:clamp(24px,6.4vw,34px);font-weight:700;line-height:1.15;color:var(--ink);}
 .home-name{font-family:'Noto Serif KR',serif;font-size:clamp(20px,5.2vw,28px);font-weight:500;line-height:1.2;color:var(--ink-soft);}
@@ -2802,13 +2810,14 @@ body.no-anim-ui .tour-btn:hover, body.no-anim-ui .tour-btn:active{transform:none
   #calendarOverviewSection:has(> .tip-jar-spot:not(.hidden)) .home-hero{padding-right:72px;}
 }
 .tj-drop{opacity:0;}
-/* A Santa hat on the lid at Christmas (11 Dec: "make the tip jar christmasy
-   too, maybe put a santa hat on it"): tipped to the left so the slot stays
-   open, its brim over the lid's edge, part of the jar so it wobbles with it.
-   Not on the small Settings icon, whose box would cut it off. */
-.tj-hat{display:none;}
-html.xmas .tj-hat{display:inline;}
-html.xmas .tip-jar-mini .tj-hat{display:none;}
+/* The Santa hat on the round button (TIP_HAT_SVG), only at Christmas. */
+.tip-jar-btn{position:relative;}
+.tip-jar-btn svg.tip-hat{display:none;position:absolute;left:-11.11%;top:-47.22%;width:122.22%;height:100%;pointer-events:none;overflow:visible;}
+html.xmas .tip-jar-btn svg.tip-hat{display:block;}
+/* On a phone the circle starts right under the top bar, which covered the
+   hat's crown, so the circle comes down 26px while it wears the hat: still
+   level with the greeting, above Today (measured at 320, 375 and 430 wide). */
+@media (max-width: 640px){ html.xmas .tip-jar-spot{top:26px;} }
 .tj-jar{transform-box:fill-box;transform-origin:50% 100%;}
 .tj-play .tj-drop{animation:tjDrop .8s cubic-bezier(.55,0,.85,.35) forwards;}
 .tj-play .tj-jar{animation:tjWobble .7s ease-out .5s forwards;}
@@ -6888,8 +6897,11 @@ label.file-upload-btn:hover{background:none;color:var(--ink);text-decoration-col
   #accountSettingsModal.set-look .set-group-body{scrollbar-width:none;}
   #accountSettingsModal.set-look .set-group-body::-webkit-scrollbar,#accountSettingsModal.set-look > .modal-box::-webkit-scrollbar{display:none;}
   #accountSettingsModal.set-look > .modal-box{scrollbar-width:none;}
+/* The language globe stays on a phone too (12 Dec: "it can fit language
+   icon + companions + notifications surely"); the theme switch lives in
+   Settings there. */
 @media (max-width: 640px){
-  #darkToggleApp,#langSwitchApp{display:none !important;}
+  #darkToggleApp{display:none !important;}
 }
 /* ---- The circle and the bell are screens of their own on a phone, the
    way Settings is, not a dropdown or a floating card (real-user request).
@@ -29213,8 +29225,12 @@ var fitHomeTitleNow = null;
   const who = document.querySelector('#topBar .who');
   const mark = h && h.closest('.brand-mark');
   if(!h || !who || !mark || typeof ResizeObserver === 'undefined') return;
+  // The room the GSIS word last failed to fit in. It comes back only once the
+  // row has clearly more room than that, so it cannot flip on and off.
+  let tightRoom = 0;
+  const root = document.documentElement;
   const fit = ()=>{
-    if(!isMobileDevice()){ h.style.removeProperty('--title-f'); return; }
+    if(!isMobileDevice()){ h.style.removeProperty('--title-f'); root.classList.remove('bar-title-off'); return; }
     const header = h.closest('header');
     const icon = mark.querySelector('img, svg, .brand-icon');
     const room = header.clientWidth - who.getBoundingClientRect().width - (icon ? icon.getBoundingClientRect().width : 32) - 28;
@@ -29223,6 +29239,14 @@ var fitHomeTitleNow = null;
     const y = h.classList.contains('tl-ygsis');
     h.style.setProperty('--title-f', (y ? Math.max(14, Math.min(22, room / 4.2)) : Math.max(11, Math.min(18, room / 10.6))).toFixed(1) + 'px');
     h.style.removeProperty('font-size');
+    if(!y || !root.classList.contains('brand-ygsis')){ root.classList.remove('bar-title-off'); return; }
+    if(root.classList.contains('bar-title-off')){
+      if(room <= tightRoom + 8) return;
+      root.classList.remove('bar-title-off');
+    }
+    // Wrapped: the controls start below the middle of the mark.
+    const m = mark.getBoundingClientRect();
+    if(who.getBoundingClientRect().top > m.top + m.height / 2){ tightRoom = room; root.classList.add('bar-title-off'); }
   };
   new ResizeObserver(fit).observe(who);
   fitHomeTitleNow = fit;
@@ -40142,7 +40166,9 @@ function renderHomeTop(){
   const name = currentUser && !guestMode ? (profiles[currentUser.id] || '') : '';
   const sweet = !!(complimentsOn && name);
   const hello = sweet ? complimentHello(h) : t(h < 5 ? 'homeEvening' : h < 12 ? 'homeMorning' : h < 18 ? 'homeAfternoon' : 'homeEvening');
-  hero.innerHTML = `<div class="home-app">${escapeHtml(brandName())}</div><div class="home-hello">${escapeHtml(hello)}${name ? ',' : ''}</div>${name ? `<div class="home-name">${escapeHtml(name)}</div>` : ''}<div class="home-date">${escapeHtml(now.toLocaleDateString(homeLocale(), { weekday:'long', day:'numeric', month:'long' }))}</div>${sweet ? complimentLineHtml() : ''}`;
+  // Both names, the page's brand class showing one (.bn-pt / .bn-y), so a
+  // brand switched while Home is open is followed without drawing it again.
+  hero.innerHTML = `<div class="home-app"><span class="bn-pt">${escapeHtml(BRANDS.default.name)}</span><span class="bn-y">${escapeHtml(BRANDS.ygsis.name)}</span></div><div class="home-hello">${escapeHtml(hello)}${name ? ',' : ''}</div>${name ? `<div class="home-name">${escapeHtml(name)}</div>` : ''}<div class="home-date">${escapeHtml(now.toLocaleDateString(homeLocale(), { weekday:'long', day:'numeric', month:'long' }))}</div>${sweet ? complimentLineHtml() : ''}`;
   if(sweet) wireHomeCompliment(hero);
   document.getElementById('homeTodayHead').textContent = t('homeToday');
   if(!currentUser){ today.innerHTML = ''; return; }
@@ -83032,17 +83058,24 @@ function tipJarArt(id){
       <rect x="20.5" y="16.5" width="23" height="5.5" rx="2" fill="var(--ink)" opacity=".78"/>
       <rect x="18.5" y="9.5" width="27" height="8.5" rx="3" fill="var(--ink)"/>
       <rect x="26.5" y="12.4" width="11" height="2.4" rx="1.2" fill="var(--paper)" opacity=".9"/>
-      <g class="tj-hat" transform="rotate(-9 22.4 8.6)">
-        <path d="M20.6 -0.4C16.6-1.6 12.3 0.6 10.7 4.8L13.5 5.6C14.7 2.8 17.7 1.4 21.4 2.2Z" fill="#C42C26"/>
-        <path d="M16.9 7.8C16.1 2.8 19.7-1.4 24.5-1.3C27.3-1.1 28.6 2.9 28.2 7.2Z" fill="#D63A33"/>
-        <path d="M25.6-0.9C27.5-0.2 28.6 3 28.2 7.2L25.4 7.4C26.1 4.6 26.2 1.8 25.6-0.9Z" fill="#A8231F" opacity=".55"/>
-        <rect x="15.6" y="6.4" width="13.6" height="4.4" rx="2.2" fill="#F7F7F4" stroke="var(--ink)" stroke-opacity=".16" stroke-width=".6"/>
-        <circle cx="11.7" cy="5.9" r="2.5" fill="#F7F7F4" stroke="var(--ink)" stroke-opacity=".16" stroke-width=".6"/>
-      </g>
       <g clip-path="url(#tjSlot${id})"><g class="tj-drop">${coin(32, 5, 4.4)}</g></g>
     </g>
   </svg>`;
 }
+// The Santa hat the round button on Home wears at Christmas (12 Dec: "just
+// have the circle itself wear the santa hat, not the jar"). Drawn in the
+// circle's own units (72 across, centre 36,36): the fur brim follows the
+// circle's top edge, the red cone leans left and its tip flops to the right
+// under the pompom. The viewBox reaches past the circle on every side, and
+// .tip-hat sizes the svg in percent of the button, so the hat fits the
+// smaller phone circle as well.
+const TIP_HAT_SVG = `<svg class="tip-hat" viewBox="-8 -34 88 72" aria-hidden="true" focusable="false"><g transform="rotate(-16 36 36)">
+  <path d="M15 1C15-13 27-27 42-27C54-27 63-20 68-11C62-15 55-16 51-11C48-7 52-3 57 1Z" fill="#D63A33"/>
+  <path d="M22-4C23-14 30-21 39-23" stroke="#fff" stroke-opacity=".28" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+  <path d="M15.31 5.33A37 37 0 0 1 56.69 5.33" stroke="#000" stroke-opacity=".16" stroke-width="10.4" stroke-linecap="round" fill="none"/>
+  <path d="M15.31 5.33A37 37 0 0 1 56.69 5.33" stroke="#F6F5F0" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <circle cx="68" cy="-10" r="5.6" fill="#F6F5F0" stroke="#000" stroke-opacity=".16" stroke-width=".8"/>
+</g></svg>`;
 // One coin in. The class comes off when it lands, so the next hover drops
 // another; a coin already falling is left to land.
 function tipJarPlay(host){
@@ -83056,7 +83089,7 @@ function tipJarDrawArt(){
   tipJarArtDone = true;
   const btn = document.getElementById('homeTipBtn');
   if(btn){
-    btn.innerHTML = tipJarArt('H');
+    btn.innerHTML = tipJarArt('H') + TIP_HAT_SVG;
     btn.addEventListener('pointerenter', ()=> tipJarPlay(btn));
     btn.addEventListener('focus', ()=>{ if(btn.matches(':focus-visible')) tipJarPlay(btn); });
   }
