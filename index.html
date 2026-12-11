@@ -1969,6 +1969,7 @@ html.lang-sweep::view-transition-new(root){animation:lang-sweep 0.75s cubic-bezi
   -webkit-mask-image:linear-gradient(90deg, #000 44%, transparent 56%);mask-image:linear-gradient(90deg, #000 44%, transparent 56%);
   -webkit-mask-size:300% 100%;mask-size:300% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;}
 @keyframes lang-sweep{from{-webkit-mask-position:100% 0;mask-position:100% 0;}to{-webkit-mask-position:0 0;mask-position:0 0;}}
+
 @media (prefers-reduced-motion: reduce){ #moreSheet, #moreScrim{transition:none;} }
 .home-card-icon .tab-icon-custom{width:13px;height:13px;}
 .home-space-disc .tab-icon-custom{width:18px;height:18px;}
@@ -23690,8 +23691,32 @@ function switchLanguage(code, after){
   root.classList.add('lang-sweep');
   let vt = null;
   try{ vt = document.startViewTransition(run); }catch(e){ root.classList.remove('lang-sweep'); run(); return; }
-  vt.finished.finally(()=> root.classList.remove('lang-sweep'));
+  langSweepVT = vt;
+  vt.finished.finally(()=>{ root.classList.remove('lang-sweep'); if(langSweepVT === vt) langSweepVT = null; });
 }
+// A PRESS DURING THE SWEEP. The transition's picture lies over the whole page
+// for its 0.75 s and takes every click, so a click right after a language
+// change did nothing (11 Dec, his recording: "sometimes my clicks dont
+// register"). A press ends the sweep at once, and the click it makes, which
+// lands on the page itself, is handed to whatever is under the pointer.
+var langSweepVT = null, langSweepPress = null;
+document.addEventListener('pointerdown', (e)=>{
+  if(!langSweepVT) return;
+  langSweepPress = { x: e.clientX, y: e.clientY, at: Date.now() };
+  try { langSweepVT.skipTransition(); } catch(err){}
+}, true);
+document.addEventListener('click', (e)=>{
+  const p = langSweepPress;
+  langSweepPress = null;
+  if(!p || Date.now() - p.at > 1500) return;
+  if(e.target !== document.documentElement && e.target !== document.body) return;
+  const el = document.elementFromPoint(p.x, p.y);
+  const hit = el && el.closest('button, a[href], [role="button"], [role="menuitem"], [role="option"], [role="tab"], input, select, textarea, label, .lang-switch, [tabindex]');
+  if(!hit || hit === document.body) return;
+  e.stopPropagation();
+  if(/^(INPUT|SELECT|TEXTAREA)$/.test(hit.tagName)) hit.focus();
+  else hit.click();
+}, true);
 // The letters inside the header's globe.
 var LANG_GLOBE = { en: 'EN', ko: 'KO', ja: 'JA', vi: 'VI', 'zh-Hans': '\u7b80', 'zh-Hant': '\u7e41', fr: 'FR', de: 'DE', es: 'ES', id: 'ID', ms: 'MS' };
 function buildLangSwitch(container){
