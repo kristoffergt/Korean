@@ -910,6 +910,19 @@ body.no-anim-ui .wk-key-press{transform:none;}
 .auth-topbar{display:flex;justify-content:flex-end;max-width:360px;margin:0 auto;}
 .guest-banner{-webkit-appearance:none;appearance:none;position:sticky;top:env(safe-area-inset-top);left:0;z-index:500;display:block;width:100%;margin:0;padding:8px 16px;background:#f3e0dc;color:#b8402c;font-size:12.5px;font-weight:500;text-align:center;border:none;border-radius:0;box-shadow:none;box-sizing:border-box;font-family:inherit;cursor:pointer;}
 .guest-banner:hover{background:#efd4cf;}
+/* Edge to edge and from the very top of the screen, behind the status bar on
+   a phone (11 Dec, his phone: it "goes too far down" and "doesnt extend from
+   end to end"): body's own padding (32px + the safe area on top, 20px + the
+   safe area at the sides) is taken back by the margins, and the safe area
+   goes into the bar's own padding instead. syncTopBarMetrics takes that safe
+   area off the height it hands the top bar, which adds it itself. */
+#offlineBanner{-webkit-appearance:none;appearance:none;display:block;border:none;border-bottom:1px solid var(--line);border-radius:0;
+  font-family:inherit;cursor:pointer;box-shadow:none;}
+#offlineBanner:hover,#offlineBanner:focus{background:var(--paper-dim);}
+#guestBanner,#offlineBanner{position:sticky;top:0;
+  width:calc(100% + 40px + env(safe-area-inset-left) + env(safe-area-inset-right));
+  margin:calc(-32px - env(safe-area-inset-top)) calc(-20px - env(safe-area-inset-right)) 12px calc(-20px - env(safe-area-inset-left));
+  padding:calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left));}
 .offline-banner{position:sticky;top:env(safe-area-inset-top);left:0;z-index:500;width:100%;margin:0;padding:8px 16px;box-sizing:border-box;
   background:var(--paper-dim);color:var(--ink-soft);border-bottom:1px solid var(--line);font-size:12.5px;font-weight:500;text-align:center;}
 .offline-banner.hidden{display:none;}
@@ -1480,21 +1493,49 @@ html.xmas body.dark .tabs button::after{background-image:url(img/xmas/lights-dar
 html.xmas .card::before{content:'';display:block;height:13px;margin:-29px -9px 16px;pointer-events:none;
   border-style:solid;border-width:0 13px;border-image:url(img/xmas/snowcap-light.svg) 0 15 fill / 0 13px stretch;}
 html.xmas body.dark .card::before{border-image-source:url(img/xmas/snowcap-dark.svg);}
+/* Home's Today cards too (11 Dec: "missing the snow on top of buttons"): their
+   row scrolls sideways, and a scroller cuts off what sticks out of it, so the
+   row gets 10px more room on top (given back by its margin) for the caps. */
+html.xmas .home-today{padding-top:12px;margin-top:-10px;}
+html.xmas .home-card{position:relative;}
+html.xmas .home-card::before{content:'';position:absolute;left:12px;right:12px;top:-7px;height:12px;pointer-events:none;
+  border-style:solid;border-width:0 12px;border-image:url(img/xmas/snowcap-light.svg) 0 15 fill / 0 12px stretch;}
+html.xmas body.dark .home-card::before{border-image-source:url(img/xmas/snowcap-dark.svg);}
 /* The same on Home's Jump to cards (a flex column with an 8px gap, 12px of
    padding; the cap gives back its height plus the gap). Home's Today tiles
    scroll sideways, which would cut a cap off, so they go without. */
 html.xmas .home-space::before{content:'';display:block;height:13px;margin:-21px -3px -8px;pointer-events:none;
   border-style:solid;border-width:0 13px;border-image:url(img/xmas/snowcap-light.svg) 0 15 fill / 0 13px stretch;}
 html.xmas body.dark .home-space::before{border-image-source:url(img/xmas/snowcap-dark.svg);}
-/* And along the phone's bottom bar. */
-html.xmas .tab-dock::before{content:'';position:absolute;z-index:3;left:24px;right:24px;top:-7px;height:12px;pointer-events:none;
+/* THE PHONE BAR'S SNOW AND LIGHTS. Not on the bar itself: Safari clips
+   whatever sticks out of an element with a backdrop filter (the bar's glass),
+   so the snow cap drawn on the bar showed in Chrome and never on his iPhone
+   (11 Dec). They are drawn on #dockDeco, an empty layer laid exactly over the
+   bar (same place, same height) and scaled with it by dockWriteK. Snow on its
+   top edge; the string of lights hangs from its flat bottom edge into the
+   space the bar keeps below it, clear of the buttons ("where are the
+   christmas lights": a phone has no top tabs to hang them from). Not in the
+   iPhone app: its bar is the system's, and the page's is hidden. */
+.dock-deco{display:none;}
+@media (max-width:640px){
+  html.xmas .dock-deco{display:block;position:fixed;z-index:71;pointer-events:none;
+    left:12px;right:12px;margin-inline:auto;max-width:420px;
+    bottom:var(--dock-bottom, calc(10px + env(safe-area-inset-bottom)));height:var(--dock-space, 58px);
+    transform-origin:bottom center;}
+}
+html.in-app .dock-deco{display:none !important;}
+.dock-deco::before{content:'';position:absolute;left:24px;right:24px;top:-7px;height:12px;
   border-style:solid;border-width:0 12px;border-image:url(img/xmas/snowcap-light.svg) 0 15 fill / 0 12px stretch;}
-html.xmas body.dark .tab-dock::before{border-image-source:url(img/xmas/snowcap-dark.svg);}
+body.dark .dock-deco::before{border-image-source:url(img/xmas/snowcap-dark.svg);}
+.dock-deco::after{content:'';position:absolute;top:calc(100% - 2.4px);height:16px;
+  left:calc(26px * var(--dock-s, 1));right:calc(26px * var(--dock-s, 1));
+  background:url(img/xmas/lights-light.svg) 0 0/96px 16px round;}
+body.dark .dock-deco::after{background-image:url(img/xmas/lights-dark.svg);}
 /* A few flakes falling over the page (seasonSnowSync): a fixed number, each a
    still picture moved by transform and opacity only, stopped while the tab is
    hidden, behind the bars and every window, never in the way of a press. With
    motion off nothing falls. */
-.season-snow-layer{position:fixed;inset:0;z-index:60;overflow:hidden;pointer-events:none;}
+.season-snow-layer{position:fixed;inset:0;z-index:510;overflow:hidden;pointer-events:none;}
 .sflake{position:absolute;top:-24px;opacity:0;animation:sflakeFall var(--fall) linear var(--at) infinite;}
 .sflake > img{position:absolute;inset:0;width:100%;height:100%;}
 .sflake .fl-d{display:none;}
@@ -7707,7 +7748,7 @@ button.search-clear:active{transform:scale(0.92);}
   <span id="guestBannerText"></span>
 </button>
 <!-- Offline: what still works (see TO-DOS WITHOUT A CONNECTION). -->
-<div class="offline-banner hidden" id="offlineBanner" role="status"></div>
+<button type="button" class="offline-banner hidden" id="offlineBanner" aria-live="polite"></button>
 <!-- AUTH SCREEN -->
 <!-- What a public note link (?share=<token>) opens: the note, read only,
      with its comments. Nothing else of the app is started for it. -->
@@ -18500,6 +18541,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    guestNotifSignIn:'This notification is for your account. Sign in to open it?',
     authEmailChangeHalf:'Link accepted. Open the link we sent to your other address to finish the change.',
     settingsSeasonLabel:'Christmas look', settingsSeasonHint:'Snow and Christmas lights from 15 November to the end of December, and fireworks on the sign-in page at New Year.',
     chatGuestLogin:'Log in to send messages', chatVisitorsRead:'Visitors without an account can read this chat.', circlePin:'Pin', circleUnpin:'Unpin', circlePinned:'Pinned message', circlePinnedCount:'{n} pinned', circlePinnedCountOne:'{n} pinned',
@@ -18681,6 +18723,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    guestNotifSignIn:'계정으로 온 알림이에요. 로그인해서 열까요?',
     authEmailChangeHalf:'확인됐어요. 다른 주소로 보낸 링크도 열면 변경이 끝나요.',
     settingsSeasonLabel:'크리스마스 꾸미기', settingsSeasonHint:'11월 15일부터 12월 말까지 눈과 크리스마스 전구가 보이고, 새해에는 로그인 화면에 불꽃놀이가 열려요.',
     chatGuestLogin:'메시지를 보내려면 로그인하세요', chatVisitorsRead:'계정이 없는 방문자도 이 채팅을 읽을 수 있어요.', circlePin:'고정', circleUnpin:'고정 해제', circlePinned:'고정된 메시지', circlePinnedCount:'고정 {n}개',
@@ -18860,6 +18903,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    guestNotifSignIn:'Thông báo này dành cho tài khoản của bạn. Đăng nhập để mở?',
     authEmailChangeHalf:'Đã xác nhận. Hãy mở liên kết gửi đến địa chỉ còn lại để hoàn tất thay đổi.',
     settingsSeasonLabel:'Giao diện Giáng sinh', settingsSeasonHint:'Tuyết và đèn Giáng sinh từ 15 tháng 11 đến hết tháng 12, cùng pháo hoa trên trang đăng nhập dịp Năm mới.',
     chatGuestLogin:'Đăng nhập để gửi tin nhắn', chatVisitorsRead:'Khách không có tài khoản cũng đọc được cuộc trò chuyện này.', circlePin:'Ghim', circleUnpin:'Bỏ ghim', circlePinned:'Tin nhắn đã ghim', circlePinnedCount:'{n} tin đã ghim',
@@ -19040,6 +19084,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    guestNotifSignIn:'アカウント宛ての通知です。ログインして開きますか？',
     authEmailChangeHalf:'確認できました。もう一方のアドレスに送ったリンクも開くと、変更が完了します。',
     settingsSeasonLabel:'クリスマスの飾り', settingsSeasonHint:'11月15日から12月末まで雪とクリスマスのライトを表示し、新年にはログイン画面に花火が上がります。',
     chatGuestLogin:'メッセージを送るにはログインしてください', chatVisitorsRead:'アカウントのない訪問者もこのチャットを読めます。', circlePin:'ピン留め', circleUnpin:'ピン留めを外す', circlePinned:'ピン留めされたメッセージ', circlePinnedCount:'ピン留め{n}件',
@@ -19494,6 +19539,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    guestNotifSignIn:'这条通知是发给你的账号的。登录后打开吗？',
     authEmailChangeHalf:'已确认。再打开发送到另一个邮箱的链接，即可完成更改。',
     settingsSeasonLabel:'圣诞装饰', settingsSeasonHint:'11月15日到12月底会有雪花和圣诞彩灯，新年时登录页还会放烟花。',
     chatGuestLogin:'登录后才能发送消息', chatVisitorsRead:'没有账号的访客也能看到这个聊天。', circlePin:'置顶', circleUnpin:'取消置顶', circlePinned:'置顶消息', circlePinnedCount:'{n} 条置顶',
@@ -19902,6 +19948,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    guestNotifSignIn:'這則通知是寄給你的帳號的。登入後開啟嗎？',
     authEmailChangeHalf:'已確認。再打開寄到另一個信箱的連結，即可完成變更。',
     settingsSeasonLabel:'聖誕裝飾', settingsSeasonHint:'11月15日到12月底會有雪花和聖誕燈飾，新年時登入頁還會放煙火。',
     chatGuestLogin:'登入後才能傳送訊息', chatVisitorsRead:'沒有帳號的訪客也能看到這個聊天。', circlePin:'釘選', circleUnpin:'取消釘選', circlePinned:'釘選的訊息', circlePinnedCount:'{n} 則釘選',
@@ -20311,6 +20358,7 @@ const I18N = {
     
   },
   fr: {
+    guestNotifSignIn:'Cette notification est pour votre compte. Se connecter pour l’ouvrir ?',
     authEmailChangeHalf:'Lien accepté. Ouvrez le lien envoyé à votre autre adresse pour terminer le changement.',
     settingsSeasonLabel:'Décor de Noël', settingsSeasonHint:'De la neige et des guirlandes du 15 novembre à la fin décembre, et un feu d’artifice sur la page de connexion au Nouvel An.',
     chatGuestLogin:'Connectez-vous pour envoyer des messages', chatVisitorsRead:'Les visiteurs sans compte peuvent lire cette discussion.', circlePin:'Épingler', circleUnpin:'Désépingler', circlePinned:'Message épinglé', circlePinnedCount:'{n} épinglés', circlePinnedCountOne:'{n} épinglé',
@@ -20705,6 +20753,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    guestNotifSignIn:'Diese Benachrichtigung ist für dein Konto. Anmelden, um sie zu öffnen?',
     authEmailChangeHalf:'Link bestätigt. Öffne den Link an deine andere Adresse, um die Änderung abzuschließen.',
     settingsSeasonLabel:'Weihnachtlicher Look', settingsSeasonHint:'Schnee und Lichterketten vom 15. November bis Ende Dezember, an Neujahr ein Feuerwerk auf der Anmeldeseite.',
     chatGuestLogin:'Melde dich an, um Nachrichten zu senden', chatVisitorsRead:'Besucher ohne Konto können diesen Chat lesen.', circlePin:'Anheften', circleUnpin:'Lösen', circlePinned:'Angeheftete Nachricht', circlePinnedCount:'{n} angeheftet', circlePinnedCountOne:'{n} angeheftet',
@@ -21099,6 +21148,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    guestNotifSignIn:'Esta notificación es para tu cuenta. ¿Iniciar sesión para abrirla?',
     authEmailChangeHalf:'Enlace aceptado. Abre el enlace que enviamos a tu otra dirección para terminar el cambio.',
     settingsSeasonLabel:'Aspecto navideño', settingsSeasonHint:'Nieve y luces de Navidad del 15 de noviembre a finales de diciembre, y fuegos artificiales en la página de inicio de sesión en Año Nuevo.',
     chatGuestLogin:'Inicia sesión para enviar mensajes', chatVisitorsRead:'Los visitantes sin cuenta pueden leer este chat.', circlePin:'Fijar', circleUnpin:'Dejar de fijar', circlePinned:'Mensaje fijado', circlePinnedCount:'{n} fijados', circlePinnedCountOne:'{n} fijado',
@@ -21493,6 +21543,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    guestNotifSignIn:'Notifikasi ini untuk akun Anda. Masuk untuk membukanya?',
     authEmailChangeHalf:'Tautan diterima. Buka tautan yang kami kirim ke alamat lainnya untuk menyelesaikan perubahan.',
     settingsSeasonLabel:'Tampilan Natal', settingsSeasonHint:'Salju dan lampu Natal dari 15 November sampai akhir Desember, serta kembang api di halaman masuk saat Tahun Baru.',
     chatGuestLogin:'Masuk untuk mengirim pesan', chatVisitorsRead:'Pengunjung tanpa akun bisa membaca obrolan ini.', circlePin:'Sematkan', circleUnpin:'Lepas sematan', circlePinned:'Pesan tersemat', circlePinnedCount:'{n} tersemat',
@@ -21879,6 +21930,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    guestNotifSignIn:'Pemberitahuan ini untuk akaun anda. Log masuk untuk membukanya?',
     authEmailChangeHalf:'Pautan diterima. Buka pautan yang kami hantar ke alamat yang satu lagi untuk menyelesaikan perubahan.',
     settingsSeasonLabel:'Rupa Krismas', settingsSeasonHint:'Salji dan lampu Krismas dari 15 November hingga akhir Disember, serta bunga api di halaman log masuk pada Tahun Baharu.',
     chatGuestLogin:'Log masuk untuk menghantar mesej', chatVisitorsRead:'Pelawat tanpa akaun boleh membaca sembang ini.', circlePin:'Sematkan', circleUnpin:'Nyahsemat', circlePinned:'Mesej disemat', circlePinnedCount:'{n} disemat',
@@ -25603,11 +25655,16 @@ const MFA_RESUME_MS = 2 * 60 * 1000;
 async function leaveMfaChallenge(){
   pendingMfaUser = null;
   pendingMfaFactorId = null;
+  // Leaving the code screen abandons a password reset too: the password
+  // typed for it must never be saved by a later, ordinary sign-in.
+  pendingNewPassword = null;
+  passwordRecoveryPending = false;
   localStorage.removeItem('mfaPendingSince');
   document.getElementById('mfaScreen').classList.add('hidden');
   await signOutOrExitGuest();
 }
 async function checkMfaAndProceed(user, resumed){
+  if(passwordRecoveryPending && !pendingNewPassword){ showPasswordReset(); return; }
   const { data: aal } = await supabaseClient.auth.mfa.getAuthenticatorAssuranceLevel();
   if(aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2'){
     const { data: factorsData } = await supabaseClient.auth.mfa.listFactors();
@@ -25643,7 +25700,11 @@ async function checkMfaAndProceed(user, resumed){
 // for one before the app opens. The name is written to the account's
 // metadata, which is where ensureProfileExists() already looks for it.
 async function proceedToApp(user){
-  if(passwordRecoveryPending){ showPasswordReset(); return; }
+  if(passwordRecoveryPending){
+    if(pendingNewPassword) await savePasswordNow(pendingNewPassword);
+    else showPasswordReset();
+    return;
+  }
   // ONE read for both questions asked before the app opens: whether there is
   // a profile yet (when the account carries no name) and whether its deletion
   // is pending (showRestoreIfPending). They were two reads one after the
@@ -28898,8 +28959,16 @@ document.getElementById('settingsPushToggle').addEventListener('change', async (
 });
 // A tapped push opens here: the notification's own row is read back (it
 // carries the params the bell routes by), marked read, and followed.
+// A notification belongs to the account it was sent to, which a guest
+// cannot read (11 Dec: his phone's app was in guest mode, a pressed notice
+// stayed on Courses without a word). So guest mode asks to sign in, and the
+// notification opens once the account is in (appTakePendingGo in onAuthed).
 async function openNotificationById(id){
-  if(!currentUser || guestMode || !Number.isFinite(id)) return;
+  if(guestMode && Number.isFinite(id)){
+    if(confirm(t('guestNotifSignIn'))){ await signOutOrExitGuest(); appPendingGo = 'notif=' + id; }
+    return;
+  }
+  if(!currentUser || !Number.isFinite(id)) return;
   const { data: n } = await supabaseClient.from('notifications').select('*').eq('id', id).maybeSingle();
   if(!n) return;
   if(!n.read_at) await supabaseClient.rpc('mark_notification_read', { notification_id: n.id });
@@ -29134,9 +29203,9 @@ document.getElementById('notifBellPanel').addEventListener('click', (e)=> e.stop
 // The resting offset the phone's bar sticks at is measured, so it has to be
 // measured again whenever what sits above the bar changes height.
 (function(){
-  const b = document.getElementById('guestBanner');
-  if(b && typeof ResizeObserver !== 'undefined')
-    new ResizeObserver(()=>{ try{ syncTopBarMetrics(); updateTopBarStuck(); }catch(e){} }).observe(b);
+  if(typeof ResizeObserver === 'undefined') return;
+  const ro = new ResizeObserver(()=>{ try{ syncTopBarMetrics(); updateTopBarStuck(); }catch(e){} });
+  ['guestBanner', 'offlineBanner'].forEach(id=>{ const b = document.getElementById(id); if(b) ro.observe(b); });
 })();
 var fitHomeTitleNow = null;
 (function fitHomeTitle(){
@@ -37171,29 +37240,48 @@ document.getElementById('forgotPasswordBtn').addEventListener('click', async ()=
 function showResetMsg(text, type){
   document.getElementById('resetMsg').innerHTML = `<div class="auth-msg-inner ${type}">${text}</div>`;
 }
+// The new password is chosen first, then the code (11 Dec: "it makes more
+// sense that you see the change password screen first"). Supabase refuses a
+// password change on an account with two-step sign-in until the code has
+// been given, so the password waits in memory (pendingNewPassword) while the
+// code screen shows, and is saved only after the code: a reset link alone
+// still changes nothing.
+var pendingNewPassword = null;
+async function savePasswordNow(newPassword){
+  showPasswordReset();
+  const { data, error } = await supabaseClient.auth.updateUser({ password: newPassword });
+  pendingNewPassword = null;
+  if(error){ showResetMsg(t('passwordUpdateError') + ' ' + escapeHtml(authErrorText(error)), 'error'); return; }
+  showResetMsg(loadingHtml(t('passwordUpdated')), 'info');
+  passwordRecoveryPending = false;
+  document.getElementById('newPasswordInput').value = '';
+  setTimeout(()=>{ if(data.user) onAuthed(data.user); }, 1200);
+}
 document.getElementById('updatePasswordBtn').addEventListener('click', async ()=>{
   const newPassword = document.getElementById('newPasswordInput').value;
   if(!passwordMeetsRules(newPassword)){ showResetMsg(t('passwordRulesNeeded'), 'error'); return; }
   const btn = document.getElementById('updatePasswordBtn');
   btn.disabled = true;
   const pwned = await passwordIsPwned(newPassword);
+  if(pwned){ btn.disabled = false; showResetMsg(t('passwordPwned'), 'error'); return; }
+  const { data: aal } = await supabaseClient.auth.mfa.getAuthenticatorAssuranceLevel();
   btn.disabled = false;
-  if(pwned){ showResetMsg(t('passwordPwned'), 'error'); return; }
-  const { data, error } = await supabaseClient.auth.updateUser({ password: newPassword });
-  if(error){ showResetMsg(t('passwordUpdateError') + ' ' + escapeHtml(authErrorText(error)), 'error'); return; }
-  showResetMsg(loadingHtml(t('passwordUpdated')), 'info');
-  passwordRecoveryPending = false;
-  document.getElementById('newPasswordInput').value = '';
-  setTimeout(()=>{ if(data.user) onAuthed(data.user); }, 1200);
+  if(aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2'){
+    pendingNewPassword = newPassword;
+    const { data: who } = await supabaseClient.auth.getUser();
+    if(who && who.user){ await checkMfaAndProceed(who.user, false); return; }
+  }
+  await savePasswordNow(newPassword);
 });
 
 // A reset link signs the account in only halfway when it has two-step
-// sign-in: the code screen comes first (the database lets nothing change
-// without it, the password included), and the new-password screen must
-// still come after it (11 Dec, his reset from the SES test: the code screen
-// showed, and a right code went straight into the app with the old
-// password). So the reset is remembered until the new password is saved,
-// and proceedToApp shows the reset screen instead while it is.
+// sign-in. The new-password screen comes first, the code after it, and the
+// password is saved once the code is right (see pendingNewPassword). Before
+// 11 Dec the code came first and a right code went straight into the app
+// with the old password. The reset is remembered (passwordRecoveryPending)
+// until the new password is saved: checkMfaAndProceed shows the reset screen
+// instead of the code screen until a password is waiting, and proceedToApp
+// saves the waiting password instead of opening the app.
 var passwordRecoveryPending = false;
 function showPasswordReset(){
   document.getElementById('authScreen').classList.add('hidden');
@@ -37404,6 +37492,12 @@ function ensureTabDock(){
     // than leaving it floating over the sign-in screen. .wrap carries no
     // transform, so a fixed child of it is still fixed to the viewport.
     app.appendChild(dock);
+    // The season's snow and lights for the bar (see .dock-deco).
+    const deco = document.createElement('div');
+    deco.id = 'dockDeco';
+    deco.className = 'dock-deco';
+    deco.setAttribute('aria-hidden', 'true');
+    app.appendChild(deco);
     wireTabDock(dock);
     wireDockShrink(dock);
   }
@@ -37991,6 +38085,8 @@ let dockScrollY = 0, dockScrollRun = 0;
 function dockWriteK(dock){
   const k = dockK.toFixed(4);
   dock.style.setProperty('--dock-k', k);
+  const deco = document.getElementById('dockDeco');
+  if(deco) deco.style.scale = (0.82 + 0.18 * dockK).toFixed(4);
   writeSubDockShrink(dock);
 }
 // The bar scales about its bottom edge, so its top comes down by the share of
@@ -39532,9 +39628,13 @@ function syncTopBarMetrics(){
     return;
   }
   topBarMeasuring = true;
-  const banner = document.getElementById('guestBanner');
-  const gh = (banner && !banner.classList.contains('hidden'))
-    ? Math.round(banner.getBoundingClientRect().height) : 0;
+  // The guest strip or the offline one: never both (offline is for accounts).
+  const banner = ['guestBanner', 'offlineBanner'].map(id => document.getElementById(id))
+    .find(el => el && !el.classList.contains('hidden'));
+  // The strip's top padding carries the safe area (see #guestBanner), and
+  // the bar adds the safe area itself, so it is taken off here.
+  const gh = banner
+    ? Math.max(0, Math.round(banner.getBoundingClientRect().height - (parseFloat(getComputedStyle(banner).paddingTop) - 8))) : 0;
   root.style.setProperty('--topbar-top', gh + 'px');
   root.style.setProperty('--bar-rest', '0px');
 
@@ -40921,11 +41021,19 @@ async function loadAllData(){
   // backfillShortLinks() needs the links AND allJobs/allCourses, so it is the
   // one thing here with a real predecessor. ensureTopikEvents() only needs
   // showTopik and allEvents, both already in, so the two go together.
-  await __fileLinksDone;
-  await Promise.all([backfillShortLinks(), ensureTopikEvents()]);
+  // Not when the page drew this device's copy because the connection is
+  // down (11 Dec, his phone in airplane mode sat on the loading shapes for
+  // minutes): the file links and trips go to the network on their own, and
+  // with an expired session every request waits out Supabase's refresh
+  // retries (about 25 s each). The two jobs would write from a copy that has
+  // no events or links in it: the TOPIK dates would be added again.
+  if(!__fromCopy){
+    await __fileLinksDone;
+    await Promise.all([backfillShortLinks(), ensureTopikEvents()]);
+  }
   // The list of sittings, read after the page is up (once a day per device).
   setTimeout(()=> topikSchedRefresh(), 5000);
-  await __vacationsDone;
+  if(!__fromCopy) await __vacationsDone;
   undoReapplyPending();
   // In case the Expenses sub-tab is already on screen and showing its
   // "still loading" placeholder from a render that ran before this line
@@ -43879,6 +43987,8 @@ async function checkTodoConnection(){
   if(circleMessagesLoaded) loadCircleMessages().then(()=>{ if(chatPanelOpen()) renderCircleMessages(); });
 }
 window.addEventListener('online', ()=>{ updateOfflineBanner(); checkTodoConnection(); });
+// The strip says the to-dos still work, so pressing it opens them.
+document.getElementById('offlineBanner').addEventListener('click', ()=> handleDeepLinkParam(new URLSearchParams('go=todos')));
 window.addEventListener('offline', updateOfflineBanner);
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && (todoNetDown || todoOutbox.length)) checkTodoConnection(); });
 // The strip across the top while offline, saying what still works.
