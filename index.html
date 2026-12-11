@@ -2623,6 +2623,9 @@ body.no-anim-ui .tip-jar-btn:hover{transform:none;}
 /* The footer of every tab (11 Dec, his request: "Privacy policy, toc, tip
    jar, suggestions"). Quiet words in the soft ink; a link and a button look
    the same. */
+/* Not until the page above it is drawn (11 Dec, his report: on a reload the
+   footer showed first, alone on an empty page). withLoadingGate takes it off. */
+.app-foot.af-wait{display:none !important;}
 .app-foot{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 0;margin:40px 0 6px;font-size:12px;color:var(--ink-soft);text-align:center;}
 .app-foot a, .app-foot .linkbtn{font-size:12px;color:var(--ink-soft);text-decoration:none;background:none;border:0;padding:2px 0;font-weight:400;}
 .app-foot a:hover, .app-foot .linkbtn:hover, .app-foot a:focus-visible, .app-foot .linkbtn:focus-visible{color:var(--ink);text-decoration:underline;text-underline-offset:3px;}
@@ -5239,6 +5242,13 @@ body.cal-exporting #monthAgendaPanel,
 body.cal-exporting #weekMoreAbove,
 body.cal-exporting #weekMoreBelow{visibility:hidden;}
 .cal-view-toggle{display:flex;gap:8px;margin-bottom:12px;}
+/* The page guide's mark at the row's right end (placePageGuideBtn). */
+.cal-view-toggle > .pg-tab-btn{margin-left:auto;align-self:center;flex:none;width:30px;height:30px;padding:0;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;background:none;border:1px solid var(--line);color:var(--ink-soft);
+  transition:opacity .18s ease;}
+.cal-view-toggle > .pg-tab-btn:hover,.cal-view-toggle > .pg-tab-btn:focus-visible{background:rgba(127,127,127,0.16);color:var(--ink);}
+.cal-view-toggle > .pg-tab-btn.pg-covered{opacity:0;pointer-events:none;}
+@media (max-width: 640px){ .pg-tab-btn{display:none !important;} }
 .cal-view-toggle button{background:var(--paper);color:var(--ink-soft);border:1px solid var(--line);padding:6px 14px;font-size:12px;font-weight:600;border-radius:10px;}
 .cal-view-toggle button:hover:not(.active){background:rgba(127,127,127,0.22);}
 .cal-view-toggle button.active{background:var(--ink);color:var(--paper);}
@@ -9178,7 +9188,7 @@ button.search-clear:active{transform:scale(0.92);}
     </div>
   </div>
   </div>
-  <footer class="app-foot" id="appFooter"></footer>
+  <footer class="app-foot af-wait" id="appFooter"></footer>
 </div>
 
 <!-- NEW VACATION MODAL -->
@@ -22833,6 +22843,7 @@ function skeletonDone(el){
 }
 async function withLoadingGate(loadFn){
   appDataLoading = true;
+  document.getElementById('appFooter').classList.add('af-wait');
   // Drawn at once (skel-now): the panel itself is already held back by
   // LOADING_SCREEN_DELAY_MS, so a second delay would only leave it blank.
   showSkeleton(document.getElementById('panelLoadingText'), 'page', 0, { now: true });
@@ -22853,6 +22864,7 @@ async function withLoadingGate(loadFn){
     // The panel is only hidden, never redrawn, so nothing else clears this.
     skeletonDone(document.getElementById('panelLoadingText'));
     switchTopLevelTab(activeTab);
+    requestAnimationFrame(()=> document.getElementById('appFooter').classList.remove('af-wait'));
     // The sub-tab of the start choice, once per page load, and only while the
     // reader is still on the tab it belongs to.
     setTimeout(()=>{ navReady = true; }, 0);
@@ -22954,6 +22966,7 @@ const ICON_PATHS = {
   chevL:  '<polyline points="15 18 9 12 15 6"></polyline>',
   // The guided tour's mark (top bar and settings draw the same in markup).
   compass:'<circle cx="12" cy="12" r="9.5"></circle><path d="M15.6 8.4l-2 5.2-5.2 2 2-5.2z"></path>',
+  help:'<circle cx="12" cy="12" r="9.5"></circle><path d="M9.6 9.4a2.5 2.5 0 0 1 4.85.85c0 1.65-2.45 2.15-2.45 3.6"></path><path d="M12 17.1v.01"></path>',
   moveTo: '<rect x="3" y="4" width="13" height="13" rx="2"></rect><line x1="3" y1="9" x2="16" y2="9"></line><path d="M13 20h8"></path><polyline points="18 17 21 20 18 23"></polyline>',
   repeat: '<polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path>',
   chevD:  '<polyline points="6 9 12 15 18 9"></polyline>',
@@ -23104,6 +23117,7 @@ const ICON = {
   chevR:   function(sz){ return svgIcon(ICON_PATHS.chevR, sz); },
   chevL:   function(sz){ return svgIcon(ICON_PATHS.chevL, sz); },
   compass: function(sz){ return svgIcon(ICON_PATHS.compass, sz); },
+  help: function(sz){ return svgIcon(ICON_PATHS.help, sz); },
   repeat:  function(sz){ return svgIcon(ICON_PATHS.repeat, sz); },
   moveTo:  function(sz){ return svgIcon(ICON_PATHS.moveTo, sz); },
   chevD:   function(sz){ return svgIcon(ICON_PATHS.chevD, sz); },
@@ -39287,6 +39301,29 @@ function switchTopLevelTab(view){
   appPost('tab', { key: appBarKey() });
   // The More slot wears the page's mark while you are on one of its pages.
   appSendTabs();
+  placePageGuideBtn();
+}
+// PAGE GUIDE ON THE SUB-TAB ROW (11 Dec, his request: "a spot for a button
+// aligned right here on the same line ... an icon for page guide so it isnt
+// fully hidden", except on Home). One button, moved into the open tab's row;
+// not on a phone, where the row is the bottom sub-dock.
+function placePageGuideBtn(){
+  let b = document.getElementById('pageGuideTabBtn');
+  if(!b){
+    b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'pageGuideTabBtn';
+    b.className = 'icon-btn pg-tab-btn';
+    b.dataset.titleKey = 'pgBtn'; b.dataset.ariaKey = 'pgBtn';
+    b.title = t('pgBtn'); b.setAttribute('aria-label', t('pgBtn'));
+    b.innerHTML = ICON.help(16);
+    b.addEventListener('click', ()=> openTour({ page: activeTab }));
+  }
+  const panel = activeTab ? document.getElementById('panel' + activeTab[0].toUpperCase() + activeTab.slice(1)) : null;
+  const row = panel && panel.querySelector(':scope > .cal-view-toggle');
+  if(!row || activeTab === 'calendar' || isMobileDevice()){ b.remove(); return; }
+  b.title = t('pgBtn'); b.setAttribute('aria-label', t('pgBtn'));
+  if(b.parentElement !== row) row.appendChild(b);
 }
 // The tab you are already on, pressed again, goes back to its top, as the
 // iPhone app's bar does (real-user request, 11 Dec: "if i click a tab im
@@ -46014,7 +46051,7 @@ function subBarUnderNav(){
 // the fade's nudge is a translateY, so nothing it does moves the pills sideways.
 function subBarInkRect(bar){
   const held = tabFlyoutHeld(bar);
-  const parts = bar.querySelectorAll('button, a');
+  const parts = bar.querySelectorAll('button:not(.pg-tab-btn), a');
   const items = parts.length ? [...parts] : [...bar.children];
   let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
   items.forEach(el=>{
@@ -46108,6 +46145,14 @@ function applyTabFlyoutCover(){
   const lands = !!ink && land.bottom + flyoutShadowReach(flyout) + FLYOUT_GAP > ink.top && land.right > ink.left && land.left < ink.right;
   if(bar && (lands || tabFlyoutBtn.classList.contains('active'))) coverSubBar(bar);
   else uncoverSubBar();
+  // The page guide button at the row's right end steps aside on its own when
+  // a fly-out hangs over it (a tab at the right end), the row's pills stay.
+  const gb = document.getElementById('pageGuideTabBtn');
+  if(gb && land && gb.offsetParent){
+    const g = gb.getBoundingClientRect();
+    const over = land.bottom + flyoutShadowReach(flyout) + FLYOUT_GAP > g.top && land.right > g.left && land.left < g.right;
+    gb.classList.toggle('pg-covered', over);
+  }
 }
 function showTabFlyout(btn, top){
   // Held open, and no other tab's fly-out in its place, while one of its
@@ -46195,6 +46240,8 @@ function hideTabFlyout(){
   tabFlyoutBtn = null;
   flyout.classList.remove('visible');
   uncoverSubBar();
+  const gb = document.getElementById('pageGuideTabBtn');
+  if(gb) gb.classList.remove('pg-covered');
 }
 function scheduleTabFlyoutHide(){
   if(splitFlyoutHold) return;
