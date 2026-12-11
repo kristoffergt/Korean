@@ -2014,6 +2014,7 @@ html.lang-sweep::view-transition-new(root){animation:lang-sweep 0.75s cubic-bezi
 .list-controls{display:flex;justify-content:center;align-items:center;gap:6px;margin-top:14px;flex-wrap:wrap;}
 .page-btn{background:var(--paper);color:var(--ink-soft);border:1px solid var(--line);padding:6px 10px;font-size:12px;font-weight:600;border-radius:10px;min-width:32px;}
 .page-btn.active{background:var(--ink);color:var(--paper);}
+.page-btn.page-num{min-width:calc(var(--pg-digits, 1) * 0.62em + 22px);font-variant-numeric:tabular-nums;}
 /* The same neutral tint the day toggles below use, and NOT on the page you
    are already on: .page-btn.active is (0,2,0), so the hover has to be more
    specific than that or it would repaint the current page on the way past. */
@@ -36066,15 +36067,55 @@ function appendPaginationPages(container, current, total, onPick){
   for(let p=start; p<=end; p++){
     const b = document.createElement('button');
     b.textContent = String(p);
-    b.className = 'page-btn' + (p === current ? ' active' : '');
+    b.className = 'page-btn page-num' + (p === current ? ' active' : '');
     b.addEventListener('click', ()=> onPick(p));
     container.appendChild(b);
   }
   if(!jumpBeforeNumbers) container.appendChild(jumpBtn);
 }
+/* THE PAGE BAR STAYS UNDER THE POINTER (11 Dec, his request: "when you
+   click through this one, it shouldnt move from your mouse. page tables
+   should ALWAYS be like that"). A new page has rows of other heights, which
+   moved the bar under the list up or down; the page is scrolled by the same
+   amount so the bar stays where it was pressed. The number buttons are as
+   wide as the widest number, so the arrows never shift sideways either. */
+function pagerScroller(el){
+  for(let n = el.parentElement; n && n !== document.body; n = n.parentElement){
+    const cs = getComputedStyle(n);
+    if(/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 1) return n;
+  }
+  return null;
+}
+// Most lists draw their bar again from scratch on a new page, so the bar
+// held is found again by its place among the page bars (data-pager).
+function pagerHold(el, before, idx){
+  const fix = ()=>{
+    if(!el.isConnected){
+      const all = document.querySelectorAll('[data-pager]');
+      if(idx < 0 || !all[idx]) return;
+      el = all[idx];
+    }
+    const d = el.getBoundingClientRect().top - before;
+    if(Math.abs(d) < 1) return;
+    const sc = pagerScroller(el);
+    if(sc) sc.scrollTop += d;
+    else window.scrollTo({ top: window.scrollY + d, behavior: 'instant' });
+  };
+  fix();
+  requestAnimationFrame(fix);
+}
 function renderPaginationBar(container, current, total, onPick){
   container.innerHTML = '';
+  container.setAttribute('data-pager', '');
   if(total <= 1) return;
+  const pick = onPick;
+  onPick = (page)=>{
+    const before = container.getBoundingClientRect().top;
+    const idx = [...document.querySelectorAll('[data-pager]')].indexOf(container);
+    pick(page);
+    pagerHold(container, before, idx);
+  };
+  container.style.setProperty('--pg-digits', String(String(total).length));
   const mkNavBtn = (label, page, disabled)=>{
     const b = document.createElement('button');
     b.textContent = label;
