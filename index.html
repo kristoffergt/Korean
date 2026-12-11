@@ -79771,6 +79771,7 @@ function renderCourseList(){
     b.addEventListener('click', open);
     b.addEventListener('keydown', ev=>{ if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); open(); } });
   });
+  requestAnimationFrame(()=> clFitBlocks(body));
   const save = body.querySelector('#clPendingSave');
   if(save) save.addEventListener('click', clSavePending);
   const ownAdd = body.querySelector('.cl-own-add');
@@ -79887,6 +79888,39 @@ function clPlanHtml(picked, mine, sem, rows){
    code, professor, times, room and fields, from the semester's listing where
    it is on it and from your own course where it is yours. */
 var clInfoReturn = null;
+// A block too narrow for a word of its title even at the word's seams (two
+// classes at the same hour on a phone share a column) shows the title's
+// initials instead of cutting the word anywhere ("Inte r-nati onal"); the
+// whole title stays in its tooltip and its details window. Measured again
+// when the window changes size.
+function clInitials(title){
+  const stop = /^(and|of|the|in|for|to|a|an|on|with|at)$/i;
+  const words = String(title || '').replace(/[^A-Za-z0-9\u00C0-\u024F\s-]/g, ' ').split(/[\s-]+/).filter(w=> w && !stop.test(w));
+  return words.length < 2 ? String(title || '').slice(0, 4) : words.map(w=> w[0].toUpperCase()).join('').slice(0, 4);
+}
+function clFitBlocks(root){
+  if(!root) return;
+  root.querySelectorAll('.cl-block[data-i]').forEach(b=>{
+    const span = b.querySelector('span');
+    if(!span) return;
+    if(b.dataset.full){ span.innerHTML = b.dataset.full; delete b.dataset.full; b.classList.remove('cl-block-short'); }
+    // The span clips its own overflow (the 5-line clamp), so it is the one
+    // that measures a word sticking out.
+    b.style.overflowWrap = 'normal';
+    const tight = span.scrollWidth > span.clientWidth + 1;
+    b.style.overflowWrap = '';
+    const e = clPlanEntries[+b.dataset.i];
+    if(!tight || !e) return;
+    b.dataset.full = span.innerHTML;
+    span.textContent = clInitials(e.title);
+    b.classList.add('cl-block-short');
+  });
+}
+var clFitTimer = null;
+window.addEventListener('resize', ()=>{
+  clearTimeout(clFitTimer);
+  clFitTimer = setTimeout(()=>{ const b = document.getElementById('clBody'); if(b && b.offsetParent) clFitBlocks(b); }, 150);
+});
 function openClInfo(e, from){
   const m = document.getElementById('clInfoModal');
   if(!m) return;
