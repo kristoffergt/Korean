@@ -3451,6 +3451,21 @@ body.tour-chat-lift #chatDock{translate:0 calc(-1 * var(--tour-lift, 0px));trans
 /* Only with the app itself on screen: never over sign-in, the two-step code,
    the account restore, choosing a name or a shared page. */
 body:has(#appScreen.hidden) #chatDock{display:none !important;}
+/* A guest reads (loadGuestChat): no composer, tools, message menus or
+   reactions to pick; a line in the composer's place goes to sign-in. */
+.cm-guest-note{display:none;}
+#chatPanel.cm-guest .cm-guest-note{display:flex;justify-content:center;padding:10px 0 2px;font-size:13px;}
+#chatPanel.cm-guest .cm-compose,#chatPanel.cm-guest .cm-tools,#chatPanel.cm-guest .cm-more,#chatPanel.cm-guest .cm-pending,#chatPanel.cm-guest .cm-emoji-tray{display:none !important;}
+.cm-visitors{margin:0 0 10px;font-size:11.5px;color:var(--ink-soft);text-align:center;}
+/* The newest pin of the conversation, over it. */
+.cm-pinbar{display:flex;align-items:center;gap:6px;margin:6px 0 2px;padding:6px 8px 6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);}
+.cm-pinbar.hidden{display:none;}
+.cm-pin-go{flex:1;min-width:0;display:flex;align-items:center;gap:7px;background:none;border:none;padding:0;color:var(--ink);font:inherit;font-size:12.5px;text-align:left;cursor:pointer;}
+.cm-pin-go:hover,.cm-pin-go:focus{background:none;}
+.cm-pin-go .ui-icon{flex:none;color:var(--ink-soft);}
+.cm-pin-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cm-pin-more{flex:none;font-size:11px;color:var(--ink-soft);}
+.cm-pin-off{flex:none;width:24px;height:24px;font-size:12px;}
 /* WITH THE KEYBOARD UP (real-user report, 27 Oct, with a screenshot: "this
    part is extremely messed up"). The dock is sized to the visual viewport,
    which ends at the top of the keyboard -- and on iOS 26 the keyboard and its
@@ -10097,6 +10112,7 @@ button.search-clear:active{transform:scale(0.92);}
     <div class="cm-threads" id="circleThreadPicker"></div>
     <div class="cm-convos" id="circleConvoList" role="list"></div>
     <div class="cm-groupbar hidden" id="circleGroupBar"></div>
+    <div class="cm-pinbar hidden" id="circlePinBar"></div>
     <div class="cm-tools">
       <button type="button" class="cm-tool" id="circleSearchToggle" title=""></button>
       <label class="cm-search hidden" id="circleSearchBar">
@@ -10118,6 +10134,7 @@ button.search-clear:active{transform:scale(0.92);}
       <button type="button" class="cm-search-close" id="circleEditCancel"></button>
     </div>
     <div class="cm-mention-pop hidden" id="circleMentionPop" role="listbox"></div>
+    <div class="cm-guest-note"><button type="button" class="linkbtn" id="circleGuestLogin"></button></div>
     <div class="cm-compose">
       <div class="cm-emoji-tray hidden" id="circleEmojiTray" role="group"></div>
       <div class="cm-plus-wrap">
@@ -18315,6 +18332,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    chatGuestLogin:'Log in to send messages', chatVisitorsRead:'Visitors without an account can read this chat.', circlePin:'Pin', circleUnpin:'Unpin', circlePinned:'Pinned message', circlePinnedCount:'{n} pinned', circlePinnedCountOne:'{n} pinned',
     guestYonseiQ:'Do you study at Yonsei?', guestYonseiYes:'Yes', guestYonseiNo:'No',
     issueFooter:'Report an issue', issueTitle:'Report an issue', issueLabel:'What went wrong?', issueThanks:'Thank you. Your report was sent.', issueFailed:'Your report couldn\'t be sent. Check your connection and try again.', issueTooMany:'You\'ve sent several reports in the last hour. Please try again later.', modIssueTag:'Issue',
     clLegendMine:'My courses',
@@ -18493,6 +18511,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    chatGuestLogin:'메시지를 보내려면 로그인하세요', chatVisitorsRead:'계정이 없는 방문자도 이 채팅을 읽을 수 있어요.', circlePin:'고정', circleUnpin:'고정 해제', circlePinned:'고정된 메시지', circlePinnedCount:'고정 {n}개',
     guestYonseiQ:'연세대학교에 다니나요?', guestYonseiYes:'네', guestYonseiNo:'아니요',
     issueFooter:'문제 신고', issueTitle:'문제 신고', issueLabel:'어떤 문제가 있었나요?', issueThanks:'고마워요. 신고를 보냈어요.', issueFailed:'보내지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.', issueTooMany:'최근 한 시간 동안 여러 번 보냈어요. 잠시 후에 다시 보내 주세요.', modIssueTag:'문제',
     clLegendMine:'내 수업',
@@ -18669,6 +18688,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    chatGuestLogin:'Đăng nhập để gửi tin nhắn', chatVisitorsRead:'Khách không có tài khoản cũng đọc được cuộc trò chuyện này.', circlePin:'Ghim', circleUnpin:'Bỏ ghim', circlePinned:'Tin nhắn đã ghim', circlePinnedCount:'{n} tin đã ghim',
     guestYonseiQ:'Bạn có học ở Yonsei không?', guestYonseiYes:'Có', guestYonseiNo:'Không',
     issueFooter:'Báo lỗi', issueTitle:'Báo lỗi', issueLabel:'Đã xảy ra lỗi gì?', issueThanks:'Cảm ơn bạn. Báo lỗi của bạn đã được gửi.', issueFailed:'Không gửi được. Hãy kiểm tra kết nối và thử lại.', issueTooMany:'Bạn đã gửi khá nhiều trong một giờ qua. Hãy thử lại sau.', modIssueTag:'Lỗi',
     clLegendMine:'Môn của tôi',
@@ -18846,6 +18866,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    chatGuestLogin:'メッセージを送るにはログインしてください', chatVisitorsRead:'アカウントのない訪問者もこのチャットを読めます。', circlePin:'ピン留め', circleUnpin:'ピン留めを外す', circlePinned:'ピン留めされたメッセージ', circlePinnedCount:'ピン留め{n}件',
     guestYonseiQ:'延世大学の学生ですか？', guestYonseiYes:'はい', guestYonseiNo:'いいえ',
     issueFooter:'問題を報告', issueTitle:'問題を報告', issueLabel:'どんな問題がありましたか？', issueThanks:'ありがとうございます。報告を送りました。', issueFailed:'送れませんでした。接続を確認して、もう一度お試しください。', issueTooMany:'この1時間に何度か送られています。しばらくしてからもう一度お試しください。', modIssueTag:'不具合',
     clLegendMine:'自分の授業',
@@ -19297,6 +19318,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    chatGuestLogin:'登录后才能发送消息', chatVisitorsRead:'没有账号的访客也能看到这个聊天。', circlePin:'置顶', circleUnpin:'取消置顶', circlePinned:'置顶消息', circlePinnedCount:'{n} 条置顶',
     guestYonseiQ:'你在延世大学读书吗？', guestYonseiYes:'是', guestYonseiNo:'不是',
     issueFooter:'报告问题', issueTitle:'报告问题', issueLabel:'遇到了什么问题？', issueThanks:'谢谢！你的问题报告已发送。', issueFailed:'发送失败。请检查网络连接后再试。', issueTooMany:'你在过去一小时内已经发了好几条，请稍后再试。', modIssueTag:'问题',
     clLegendMine:'我的课程',
@@ -19702,6 +19724,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    chatGuestLogin:'登入後才能傳送訊息', chatVisitorsRead:'沒有帳號的訪客也能看到這個聊天。', circlePin:'釘選', circleUnpin:'取消釘選', circlePinned:'釘選的訊息', circlePinnedCount:'{n} 則釘選',
     guestYonseiQ:'你在延世大學讀書嗎？', guestYonseiYes:'是', guestYonseiNo:'不是',
     issueFooter:'回報問題', issueTitle:'回報問題', issueLabel:'遇到了什麼問題？', issueThanks:'謝謝！你的問題回報已送出。', issueFailed:'傳送失敗。請檢查網路連線後再試一次。', issueTooMany:'你在過去一小時內已經傳了好幾則，請稍後再試。', modIssueTag:'問題',
     clLegendMine:'我的課程',
@@ -20108,6 +20131,7 @@ const I18N = {
     
   },
   fr: {
+    chatGuestLogin:'Connectez-vous pour envoyer des messages', chatVisitorsRead:'Les visiteurs sans compte peuvent lire cette discussion.', circlePin:'Épingler', circleUnpin:'Désépingler', circlePinned:'Message épinglé', circlePinnedCount:'{n} épinglés', circlePinnedCountOne:'{n} épinglé',
     guestYonseiQ:'Étudiez-vous à Yonsei ?', guestYonseiYes:'Oui', guestYonseiNo:'Non',
     issueFooter:'Signaler un problème', issueTitle:'Signaler un problème', issueLabel:'Qu\'est-ce qui n\'a pas marché ?', issueThanks:'Merci. Votre signalement a été envoyé.', issueFailed:'L\'envoi a échoué. Vérifiez votre connexion et réessayez.', issueTooMany:'Vous en avez envoyé plusieurs au cours de la dernière heure. Réessayez plus tard.', modIssueTag:'Problème',
     clLegendMine:'Mes cours',
@@ -20499,6 +20523,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    chatGuestLogin:'Melde dich an, um Nachrichten zu senden', chatVisitorsRead:'Besucher ohne Konto können diesen Chat lesen.', circlePin:'Anheften', circleUnpin:'Lösen', circlePinned:'Angeheftete Nachricht', circlePinnedCount:'{n} angeheftet', circlePinnedCountOne:'{n} angeheftet',
     guestYonseiQ:'Studierst du an der Yonsei?', guestYonseiYes:'Ja', guestYonseiNo:'Nein',
     issueFooter:'Problem melden', issueTitle:'Problem melden', issueLabel:'Was ist schiefgelaufen?', issueThanks:'Danke! Deine Meldung wurde gesendet.', issueFailed:'Das Senden hat nicht geklappt. Prüf deine Verbindung und versuch es noch einmal.', issueTooMany:'Du hast in der letzten Stunde schon mehrere geschickt. Versuch es später noch einmal.', modIssueTag:'Problem',
     clLegendMine:'Meine Kurse',
@@ -20890,6 +20915,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    chatGuestLogin:'Inicia sesión para enviar mensajes', chatVisitorsRead:'Los visitantes sin cuenta pueden leer este chat.', circlePin:'Fijar', circleUnpin:'Dejar de fijar', circlePinned:'Mensaje fijado', circlePinnedCount:'{n} fijados', circlePinnedCountOne:'{n} fijado',
     guestYonseiQ:'¿Estudias en Yonsei?', guestYonseiYes:'Sí', guestYonseiNo:'No',
     issueFooter:'Informar de un problema', issueTitle:'Informar de un problema', issueLabel:'¿Qué ha fallado?', issueThanks:'Gracias. Tu informe se ha enviado.', issueFailed:'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.', issueTooMany:'Has enviado varios en la última hora. Inténtalo de nuevo más tarde.', modIssueTag:'Problema',
     clLegendMine:'Mis cursos',
@@ -21281,6 +21307,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    chatGuestLogin:'Masuk untuk mengirim pesan', chatVisitorsRead:'Pengunjung tanpa akun bisa membaca obrolan ini.', circlePin:'Sematkan', circleUnpin:'Lepas sematan', circlePinned:'Pesan tersemat', circlePinnedCount:'{n} tersemat',
     guestYonseiQ:'Apakah Anda kuliah di Yonsei?', guestYonseiYes:'Ya', guestYonseiNo:'Tidak',
     issueFooter:'Laporkan masalah', issueTitle:'Laporkan masalah', issueLabel:'Apa yang bermasalah?', issueThanks:'Terima kasih. Laporan Anda sudah terkirim.', issueFailed:'Gagal mengirim. Periksa koneksi Anda lalu coba lagi.', issueTooMany:'Anda sudah mengirim beberapa dalam satu jam terakhir. Coba lagi nanti.', modIssueTag:'Masalah',
     clLegendMine:'Mata kuliah saya',
@@ -21664,6 +21691,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    chatGuestLogin:'Log masuk untuk menghantar mesej', chatVisitorsRead:'Pelawat tanpa akaun boleh membaca sembang ini.', circlePin:'Sematkan', circleUnpin:'Nyahsemat', circlePinned:'Mesej disemat', circlePinnedCount:'{n} disemat',
     guestYonseiQ:'Adakah anda belajar di Yonsei?', guestYonseiYes:'Ya', guestYonseiNo:'Tidak',
     issueFooter:'Laporkan masalah', issueTitle:'Laporkan masalah', issueLabel:'Apakah masalahnya?', issueThanks:'Terima kasih. Laporan anda telah dihantar.', issueFailed:'Gagal dihantar. Semak sambungan anda dan cuba lagi.', issueTooMany:'Anda telah menghantar beberapa dalam sejam yang lalu. Cuba lagi nanti.', modIssueTag:'Masalah',
     clLegendMine:'Kursus saya',
@@ -22918,7 +22946,7 @@ function todayStr(d = new Date()){
   const local = new Date(d.getTime() - off*60000);
   return local.toISOString().slice(0,10);
 }
-function nameFor(userId){ return profiles[userId] || t('someoneName'); }
+function nameFor(userId){ return profiles[userId] || (guestMode && guestChatPeople[userId] && guestChatPeople[userId].name) || t('someoneName'); }
 function fmt(n){ return Number(n.toFixed(2)).toString(); }
 function pluralUnit(n, singularWord, pluralWord){
   return n === 1 ? singularWord : pluralWord;
@@ -22999,6 +23027,7 @@ const ICON_PATHS = {
   chevL:  '<polyline points="15 18 9 12 15 6"></polyline>',
   // The guided tour's mark (top bar and settings draw the same in markup).
   compass:'<circle cx="12" cy="12" r="9.5"></circle><path d="M15.6 8.4l-2 5.2-5.2 2 2-5.2z"></path>',
+  pushpin:'<path d="M9 3.5h6l-.9 5.6 3.4 3.4v1.9h-11v-1.9l3.4-3.4z"></path><path d="M12 14.4V21"></path>',
   help:'<circle cx="12" cy="12" r="9.5"></circle><path d="M9.6 9.4a2.5 2.5 0 0 1 4.85.85c0 1.65-2.45 2.15-2.45 3.6"></path><path d="M12 17.1v.01"></path>',
   moveTo: '<rect x="3" y="4" width="13" height="13" rx="2"></rect><line x1="3" y1="9" x2="16" y2="9"></line><path d="M13 20h8"></path><polyline points="18 17 21 20 18 23"></polyline>',
   repeat: '<polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path>',
@@ -23151,6 +23180,7 @@ const ICON = {
   chevL:   function(sz){ return svgIcon(ICON_PATHS.chevL, sz); },
   compass: function(sz){ return svgIcon(ICON_PATHS.compass, sz); },
   help: function(sz){ return svgIcon(ICON_PATHS.help, sz); },
+  pushpin: function(sz){ return svgIcon(ICON_PATHS.pushpin, sz); },
   repeat:  function(sz){ return svgIcon(ICON_PATHS.repeat, sz); },
   moveTo:  function(sz){ return svgIcon(ICON_PATHS.moveTo, sz); },
   chevD:   function(sz){ return svgIcon(ICON_PATHS.chevD, sz); },
@@ -29979,7 +30009,7 @@ const GUEST_STORE_KEY = 'guestAppData_v1';
 // guest UI path ever writes these): the published grammar entries, and the
 // real Yonsei job board postings. Every other table name is isolated-local
 // automatically, with no per-table code needed -- see guestFrom() below.
-const GUEST_READTHROUGH_TABLES = new Set(['grammar_points', 'yonsei_jobboard_items']);
+const GUEST_READTHROUGH_TABLES = new Set(['grammar_points', 'yonsei_jobboard_items', 'course_listings', 'course_listing_sources']);
 let guestStore = null;
 function freshGuestStore(){
   // A guest sees the plain school version of the Yonsei tab, and the Korean
@@ -30252,6 +30282,7 @@ document.getElementById('guestModeBtn').addEventListener('click', askGuestYonsei
 document.getElementById('guestYonseiYes').addEventListener('click', ()=> answerGuestYonsei(true));
 document.getElementById('guestYonseiNo').addEventListener('click', ()=> answerGuestYonsei(false));
 document.getElementById('guestBanner').addEventListener('click', signOutOrExitGuest);
+document.getElementById('circleGuestLogin').addEventListener('click', ()=>{ closeChatPanel(); signOutOrExitGuest(); });
 // Chrome that's outside TAB_STRUCTURE (so untouched by applyTabVisibility)
 // but still needs another real user/session to mean anything. Deliberately
 // does NOT touch TAB_STRUCTURE/isTabHidden/applyTabVisibility -- those
@@ -30333,8 +30364,9 @@ function subscribeCircleMessages(){
       if(Array.isArray(row.edit_history)) fields.edit_history = row.edit_history;
       // The message a reply quoted was deleted for everyone.
       if('reply_to' in row) fields.reply_to = row.reply_to;
+      if('pinned_at' in row) fields.pinned_at = row.pinned_at;
       copies.forEach(m=> Object.assign(m, fields));
-      if(chatPanelOpen()) repaintCircleMessage(row.id);
+      if(chatPanelOpen()){ repaintCircleMessage(row.id); renderPinBar(); }
     })
     // Deleted for everyone by its sender. A DELETE event carries only the key
     // and is not filtered by the table's policy, so this hears every delete in
@@ -31458,6 +31490,7 @@ async function deletePtReminder(id){
   });
 })();
 function circleThreads(){
+  if(guestMode) return [CIRCLE_THREAD, ...circleGroups.map(g=> groupThread(g.id))];
   // The circle's own thread only for somebody with a circle: alone, it would
   // be a room with nobody in it. The app's thread is always there.
   const social = visibleCircleMembers().length > 0 || circleGroups.length > 0;
@@ -31487,6 +31520,7 @@ function messagesInThread(thread){
     .sort((a,b)=> (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 }
 function unreadInThread(thread){
+  if(guestMode) return 0;
   const since = circleMessageReads[thread];
   return messagesInThread(thread).filter(m=>
     m.sender_id !== currentUser.id && (!since || m.created_at > since)).length;
@@ -31523,7 +31557,27 @@ function formatFileSize(bytes){
   if(bytes < 1024*1024) return Math.round(bytes/1024) + ' KB';
   return (bytes/1048576).toFixed(bytes < 10*1048576 ? 1 : 0) + ' MB';
 }
+// GUESTS READ TWO CHATS (11 Dec, his pick: "Yonsei guests read the Y GSIS
+// group (read-only) and everyone can see the everyone chat"): the circle chat
+// as the admin sees it, and the Y GSIS group for a Yonsei guest, from the
+// database function guest_chat. Read again when the chat is opened, at most
+// every 30 s; no live updates and nothing written.
+var guestChatPeople = {}, guestChatReadAt = 0;
+async function loadGuestChat(){
+  guestChatReadAt = Date.now();
+  const { data, error } = await realSupabaseClient.rpc('guest_chat', { p_yonsei: workspaceKind === 'yonsei' });
+  if(error || !data) return;
+  const g = data.group;
+  circleGroups = g ? [{ id: g.id, name: g.name, created_by: null, system: 'yonsei', members: [] }] : [];
+  guestChatPeople = data.people || {};
+  circleMessages = (data.messages || []).map(m=> Object.assign({ recipient_id: null, attachment_path: null }, m));
+  circleMessageReads = {}; circleReadsByUser = {};
+  circleMessagesHasMore = false;
+  circleMessagesLoaded = true;
+  if(chatPanelOpen()) renderCircleMessages();
+}
 async function loadCircleMessages(){
+  if(currentUser && guestMode){ await loadGuestChat(); return; }
   if(!currentUser || guestMode) return;
   // Alongside the three reads below rather than after them: it is one more
   // round trip, and it does not depend on any of them.
@@ -32392,6 +32446,11 @@ function renderCircleMessages(){
   });
   renderCircleGroupBar();
   renderPhoneChat(threads);
+  const panelEl = document.getElementById('chatPanel');
+  if(panelEl) panelEl.classList.toggle('cm-guest', !!guestMode);
+  const glb = document.getElementById('circleGuestLogin');
+  if(glb) glb.textContent = t('chatGuestLogin');
+  renderPinBar();
   const rows = messagesInThread(activeCircleThread);
   if(circleSearching){
     log.innerHTML = `<p class="hint" style="margin:0;">${loadingHtml(t('circleSearching'))}</p>`;
@@ -32419,7 +32478,8 @@ function renderCircleMessages(){
   } else if(activeCircleThread === PT_THREAD){
     log.innerHTML = ptThreadHtml();
   } else {
-    log.innerHTML = (rows.length ? olderButtonHtml() : '') + (rows.length
+    log.innerHTML = (chatGuestsRead(activeCircleThread) ? `<p class="cm-visitors">${escapeHtml(t('chatVisitorsRead'))}</p>` : '')
+      + (rows.length ? olderButtonHtml() : '') + (rows.length
       ? rows.map(m=> messageBubbleHtml(m, true)).join('')
       : `<p class="hint" style="margin:0;">${escapeHtml(t('circleNoMessages'))}</p>`);
   }
@@ -32444,6 +32504,56 @@ function renderCircleMessages(){
   // only once its query returns, so painting the arrow at the press caught
   // the view it was leaving and it never turned round.
   paintFilesToggle();
+}
+// The chats a visitor without an account can read (guest_chat): the Y GSIS
+// group, and the circle chat of anybody in the admin's circle. Members are
+// told so at the top of those two.
+function chatGuestsRead(thread){
+  if(guestMode || !currentUser) return false;
+  if(isGroupThread(thread)){ const g = groupOfThread(thread); return !!(g && g.system === 'yonsei'); }
+  if(thread !== CIRCLE_THREAD) return false;
+  return isAdminViewer() || !!coreMembers[currentUser.id] || visibleCircleMembers().some(uid=> coreMembers[uid]);
+}
+// PINNED MESSAGES (11 Dec, his request: "allow admins to pin messages in those
+// group chats if the admin is part of it"). The newest pin of the thread in a
+// bar over the conversation; a press finds it in the log, and an admin can
+// take it off there. Pinned through rpc pin_circle_message.
+function pinnedInThread(thread){
+  if(thread === PT_THREAD || !(thread === CIRCLE_THREAD || isGroupThread(thread))) return [];
+  return messagesInThread(thread).filter(m=> m.pinned_at).sort((a,b)=> (a.pinned_at < b.pinned_at ? 1 : -1));
+}
+function renderPinBar(){
+  const bar = document.getElementById('circlePinBar');
+  if(!bar) return;
+  const pins = circleChatView === 'chat' ? pinnedInThread(activeCircleThread) : [];
+  bar.classList.toggle('hidden', !pins.length);
+  if(!pins.length){ bar.innerHTML = ''; return; }
+  const m = pins[0];
+  const text = stripMessageMarks(m.body || '').replace(/\s+/g, ' ').trim() || m.attachment_name || '';
+  const more = pins.length > 1 ? `<span class="cm-pin-more">${escapeHtml(tCount('circlePinnedCount', pins.length))}</span>` : '';
+  bar.innerHTML = `<button type="button" class="cm-pin-go" data-msg="${escapeHtml(m.id)}" aria-label="${escapeHtml(t('circlePinned'))}">${ICON.pushpin(13)}<span class="cm-pin-text"><b style="color:${colorForUser(m.sender_id)}">${escapeHtml(nameFor(m.sender_id))}</b> ${escapeHtml(text)}</span>${more}</button>`
+    + (isAdminViewer() && !guestMode ? `<button type="button" class="cm-pin-off icon-btn" data-msg="${escapeHtml(m.id)}" title="${escapeHtml(t('circleUnpin'))}" aria-label="${escapeHtml(t('circleUnpin'))}">✕</button>` : '');
+  bar.querySelector('.cm-pin-go').onclick = ()=> flashChatMessage(m.id);
+  const off = bar.querySelector('.cm-pin-off');
+  if(off) off.onclick = ()=> setCirclePin(m.id, false);
+}
+function flashChatMessage(id){
+  const el = document.querySelector('#circleMessageLog [data-msg="' + CSS.escape(id) + '"]');
+  if(!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('search-flash'); void el.offsetWidth; el.classList.add('search-flash');
+  setTimeout(()=> el.classList.remove('search-flash'), 1800);
+}
+async function setCirclePin(id, on){
+  const copies = circleMessageCopies(id);
+  if(!copies.length || !isAdminViewer() || guestMode) return;
+  const before = copies[0].pinned_at || null;
+  const now = on ? new Date().toISOString() : null;
+  copies.forEach(m=>{ m.pinned_at = now; });
+  renderCircleMessages();
+  const { data, error } = await supabaseClient.rpc('pin_circle_message', { p_id: id, p_pin: !!on });
+  if(error){ copies.forEach(m=>{ m.pinned_at = before; }); renderCircleMessages(); shareToast(t('saveFailed')); return; }
+  copies.forEach(m=>{ m.pinned_at = data || null; });
 }
 function wireMessageLog(log){
   const older = log.querySelector('#cmLoadOlder');
@@ -33168,6 +33278,7 @@ function reactionsHtml(msg){
   }).join('');
 }
 function setCircleReaction(id, key){
+  if(guestMode) return;
   const msg = circleMessageCopies(id)[0];
   if(!msg || !CM_REACTIONS.includes(key)) return;
   const next = myReaction(msg) === key ? null : key;
@@ -34308,6 +34419,7 @@ function messageMenuHtml(msg){
       ? messageMenuAct('request', ICON.check(15), t('circleAskedChecklist').replace('{name}', nameFor(msg.sender_id)), { disabled: true })
       : messageMenuAct('request', ICON.send(15), t('circleAskChecklist').replace('{name}', nameFor(msg.sender_id))));
   }
+  if(isAdminViewer() && !msg.recipient_id) acts.push(messageMenuAct(msg.pinned_at ? 'unpin' : 'pin', ICON.pushpin(15), t(msg.pinned_at ? 'circleUnpin' : 'circlePin')));
   acts.push(messageMenuAct('delete', ICON.trash(15), t('circleDelete'), { danger: true }));
   return h + `<div class="cm-menu-acts">${acts.join('')}</div>`;
 }
@@ -34410,6 +34522,8 @@ async function onMessageMenuClick(e){
       closeMessageMenu();
       return;
     case 'delete': showDeleteChoice(menu, msg); return;
+    case 'pin': closeMessageMenu(); setCirclePin(id, true); return;
+    case 'unpin': closeMessageMenu(); setCirclePin(id, false); return;
     case 'del-me': closeMessageMenu(); hideCircleMessageForMe(id); return;
     case 'del-all': closeMessageMenu(); deleteCircleMessageForAll(id); return;
     case 'cancel': closeMessageMenu(); return;
@@ -34654,7 +34768,7 @@ function updateCircleUnreadBadge(){
 function updateChatDockVisibility(){
   const dock = document.getElementById('chatDock');
   if(!dock) return;
-  const usable = !!currentUser && !guestMode && messagingEnabled();
+  const usable = !!currentUser && messagingEnabled();
   dock.classList.toggle('hidden', !usable);
   if(!usable) closeChatPanel();
 }
@@ -35082,6 +35196,7 @@ function toggleChatFull(){
 }
 function openChatPanel(){
   const p = document.getElementById('chatPanel');
+  if(guestMode && Date.now() - guestChatReadAt > 30000) loadGuestChat();
   clearTimeout(chatCloseTimer);
   applyChatFull(chatFullPref() || isMobileDevice());
   p.classList.remove('hidden');
@@ -65431,7 +65546,7 @@ function hashColorForUser(userId){
 // all over the page, so they are checked here once (safeColor) rather than at
 // every one of those sites.
 function colorForUser(userId){
-  return safeColor(profileColors[userId]) || hashColorForUser(userId);
+  return safeColor(profileColors[userId]) || (guestMode && guestChatPeople[userId] && safeColor(guestChatPeople[userId].color)) || hashColorForUser(userId);
 }
 function colorForNote(note){
   return safeColor(note && note.color) || colorForUser(note ? note.user_id : null);
