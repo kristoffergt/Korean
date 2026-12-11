@@ -6054,7 +6054,28 @@ body.no-anim-ui .tg-sec > summary::before{transition:none;}
 }
 /* CL VIEW: the PDF's pages, drawn by pdf.js, white sheets on the page. */
 .cl-pv-inner{max-width:940px;}
-.cl-pv-pages{display:flex;flex-direction:column;align-items:center;gap:18px;}
+.cl-pv-pages{display:flex;flex-direction:column;align-items:center;gap:18px;touch-action:pan-y pinch-zoom;}
+/* Another semester, from the arrows, the arrow keys or a sideways swipe
+   (11 Dec, his request). The arrows are for a pointer; a phone swipes. */
+.cl-pv-arrow{position:absolute;top:50%;z-index:2;width:44px;height:44px;margin-top:-22px;border-radius:999px;padding:0;display:flex;align-items:center;justify-content:center;
+  background:var(--paper-dim);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.12);cursor:pointer;
+  transition:transform .13s cubic-bezier(0.4,0,0.2,1),background-color .13s cubic-bezier(0.4,0,0.2,1);}
+.cl-pv-arrow:hover, .cl-pv-arrow:focus{background:color-mix(in srgb, var(--ink) 10%, var(--paper-dim));color:var(--ink);}
+.cl-pv-arrow:hover{transform:scale(1.04);}
+.cl-pv-arrow:active{transform:scale(0.94);transition-duration:.06s;}
+.cl-pv-prev{left:max(12px, calc(50% - 470px - 70px));}
+.cl-pv-next{right:max(12px, calc(50% - 470px - 70px));}
+@media (hover: none) and (pointer: coarse){ .cl-pv-arrow{display:none;} }
+.cl-pv-pages.cl-pv-out-l, .cl-pv-pages.cl-pv-out-r{transition:transform .16s ease-in, opacity .16s ease-in;opacity:0;}
+.cl-pv-pages.cl-pv-out-l{transform:translateX(-48px);}
+.cl-pv-pages.cl-pv-out-r{transform:translateX(48px);}
+.cl-pv-pages.cl-pv-in-l{animation:clPvInL .22s cubic-bezier(0.2,0.7,0.3,1);}
+.cl-pv-pages.cl-pv-in-r{animation:clPvInR .22s cubic-bezier(0.2,0.7,0.3,1);}
+@keyframes clPvInL{from{opacity:0;transform:translateX(-48px);}to{opacity:1;transform:none;}}
+@keyframes clPvInR{from{opacity:0;transform:translateX(48px);}to{opacity:1;transform:none;}}
+.cl-pv-pages.cl-pv-back{transition:transform .2s cubic-bezier(0.2,0.7,0.3,1);}
+body.no-anim-ui .cl-pv-pages{transition:none !important;animation:none !important;}
+@media (prefers-reduced-motion: reduce){ .cl-pv-pages{transition:none !important;animation:none !important;} }
 .cl-pv-page{display:block;width:100%;height:auto;background:#fff;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.10);}
 body.dark .cl-pv-page{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.5);}
 .cl-pv-pages > .skeleton, .cl-pv-pages > [class*="skel"]{width:100%;}
@@ -9123,7 +9144,7 @@ button.search-clear:active{transform:scale(0.92);}
 <!-- Download the calendar as a picture. The list is what is ON the calendar
      in the range being exported, so unticking something takes it out of the
      export and nothing else -- the app's own data is never touched. -->
-<div class="modal-overlay hidden" id="workspaceSetupModal" role="dialog" aria-modal="true" aria-labelledby="hWorkspaceSetup">
+<div class="modal-overlay hidden" id="workspaceSetupModal" data-keep role="dialog" aria-modal="true" aria-labelledby="hWorkspaceSetup">
   <div class="modal-box" style="max-width:460px;">
     <h2 id="hWorkspaceSetup"></h2>
     <div id="workspaceSetupBody"></div>
@@ -9938,6 +9959,8 @@ button.search-clear:active{transform:scale(0.92);}
       <div class="cl-pv-pages" id="clPdfViewPages"></div>
     </div>
   </div>
+  <button type="button" class="cl-pv-arrow cl-pv-prev hidden" id="clPdfViewPrev"></button>
+  <button type="button" class="cl-pv-arrow cl-pv-next hidden" id="clPdfViewNext"></button>
 </div>
 <div class="modal-overlay hidden wg-page" id="boardPostModal" role="dialog" aria-modal="true" aria-labelledby="bpHead">
   <div class="wg-page-body" id="bpBody">
@@ -28643,6 +28666,7 @@ function subscribeNotifRealtime(){
 // press on the backdrop released inside the card does not close it either.
 function closeOnBackdrop(overlay, close){
   if(!overlay) return;
+  overlay._backdropWired = true;
   let startedOnBackdrop = false;
   overlay.addEventListener('pointerdown', (e)=>{ startedOnBackdrop = e.target === overlay; });
   overlay.addEventListener('click', (e)=>{
@@ -28675,8 +28699,54 @@ const MODAL_CLOSE_BTN = {
   friendsModal: 'closeFriendsX',
   brandLightbox: 'brandLightboxClose',
 };
+/* EVERY WINDOW CLOSES THE SAME WAY (11 Dec, his report on the add-a-course
+   window: "the annoying thing here is that esc doesnt even work", and
+   clicking the empty space round a window should close it too). A window
+   missing from MODAL_CLOSE_BTN, or never handed to closeOnBackdrop, is
+   closed through its own close control (its ✕, a [data-close], a back
+   arrow), so its own cleanup still runs. The window on top is the one under
+   the middle of the screen. data-keep marks a window that has to be
+   answered (the first-run workspace choice). */
+function modalOnTop(){
+  const pts = document.elementsFromPoint ? document.elementsFromPoint(window.innerWidth / 2, window.innerHeight / 2) : [];
+  for(const el of pts){
+    const o = el.closest && el.closest('.modal-overlay');
+    if(o && !o.classList.contains('hidden')) return o;
+  }
+  return null;
+}
+function modalCloseControl(o){
+  return o && !o.hasAttribute('data-keep') ? o.querySelector('.close-x, [data-close], .cl-full-close, .wg-back, .phone-page-back') : null;
+}
 document.addEventListener('keydown', (e)=>{
   if(e.key !== 'Escape') return;
+  const top = modalOnTop();
+  if(!top || MODAL_CLOSE_BTN[top.id]) return;
+  // After every other Escape listener has had its turn: a menu or a search
+  // box inside the window that took this Escape (preventDefault) keeps it.
+  setTimeout(()=>{
+    if(e.defaultPrevented || top.classList.contains('hidden') || modalOnTop() !== top) return;
+    const x = modalCloseControl(top);
+    if(x) x.click();
+  }, 0);
+});
+(function(){
+  let downOn = null;
+  document.addEventListener('pointerdown', (e)=>{
+    const o = e.target;
+    downOn = o && o.classList && o.classList.contains('modal-overlay') && !o._backdropWired ? o : null;
+  }, true);
+  document.addEventListener('click', (e)=>{
+    const o = downOn;
+    downOn = null;
+    if(!o || e.target !== o || o.classList.contains('hidden')) return;
+    const x = modalCloseControl(o);
+    if(x) setTimeout(()=>{ if(!o.classList.contains('hidden')) x.click(); }, 0);
+  });
+})();
+document.addEventListener('keydown', (e)=>{
+  if(e.key !== 'Escape') return;
+  { const top = modalOnTop(); if(top && !MODAL_CLOSE_BTN[top.id]) return; }
   const openModalId = Object.keys(MODAL_CLOSE_BTN).find(id=>{
     const el = document.getElementById(id);
     return el && !el.classList.contains('hidden');
@@ -79619,18 +79689,27 @@ function clViewIsOpen(){ const m = document.getElementById('clPdfViewModal'); re
 async function clViewShow(){
   const m = document.getElementById('clPdfViewModal');
   if(!m || clViewIsOpen()) return;
-  const doc = clPdfDoc();
-  if(!doc) return;
+  if(!clPdfDoc()) return;
   clGhostClear();
   clViewReturn = document.activeElement;
-  document.getElementById('clPdfViewHead').textContent = doc.title + ' | ' + doc.sem;
-  const pages = document.getElementById('clPdfViewPages');
-  showSkeleton(pages, 'page');
   m.classList.remove('hidden');
-  document.getElementById('clPdfViewBody').scrollTop = 0;
   try { history.pushState({ clView: 1 }, ''); } catch(e){}
   const x = document.getElementById('clPdfViewClose');
   if(x) x.focus({ preventScroll: true });
+  clViewRender('');
+}
+// Draws the semester on screen; dir 'l'/'r' slides it in from that side.
+async function clViewRender(dir){
+  const doc = clPdfDoc();
+  const pages = document.getElementById('clPdfViewPages');
+  pages.classList.remove('cl-pv-out-l', 'cl-pv-out-r', 'cl-pv-in-l', 'cl-pv-in-r', 'cl-pv-back');
+  pages.style.transform = '';
+  clViewArrows();
+  if(!doc){ pages.innerHTML = '<div class="empty">\u2013</div>'; return; }
+  document.getElementById('clPdfViewHead').textContent = doc.title + ' | ' + doc.sem;
+  showSkeleton(pages, 'page');
+  document.getElementById('clPdfViewBody').scrollTop = 0;
+  if(dir){ void pages.offsetWidth; pages.classList.add(dir === 'l' ? 'cl-pv-in-l' : 'cl-pv-in-r'); }
   const run = ++clViewRun;
   const live = ()=> run === clViewRun && clViewIsOpen();
   try {
@@ -79665,6 +79744,99 @@ async function clViewShow(){
     if(live()) pages.innerHTML = `<div class="empty">${escapeHtml(t(offlineNow() ? 'tripPdfOffline' : 'tripPdfFail'))}</div>`;
   }
 }
+// The semesters the viewer can step through, newest first (the list's order),
+// and the one on each side: older to the left, newer to the right.
+function clViewNeighbours(){
+  const sems = clSemesters().map(s=> clKey(s.year, s.term)).filter(k=> clRowsFor(k).length);
+  const i = sems.indexOf(clSem);
+  return { older: i >= 0 && i < sems.length - 1 ? sems[i + 1] : null, newer: i > 0 ? sems[i - 1] : null };
+}
+function clViewArrows(){
+  const n = clViewNeighbours();
+  [['clPdfViewPrev', n.older, ICON.chevL], ['clPdfViewNext', n.newer, ICON.chevR]].forEach(([id, k, ico])=>{
+    const b = document.getElementById(id);
+    if(!b) return;
+    b.classList.toggle('hidden', !k);
+    if(!k) return;
+    const sp = clSplitKey(k), name = sp ? clSemLabel(sp.year, sp.term) : k;
+    b.innerHTML = ico(22);
+    b.title = name;
+    b.setAttribute('aria-label', name);
+  });
+}
+// -1 = the older semester, +1 = the newer one. The list behind follows, so
+// closing lands on the semester last looked at.
+function clViewStep(dir){
+  if(!clViewIsOpen()) return false;
+  const n = clViewNeighbours(), k = dir < 0 ? n.older : n.newer;
+  if(!k) return false;
+  clSem = k; clPage = 1;
+  try { renderCourseList(); } catch(e){}
+  const pages = document.getElementById('clPdfViewPages');
+  const still = document.body.classList.contains('no-anim-ui') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const from = dir < 0 ? 'l' : 'r';
+  if(still){ clViewRender(''); return true; }
+  pages.style.transform = '';
+  pages.classList.remove('cl-pv-in-l', 'cl-pv-in-r', 'cl-pv-back');
+  pages.classList.add(dir < 0 ? 'cl-pv-out-r' : 'cl-pv-out-l');
+  setTimeout(()=>{ if(clViewIsOpen()) clViewRender(from); }, 160);
+  return true;
+}
+document.getElementById('clPdfViewPrev').addEventListener('click', ()=> clViewStep(-1));
+document.getElementById('clPdfViewNext').addEventListener('click', ()=> clViewStep(1));
+document.addEventListener('keydown', (e)=>{
+  if(!clViewIsOpen() || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const tg = e.target;
+  if(tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+  if(document.querySelector('#clPdfViewModal ~ .modal-overlay:not(.hidden)')) return;
+  if(clViewStep(e.key === 'ArrowLeft' ? -1 : 1)) e.preventDefault();
+});
+// A phone swipes: the pages follow the finger sideways and let go into the
+// next semester past a third of a thumb's reach; a swipe from the very edge
+// is left to the system's back gesture. Up and down stay the page's scroll.
+(function(){
+  const body = document.getElementById('clPdfViewBody'), pages = document.getElementById('clPdfViewPages');
+  let sx = 0, sy = 0, st = 0, lock = '', dx = 0, on = false;
+  body.addEventListener('touchstart', (e)=>{
+    on = false;
+    if(e.touches.length !== 1) return;
+    const tt = e.touches[0];
+    if(tt.clientX < 24 || tt.clientX > window.innerWidth - 24) return;
+    sx = tt.clientX; sy = tt.clientY; st = Date.now(); lock = ''; dx = 0; on = true;
+  }, { passive: true });
+  body.addEventListener('touchmove', (e)=>{
+    if(!on || e.touches.length !== 1) return;
+    const tt = e.touches[0], mx = tt.clientX - sx, my = tt.clientY - sy;
+    if(!lock){ if(Math.abs(mx) < 10 && Math.abs(my) < 10) return; lock = Math.abs(mx) > Math.abs(my) * 1.3 ? 'x' : 'y'; }
+    if(lock !== 'x') return;
+    const n = clViewNeighbours(), ok = mx < 0 ? !!n.newer : !!n.older;
+    dx = ok ? mx : mx * 0.25;
+    pages.classList.remove('cl-pv-back', 'cl-pv-in-l', 'cl-pv-in-r');
+    pages.style.transform = 'translateX(' + Math.round(dx) + 'px)';
+  }, { passive: true });
+  const end = ()=>{
+    if(!on) return;
+    on = false;
+    if(lock !== 'x') return;
+    const fast = Math.abs(dx) > 40 && Date.now() - st < 300;
+    if((Math.abs(dx) > Math.min(110, window.innerWidth * 0.28) || fast) && clViewStep(dx < 0 ? 1 : -1)) return;
+    pages.classList.add('cl-pv-back');
+    pages.style.transform = '';
+  };
+  body.addEventListener('touchend', end);
+  body.addEventListener('touchcancel', end);
+  // The empty room round the pages closes the view (11 Dec, his request);
+  // the pages, the title and the buttons do not, nor does letting go of a
+  // drag that selected text.
+  body.addEventListener('click', (e)=>{
+    const tg = e.target;
+    if(!(tg === body || tg.classList.contains('cl-full-inner') || tg === pages || tg.classList.contains('cl-full-head'))) return;
+    const sel = window.getSelection && window.getSelection();
+    if(sel && String(sel).trim()) return;
+    clViewClose(false);
+  });
+})();
 function clViewClose(fromPop){
   if(!clViewIsOpen()) return;
   if(!fromPop && history.state && history.state.clView){
