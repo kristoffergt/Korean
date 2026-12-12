@@ -2932,7 +2932,24 @@ body.no-anim-ui .tj-steam{animation:none;opacity:.4;}
 @media (prefers-reduced-motion: reduce){ #settingsControlsGuideBtn:hover #settingsControlsGuideLabel,#settingsTipJarBtn:hover #settingsTipJarLabel{transform:none;} }
 body.no-anim-ui #settingsControlsGuideBtn:hover #settingsControlsGuideLabel,#settingsTipJarBtn:hover #settingsTipJarLabel{transform:none;}
 /* Notice reader */
-#bpStage{max-width:760px;margin:0 auto;}
+#bpStage{max-width:760px;margin:0 auto;touch-action:pan-y pinch-zoom;}
+/* The next or previous posting in the list, from the arrows, the arrow keys
+   or a sideways swipe (12 Dec: as the course list's PDF view steps through
+   semesters). The arrows sit beside the 760px column, so only where there is
+   room for them; narrower, the keys and the swipe still work. */
+.bp-prev{left:max(12px, calc(50% - 380px - 74px));}
+.bp-next{right:max(12px, calc(50% - 380px - 74px));}
+#boardPostModal .bp-arrow{opacity:0;transition:opacity .2s ease .12s,transform .13s cubic-bezier(0.4,0,0.2,1),background-color .13s cubic-bezier(0.4,0,0.2,1);}
+#boardPostModal.wg-in .bp-arrow{opacity:1;}
+@media (max-width: 919px){ .bp-arrow{display:none !important;} }
+#bpStage.bp-out-l, #bpStage.bp-out-r{transition:transform .16s ease-in, opacity .16s ease-in;opacity:0;}
+#bpStage.bp-out-l{transform:translateX(-48px);}
+#bpStage.bp-out-r{transform:translateX(48px);}
+#bpStage.bp-in-l{animation:clPvInL .22s cubic-bezier(0.2,0.7,0.3,1);}
+#bpStage.bp-in-r{animation:clPvInR .22s cubic-bezier(0.2,0.7,0.3,1);}
+#bpStage.bp-back{transition:transform .2s cubic-bezier(0.2,0.7,0.3,1);}
+body.no-anim-ui #bpStage{transition:none !important;animation:none !important;}
+@media (prefers-reduced-motion: reduce){ #bpStage{transition:none !important;animation:none !important;} }
 .bp-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px;}
 .bp-date{font-size:12.5px;color:var(--ink-soft);}
 .bp-title{margin:0 0 16px;font-size:20px;line-height:1.35;}
@@ -10277,6 +10294,8 @@ button.search-clear:active{transform:scale(0.92);}
     </div>
     <div id="bpStage"></div>
   </div>
+  <button type="button" class="cl-pv-arrow bp-arrow bp-prev hidden" id="bpPrev"></button>
+  <button type="button" class="cl-pv-arrow bp-arrow bp-next hidden" id="bpNext"></button>
 </div>
 <div class="modal-overlay hidden" id="wgPicModal" role="dialog" aria-modal="true" aria-labelledby="wgPicName">
   <figure class="wg-pic"><img id="wgPicImg" alt=""><figcaption id="wgPicName"></figcaption></figure>
@@ -23691,8 +23710,23 @@ function buildTitleMorph(host, brand){
 // never the same one twice running. The lightbox has no separate cap to
 // throw, so it picks from the other two. One run finishes before another.
 var TL_GSIS_KINDS = ['toss', 'flap', 'pen'], tlGsisLast = '';
+// How long each one runs, its "?" included (the toss's pops at 1.1 s and
+// takes 2.4 s). A single 2.9 s for all three cut the toss's "?" off mid-pop.
+var TL_GSIS_MS = { toss: 3600, flap: 3000, pen: 2850 };
+// Ends a run at once. The lightbox stops its own when it closes, so the next
+// open starts fresh (12 Dec, his recording: a reopen inside the old run's
+// time played nothing, or replayed the old run and cut its "?" off).
+function stopGsisTitle(h1){
+  if(!h1) return;
+  const host = h1.closest('.brand-mark') || h1;
+  clearTimeout(h1._tlTimer);
+  host.classList.remove('tl-go', 'tl-a-toss', 'tl-a-flap', 'tl-a-pen');
+  h1._tlGoing = false;
+}
 function playGsisTitle(h1, opts){
-  if(!h1 || !h1.classList.contains('tl-ygsis') || h1._tlGoing) return;
+  if(!h1 || !h1.classList.contains('tl-ygsis')) return;
+  if(opts && opts.restart) stopGsisTitle(h1);
+  if(h1._tlGoing) return;
   if(document.body.classList.contains('no-anim-title') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const host = h1.closest('.brand-mark') || h1;
   const kinds = TL_GSIS_KINDS.filter(k=> k !== tlGsisLast && !(k === 'toss' && (opts && opts.noCap || host === h1)));
@@ -23702,7 +23736,8 @@ function playGsisTitle(h1, opts){
   void host.offsetWidth;
   host.classList.add('tl-go', 'tl-a-' + k);
   h1._tlGoing = true;
-  setTimeout(()=>{ host.classList.remove('tl-go', 'tl-a-' + k); h1._tlGoing = false; }, 2900);
+  clearTimeout(h1._tlTimer);
+  h1._tlTimer = setTimeout(()=>{ host.classList.remove('tl-go', 'tl-a-' + k); h1._tlGoing = false; }, TL_GSIS_MS[k] || 3000);
 }
 document.addEventListener('pointerover', e=>{
   const h = e.target && e.target.closest && e.target.closest('.tl-title.tl-ygsis');
@@ -31268,8 +31303,9 @@ function openBrandLightbox(icon){
   // until the line above: armed in the same tick, every letter would simply
   // already be green.
   title.classList.remove('tl-play');
+  stopGsisTitle(title);
   requestAnimationFrame(()=> requestAnimationFrame(()=>{
-    if(!box.classList.contains('hidden')){ title.classList.add('tl-play'); playGsisTitle(title, { noCap: true }); }
+    if(!box.classList.contains('hidden')){ title.classList.add('tl-play'); playGsisTitle(title, { noCap: true, restart: true }); }
   }));
 }
 function closeBrandLightbox(){
@@ -31278,6 +31314,7 @@ function closeBrandLightbox(){
   // starts it: left on, a reopen would show the finished state with nothing
   // to watch.
   document.getElementById('brandLightboxTitle').classList.remove('tl-play');
+  stopGsisTitle(document.getElementById('brandLightboxTitle'));
 }
 document.addEventListener('click', (e)=>{
   const icon = e.target.closest('.brand-icon');
@@ -43556,6 +43593,19 @@ function rebuildJobBoardSortSelect(){
     renderJobBoard();
   });
 }
+// The postings the list shows, filtered and in its order (the posting reader
+// steps through the same list).
+function jobBoardSortedItems(shown){
+  const q = jobBoardSearchQuery.trim().toLowerCase();
+  const filtered = (shown || jobBoardShownItems()).filter(it=>{
+    if(jobBoardSourceFilter !== 'all' && jobBoardSourceOf(it) !== jobBoardSourceFilter) return false;
+    if(jobBoardIndustryFilter !== 'all' && it.industry !== jobBoardIndustryFilter) return false;
+    if(jobBoardTypeFilter !== 'all' && it.type !== jobBoardTypeFilter) return false;
+    if(q && !it.title.toLowerCase().includes(q) && !(it.company||'').toLowerCase().includes(q)) return false;
+    return true;
+  });
+  return sortRowsBy(filtered, jobBoardSort.levels, jobBoardSortValue, jobBoardTieOrder);
+}
 function renderJobBoard(){
   const updateBtn = document.getElementById('jobBoardUpdateBtn');
   if(updateBtn){
@@ -43607,20 +43657,12 @@ function renderJobBoard(){
     const latest = jobBoardItems.reduce((max,it)=> (!max || (it.updated_at||'') > max) ? it.updated_at : max, null);
     hint.textContent = latest ? t('jobBoardUpdated').replace('{time}', localDateTimeStr(latest)) : '';
   }
-  const q = jobBoardSearchQuery.trim().toLowerCase();
-  const filtered = shown.filter(it=>{
-    if(jobBoardSourceFilter !== 'all' && jobBoardSourceOf(it) !== jobBoardSourceFilter) return false;
-    if(jobBoardIndustryFilter !== 'all' && it.industry !== jobBoardIndustryFilter) return false;
-    if(jobBoardTypeFilter !== 'all' && it.type !== jobBoardTypeFilter) return false;
-    if(q && !it.title.toLowerCase().includes(q) && !(it.company||'').toLowerCase().includes(q)) return false;
-    return true;
-  });
-  if(filtered.length === 0){
+  const sorted = jobBoardSortedItems(shown);
+  if(sorted.length === 0){
     list.innerHTML = `<div class="hint">${t('jobBoardNoMatches')}</div>`;
     if(pagination) pagination.innerHTML = '';
     return;
   }
-  const sorted = sortRowsBy(filtered, jobBoardSort.levels, jobBoardSortValue, jobBoardTieOrder);
   const totalPages = Math.max(1, Math.ceil(sorted.length / JOB_BOARD_PAGE_SIZE));
   if(jobBoardPage > totalPages) jobBoardPage = totalPages;
   if(jobBoardPage < 1) jobBoardPage = 1;
@@ -46329,12 +46371,15 @@ function bpShow(){
   document.getElementById('bpBody').scrollTop = 0;
   void m.offsetWidth;
   m.classList.add('wg-in');
+  bpArrows();
 }
 function closeBoardPost(){
   const m = bpPage();
   if(m.classList.contains('hidden')) return;
   bpOpenKey = '';
   m.classList.remove('wg-in');
+  document.getElementById('bpPrev').classList.add('hidden');
+  document.getElementById('bpNext').classList.add('hidden');
   const slides = getComputedStyle(document.getElementById('bpBody')).transitionDuration !== '0s';
   clearTimeout(bpTimer);
   if(slides) bpTimer = setTimeout(()=>{ if(!m.classList.contains('wg-in')) m.classList.add('hidden'); }, 360);
@@ -46572,6 +46617,118 @@ async function openJobPost(item){
   bpRender(meta, row.description_html, links.map(l=> l.f), src);
 }
 document.getElementById('bpBackBtn').addEventListener('click', closeBoardPost);
+/* The posting before or after this one in the list it was opened from, in
+   the list's own order and filters (12 Dec: "arrow keys to switch between
+   postings"). Only postings that open here count: a notice with an article
+   number, a CDC posting the sync has copied. A notice opened from the bell
+   that the list's filters leave out has no neighbours. */
+function bpListItems(kind){
+  if(kind === 'y') return (yonseiBoardsCache && !yonseiBoardsCache.error ? yonseiFilteredSortedItems() : []).filter(it=> bpArticleNo(it.link));
+  return jobBoardSortedItems().filter(it=> jobBoardSourceOf(it) === 'cdc' && jobBoardDetailIds.has(Number(it.idx)));
+}
+function bpItemKey(kind, it){ return kind === 'y' ? 'y' + bpArticleNo(it.link) : 'j' + it.idx; }
+function bpNeighbours(){
+  const kind = bpOpenKey.charAt(0);
+  if(kind !== 'y' && kind !== 'j') return { prev: null, next: null };
+  let items = [];
+  try { items = bpListItems(kind); } catch(e){ items = []; }
+  const i = items.findIndex(it=> bpItemKey(kind, it) === bpOpenKey);
+  return { kind, i, prev: i > 0 ? items[i - 1] : null, next: i >= 0 && i < items.length - 1 ? items[i + 1] : null };
+}
+function bpArrows(){
+  const n = bpNeighbours();
+  [['bpPrev', n.prev, ICON.chevL], ['bpNext', n.next, ICON.chevR]].forEach(([id, it, ico])=>{
+    const b = document.getElementById(id);
+    b.classList.toggle('hidden', !it);
+    if(!it) return;
+    b.innerHTML = ico(22);
+    b.title = it.title || '';
+    b.setAttribute('aria-label', it.title || '');
+  });
+}
+function bpIsOpen(){ const m = bpPage(); return !m.classList.contains('hidden') && m.classList.contains('wg-in'); }
+// -1 = the posting above in the list, +1 = the one below. The list behind
+// turns to that posting's page, so closing lands on it.
+function bpStep(dir){
+  if(!bpIsOpen()) return false;
+  const stage = document.getElementById('bpStage');
+  if(stage.classList.contains('bp-out-l') || stage.classList.contains('bp-out-r')) return true;
+  const n = bpNeighbours(), it = dir < 0 ? n.prev : n.next;
+  if(!it) return false;
+  const at = n.i + dir;
+  try {
+    if(n.kind === 'y'){ yonseiBoardsPage = Math.floor(at / YONSEI_BOARD_PAGE_SIZE) + 1; renderYonseiBoards(); }
+    else { jobBoardPage = Math.floor(at / JOB_BOARD_PAGE_SIZE) + 1; renderJobBoard(); }
+  } catch(e){}
+  const open = ()=>{ if(n.kind === 'y') openBoardPost(it); else openJobPost(it); };
+  const still = document.body.classList.contains('no-anim-ui') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  stage.style.transform = '';
+  stage.classList.remove('bp-in-l', 'bp-in-r', 'bp-back');
+  if(still){ open(); return true; }
+  stage.classList.add(dir < 0 ? 'bp-out-r' : 'bp-out-l');
+  setTimeout(()=>{
+    stage.classList.remove('bp-out-l', 'bp-out-r');
+    if(!bpIsOpen()) return;
+    open();
+    void stage.offsetWidth;
+    stage.classList.add(dir < 0 ? 'bp-in-l' : 'bp-in-r');
+  }, 160);
+  return true;
+}
+document.getElementById('bpPrev').addEventListener('click', ()=> bpStep(-1));
+document.getElementById('bpNext').addEventListener('click', ()=> bpStep(1));
+document.addEventListener('keydown', (e)=>{
+  if(!bpIsOpen() || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const tg = e.target;
+  if(tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+  if(document.querySelector('#boardPostModal ~ .modal-overlay:not(.hidden)')) return;
+  if(bpStep(e.key === 'ArrowLeft' ? -1 : 1)) e.preventDefault();
+});
+// A phone swipes: the posting follows the finger sideways and lets go into
+// the next one past a third of a thumb's reach. A swipe from the very edge is
+// left to the back gesture, one that starts on a wide table or a picture
+// scrolling sideways scrolls it, and up and down stay the page's scroll.
+(function(){
+  const body = document.getElementById('bpBody'), stage = document.getElementById('bpStage');
+  let sx = 0, sy = 0, st = 0, lock = '', dx = 0, on = false, nb = null;
+  const scrollsSideways = el=>{
+    for(let x = el; x && x !== body; x = x.parentElement){
+      if(x.scrollWidth > x.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(x).overflowX)) return true;
+    }
+    return false;
+  };
+  body.addEventListener('touchstart', (e)=>{
+    on = false;
+    if(e.touches.length !== 1 || !bpIsOpen()) return;
+    const tt = e.touches[0];
+    if(tt.clientX < 24 || tt.clientX > window.innerWidth - 24 || scrollsSideways(e.target)) return;
+    nb = bpNeighbours();
+    if(!nb.prev && !nb.next) return;
+    sx = tt.clientX; sy = tt.clientY; st = Date.now(); lock = ''; dx = 0; on = true;
+  }, { passive: true });
+  body.addEventListener('touchmove', (e)=>{
+    if(!on || e.touches.length !== 1) return;
+    const tt = e.touches[0], mx = tt.clientX - sx, my = tt.clientY - sy;
+    if(!lock){ if(Math.abs(mx) < 10 && Math.abs(my) < 10) return; lock = Math.abs(mx) > Math.abs(my) * 1.3 ? 'x' : 'y'; }
+    if(lock !== 'x') return;
+    const ok = mx < 0 ? !!nb.next : !!nb.prev;
+    dx = ok ? mx : mx * 0.25;
+    stage.classList.remove('bp-back', 'bp-in-l', 'bp-in-r');
+    stage.style.transform = 'translateX(' + Math.round(dx) + 'px)';
+  }, { passive: true });
+  const end = ()=>{
+    if(!on) return;
+    on = false;
+    if(lock !== 'x') return;
+    const fast = Math.abs(dx) > 40 && Date.now() - st < 300;
+    if((Math.abs(dx) > Math.min(110, window.innerWidth * 0.28) || fast) && bpStep(dx < 0 ? 1 : -1)) return;
+    stage.classList.add('bp-back');
+    stage.style.transform = '';
+  };
+  body.addEventListener('touchend', end);
+  body.addEventListener('touchcancel', end);
+})();
 // Clicking away closes it, the way a window's backdrop does (real-user
 // report, 10 Dec: "you should be able to click out of it ... instead of only
 // the arrow"). The page around the reading column is its outside: only where
@@ -80443,6 +80600,10 @@ function renderCourseList(){
   const rows = clRowsFor(clSem);
   const mine = clMine();
   document.querySelectorAll('.cl-has-rows').forEach(b=> b.classList.toggle('hidden', !rows.length));
+  // A course list uploaded by hand replaces the semester's list for everyone,
+  // so only the admin uploads (12 Dec: "only me"); the server refuses anyone
+  // else (course_listing_replace). The board's own copy runs for every account.
+  document.getElementById('clUploadBtn').classList.toggle('hidden', !clCanUpload());
   const sem = clSplitKey(clSem);
   const picked = rows.filter(clIsPicked);
   // With a pointer the week is always there (pointing at a course previews it
@@ -80949,6 +81110,9 @@ async function clAddRows(rows, btn){
     renderCourseList();
   }
 }
+function clCanUpload(){
+  return !guestMode && !!currentUser && currentUser.email === ADMIN_EMAIL;
+}
 async function clSavePending(){
   if(!clPending) return;
   const btn = document.getElementById('clPendingSave');
@@ -81282,7 +81446,7 @@ async function clPdfDownload(){
     mark(false);
   }
 }
-document.getElementById('clUploadBtn').addEventListener('click', ()=> document.getElementById('clUploadInput').click());
+document.getElementById('clUploadBtn').addEventListener('click', ()=>{ if(clCanUpload()) document.getElementById('clUploadInput').click(); });
 document.getElementById('clUploadInput').addEventListener('change', async e=>{
   const file = e.target.files && e.target.files[0];
   e.target.value = '';
