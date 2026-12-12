@@ -6425,6 +6425,28 @@ body.dark .cl-pv-page{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 24px rgba
 .imp-box{max-width:720px;}
 .imp-drop{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 16px;border:1.5px dashed var(--line);border-radius:14px;text-align:center;}
 .imp-drop.over{border-color:var(--on);background:var(--on-soft);}
+/* Says that a file can be dragged in (12 Dec, his request); a finger cannot drag one. */
+.imp-drop-or{font-size:12.5px;color:var(--ink-soft);margin-top:-2px;}
+@media (hover: none), (pointer: coarse){ .imp-drop-or{display:none;} }
+/* How to reach LearnUs's My Courses table, drawn in three steps (12 Dec: "there
+   should be a drawn (or video) guide of how to find these courses"). */
+.ex-lut{display:grid;grid-template-columns:1fr auto 1fr auto 1.35fr;align-items:center;gap:6px;}
+.ex-lut-arrow{color:#8a94a3;display:flex;}
+.ex-lut-step{min-width:0;}
+.ex-lut-btns,.ex-lut-filter{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:9.5px;}
+.ex-lut-btns span,.ex-lut-filter span{border:1px solid #cfd5dc;border-radius:3px;padding:2px 5px;background:#fff;white-space:nowrap;display:inline-flex;align-items:center;gap:2px;}
+.ex-lut-filter small{font-size:9px;font-weight:700;color:#1f2a37;margin-right:2px;}
+.ex-lut-table{width:100%;border-collapse:collapse;font-size:8.5px;table-layout:fixed;}
+.ex-lut-table th{font-weight:700;border-bottom:1.5px solid #1f2a37;padding:2px 3px;text-align:left;white-space:nowrap;}
+.ex-lut-table th:nth-child(1){width:2.8em;}
+.ex-lut-table th:nth-child(2){width:5em;}
+.ex-lut-table td{border-bottom:1px solid #eef0f3;padding:3px;white-space:nowrap;}
+.ex-lut-table td:last-child{color:#2f6db5;overflow:hidden;text-overflow:ellipsis;}
+.ex-lut-table b{background:#4a86c5;color:#fff;font-weight:700;padding:0 3px;margin-right:3px;border-radius:1px;}
+@media (max-width: 560px){
+  .ex-lut{grid-template-columns:1fr;}
+  .ex-lut-arrow{justify-content:center;transform:rotate(90deg);}
+}
 .imp-ex-head{font-size:13px;margin:18px 0 8px;color:var(--ink-soft);font-weight:700;}
 .imp-examples{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;}
 .imp-ex{margin:0;}
@@ -6575,6 +6597,24 @@ body.dark .cl-pv-page{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 24px rgba
 .tr-more{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:flex-end;padding:2px 0 4px;}
 .tr-ctl{display:flex;flex-direction:column;gap:2px;font-size:10.5px;font-weight:700;color:var(--ink-soft);}
 .tr-cr{width:58px;font:inherit;font-size:13px;padding:5px 6px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums;}
+/* The course's own details in the edit panel (12 Dec). */
+.tr-ti,.tr-code,.tr-prof{font:inherit;font-size:13px;font-weight:400;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);min-width:0;}
+.tr-ctl.tr-wide{flex:1 1 100%;}
+.tr-ti{width:100%;}
+.tr-code{width:110px;}
+.tr-prof{width:170px;}
+.tr-ctl .req::after{content:' *';color:var(--danger);}
+/* Edit and Delete beside the grade on a computer (shown on hover), behind a
+   left swipe on touch. */
+@media (hover: hover) and (pointer: fine){
+  .tr-row.sw-row{grid-template-columns:minmax(0,1fr) auto auto;}
+  .tr-row.sw-row > .sw-acts{grid-row:1;grid-column:3;}
+}
+/* Select mode: a box before each course; the title presses it too. */
+.tr-row.picking{grid-template-columns:auto minmax(0,1fr) auto;}
+.tr-row.picking .tr-main{cursor:pointer;}
+.tr-pick{width:17px;height:17px;margin:0;accent-color:var(--danger);cursor:pointer;}
+.tr-selbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px;min-height:34px;}
 @media (max-width: 640px){
   .tr-fields{grid-template-columns:repeat(2, minmax(0, 1fr));}
 }
@@ -8607,7 +8647,8 @@ button.search-clear:active{transform:scale(0.92);}
       <div class="stat-row">
         <div class="stat-mini"><div class="num" id="cStatPlanning">0</div><div class="label" id="cLabelPlanning"></div></div>
         <div class="stat-mini"><div class="num" id="cStatSignedUp">0</div><div class="label" id="cLabelSignedUp"></div></div>
-        <div class="stat-mini"><div class="num" id="cStatLockedIn">0</div><div class="label" id="cLabelLockedIn"></div></div>
+        <div class="stat-mini"><div class="num" id="cStatNow">0</div><div class="label" id="cLabelNow"></div></div>
+        <div class="stat-mini"><div class="num" id="cStatFinished">0</div><div class="label" id="cLabelFinished"></div></div>
       </div>
     </div>
     <div data-pane-of="coursePaneRow" data-pane="list" class="card">
@@ -8633,7 +8674,7 @@ button.search-clear:active{transform:scale(0.92);}
     </div>
     <div id="yonseiTranscriptSection" class="hidden">
     <div class="card">
-      <h2 class="cl-head"><span id="hTranscript"></span><button type="button" class="export-btn" id="trImportBtn"></button></h2>
+      <h2 class="cl-head"><span id="hTranscript"></span><span class="cl-head-acts"><button type="button" class="export-btn hidden" id="trSelectBtn"></button><button type="button" class="export-btn" id="trImportBtn"></button></span></h2>
       <div id="trBody"></div>
     </div>
     </div>
@@ -9548,6 +9589,7 @@ button.search-clear:active{transform:scale(0.92);}
     <div id="impPick">
       <div class="imp-drop" id="impDrop">
         <button type="button" class="export-btn" id="impChooseBtn"></button>
+        <div class="imp-drop-or" id="impDropOr"></div>
         <input type="file" id="impFile" accept="image/*,application/pdf,.pdf" hidden>
         <div class="hint" id="impKinds"></div>
       </div>
@@ -18586,6 +18628,17 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    courseTakingNow:'Taking now',
+    undoDeletedCoursesOne:'Deleted 1 course',
+    undoDeletedCourses:'Deleted {n} courses',
+    trDeleteNOne:'Delete 1 course',
+    trDeleteN:'Delete {n} courses',
+    trSelectNone:'Clear selection',
+    trSelectAll:'Select all',
+    trSelect:'Select',
+    impExTableTa:'The table does not show which courses you TA. Mark them yourself before adding.',
+    impExLearnUsTable:'On LearnUs, open My Courses, choose All and press Search. A screenshot of the table brings in every semester at once.',
+    impDropOr:'or drag a file here',
     guestNotifSignIn:'This notification is for your account. Sign in to open it?',
     authEmailChangeHalf:'Link accepted. Open the link we sent to your other address to finish the change.',
     settingsSeasonLabel:'Christmas look', settingsSeasonHint:'Snow and Christmas lights from 15 November to the end of December, and fireworks on the sign-in page at New Year.',
@@ -18636,7 +18689,7 @@ const I18N = {
     noteMenuText:'Text', noteFont:'Font', noteFontDefaultIs:'Default ({font})', noteFontSetDefault:'Default font', noteFontDefaultHint:'In every note on this device, text with no font of its own is shown in this font.', noteLineSpacingCustom:'Custom', noteLineSpacingApply:'Apply', noteTocInsertBtn:'Table of contents', noteTocUpdateBtn:'Update table of contents', noteGoHeading:'Go to a heading', noteMenuPara:'Paragraph', noteMenuInsert:'Insert', noteStrike:'Strikethrough', noteClean:'Clear formatting', noteVideo:'Video', noteAlign:'Alignment', noteAlignLeft:'Align left', noteAlignCenter:'Align center', noteAlignRight:'Align right', noteAlignJustify:'Justify', noteIndent:'Indent', noteIndentLess:'Decrease indent', noteIndentMore:'Increase indent', noteImgLayout:'Layout options', noteImgInline:'In line with text', noteImgWrapping:'With text wrapping', noteImgSquare:'Square', noteImgTight:'Tight', noteImgTopBottom:'Top and bottom', noteImgBehind:'Behind text', noteImgFront:'In front of text', noteImgSide:'Position', noteImgLeft:'Left', noteImgCenter:'Center', noteImgRight:'Right', noteImgMoveHint:'Drag the picture to move it.', noteImgMoveHintTouch:'Hold the picture, then move it.', noteImgDraw:'Draw on it',
     signIn:'Sign in', authLastUsed:'Last used', signUp:'Sign up', yourName:'Your name', email:'Email', password:'Password', createAccount:'Create account',
     signOut:'Sign out',
-    tabStudy:'Korean', tabReading:'Reading', tabJobs:'Jobs', tripAllDays:'All days', tripAddToDay:'Add a stop', tripAddIdeaBtn:'Add an idea', tripSortByTime:'Put in time order', tripBeforePrev:'Planned earlier than the stop above', tripLateText:'Reached about {time}, planned for {plan}', tripAboutTime:'about {time}', tripSheetMore:'Show more of the plan', tripSheetLess:'Show more of the map', tripKindSight:'Sight', tripKindMuseum:'Museum', tripKindFood:'Food', tripKindCafe:'Cafe', tripKindBar:'Bar', tripKindShop:'Shopping', tripKindPark:'Nature', tripKindStay:'Stay', tripKindTransport:'Transport', tripKindOther:'Other', tripStopKind:'Kind of place', tripUseTime:'Use {time}', tripDupOn:'Already on {day}: {name}', tripDupShow:'Show it', tripDupAdd:'Add again', tripStayAnchor:'Start and end each day here', tripFromStay:'From {name}', tripBackTo:'Back to {name}', tripBkOnMap:'On the map', tripOpen24:'Open 24 hours', tripClosedAllDay:'Closed', tripDirFromPrev:'Directions from {name}', tripOpenInMaps:'Open in Google Maps', tripStopLink:'Link', tripHoursTitle:'Opening hours', tripCostTitle:'Cost', tripCostTotal:'Total', tripCostAdd:'Add a cost', tripLinkInvalid:'That link isn\'t a web address.', expForStop:'For {name}', tripLegWalkExact:'{dist}, {time} on foot', tripLegTransitExact:'{dist}, {time} by transit', tripLegCarExact:'{dist}, {time} by car', tripModeWalk:'On foot', tripModeTransit:'Public transport', tripModeCar:'By car', tripLegHow:'How you get there', tripClosedAt:'Usually closed at this time', tripClosedDay:'Usually closed on this day of the week', tripClosesAt:'Usually closes at {time}, before this stop is over', tabTravel:'Travel', tabMore:'More', travelSubPlan:'Plan', tripShareHead:'View-only link', tripShareToggle:'Anyone with the link can see the plan', tripShareCopy:'Copy link', tripShareQrAlt:'QR code for the view-only link', tripCanEdit:'Can edit', tripViewOnly:'View only', travelSubBookings:'Bookings', tripBkPaste:'Paste an email', tripBkAdd:'Add a booking', tripBkRead:'Fill in the form', tripBkPastePh:'Paste the confirmation email here', tripBkNone:'No bookings yet.', tripBkCopy:'Copy the code', tripBkDraftOf:'Booking {n} of {total}', tripBkKind:'Kind', tripBkCode:'Confirmation code', tripBkNeedsTitle:'Give the booking a name.', tripBkEndBeforeStart:'The end is before the start.', tripBkReadNone:'Couldn\'t find a booking in that text. Fill in the form yourself.', tripBkReadFound:'Found {n} bookings. Check each one before saving.', tripBkReadFilled:'Filled in {n} fields. Check them before saving.', tripBkReadFilledOne:'Filled in {n} field. Check it before saving.', tripBkFlightN:'Flight {n}', tripBkSave:'Save', tripBkSkip:'Skip', tripBkNights:'{n} nights', tripBkNightsOne:'{n} night', tripBkFlight:'Flight', tripBkStay:'Stay', tripBkTrain:'Train', tripBkBus:'Bus', tripBkCar:'Rental car', tripBkOther:'Other', tripBkDeparts:'Departs', tripBkArrives:'Arrives', tripBkCheckIn:'Check-in', tripBkCheckOut:'Check-out', tripBkPickUp:'Pick-up', tripBkDropOff:'Drop-off', tripBkStarts:'Starts', tripBkEnds:'Ends', tripBkFrom:'From', tripBkTo:'To', tripBkAddress:'Address', tripBkPickUpAt:'Pick-up place', tripBkDropOffAt:'Drop-off place', tripBkWhere:'Where', lblTripDestination:'Destination', lblTripTimeZone:'Time zone', lblTripCover:'Cover picture', tripCoverRemove:'Remove picture', tripCoverChoose:'Choose a picture', tripMadeBy:'Made by {name}', settingsEncourage:'Encouraging messages', settingsEncourageHint:'Adds a greeting and a compliment on Home, an occasional one after you finish something, and encouragement in To-dos and Job applications.', notesBySemester:'Split by semester', semSpring:'Spring {y}', semSummer:'Summer {y}', semFall:'Fall {y}', semWinter:'Winter {y}', semOther:'Other notes', semNumber:'Semester {n}', semNumberEdit:'Semester number', tabCourseList:'Course list', tabTranscript:'Transcript', trCumGpa:'Cumulative GPA', trCreditsEarned:'Credits earned', trWithProjected:'With projected grades', trSemGpa:'GPA {gpa}', trSemProjected:'projected {gpa}', trCreditsN:'{n} credits', trCreditsNOne:'{n} credit', trGrade:'Grade', trProjected:'Projected', trNoGrade:'Not yet', trCredits:'Credits', trCountsAs:'Counts as', trCountsNone:'None', trMajor:'Major', trMinor:'Minor', trNotChosen:'Not chosen yet', trAuto:'Best fit ({sub})', trAutoNone:'Best fit', trOfFour:'{n} of 4', trPlanned:'+{n} planned', trComplete:'Complete', trFieldsHead:'Courses by field', trCore:'Core', trElective:'Elective', trRequired:'Required', trUnlisted:'{n} courses are not in any course list', trUnlistedOne:'{n} course is not in any course list', trMixesHead:'Possible mixes', trMixLine:'Major {major} ({a} of 4), minor {minor} ({b} of 4)', trMixMove:'{course} as {sub}', trUseMix:'Use this mix', trMixInUse:'In use', trEmpty:'No courses yet.', trSemOther:'No semester', impFillGrades:'Add the grades', hGsisList:'GSIS course list', clUpload:'Upload course list', clLoadFailed:"Couldn't load the course list.", clNotListing:"That PDF isn't a GSIS course list.", clReadFailed:"Couldn't read that file.", clPendingRead:'Read {n} courses for {sem}', clPendingReadOne:'Read {n} course for {sem}', clReplaceNote:'Saving replaces the {sem} list for everyone on the Yonsei workspace.', clSaveList:'Save list', clSaved:'Saved the {sem} course list', clSearch:'Search courses, professors, codes', clPicksOnly:'My picks', clHideClash:'No time clashes', clHideTaken:'Not taken yet', clTaken:'Taken', clAdded:'In my courses', clPick:'Want to take', clAddToCourses:'Add to my courses', clAddPicked:'Add my picks to my courses', clPlanHead:'My plan', clPicked:'{n} courses picked', clPickedOne:'{n} course picked', clCount:'{n} courses', clCountOne:'{n} course', clClashWith:'Clashes with {name}', clCross:'cross-listed', clShowAll:'Show every course', clAddedToast:'Added {n} courses to my courses', clAddedToastOne:'Added {n} course to my courses', sortFieldCode:'Course number', sortFieldProfessor:'Professor', sortFieldTime:'Day and time', sortFieldField:'Field', impBtn:'Import courses', impChoose:'Choose a screenshot or PDF', impKinds:'A LearnUs or course registration screenshot, your grade report or your transcript', hImpExamples:'What each file should show', impExLearnUs:'LearnUs, My courses, with every course card from the title to My Rate', impExTa:'A course with no Attendance next to it is added as one you TA or RA.', impRole:'Role', impRoleStudent:'Student', impExReg:'Course registration, showing the Course Registration Details table', impFound:'Found {n} courses', impFoundOne:'Found {n} course', impSemester:'Semester', impAlready:'Already in your courses', impAddN:'Add {n} courses', impAddNOne:'Add {n} course', impNothing:"Couldn't find any courses in that file.", wkImportBtn:'Import from Welcome Korea', lblWkImportLink:'Share link', wkImportGo:'Import', wkImportBadLink:"That isn't a Welcome Korea share link.", wkImportGone:"This link doesn't work any more. Sharing may have been turned off in Welcome Korea.", wkImportOffline:"Couldn't reach Welcome Korea. Check your connection and try again.", wkImportSlow:'Welcome Korea is busy right now. Try again in a minute.', wkImportUnreadable:"Couldn't read a trip from that link.", wkImportNoEdit:'Since you can\'t edit that trip here, it can\'t be updated.', wkImported:'Copied "{name}" from Welcome Korea', wkRefreshed:'Updated "{name}" from Welcome Korea', tripIdeas:'Ideas', tripDayN:'Day {n}', tripDayOf:'Day {n} of {total}', tripStartsIn:'Starts in {n} days', tripStartsInOne:'Starts tomorrow', tripEnded:'This trip is over', tripAddPlaceholder:'Add a place or stop', tripAddIdeaPlaceholder:'Add an idea', tripAddBtn:'Add', tripNoStops:'Nothing planned for this day yet.', tripNoIdeas:'Places you might want to visit go here until you put them on a day.', tripStopTitle:'Name', tripStopDay:'Day', tripStopTime:'Time', tripStopDuration:'Minutes there', tripStopNote:'Note', tripMarkVisited:'Mark as visited', tripMarkNotVisited:'Mark as not visited', tripVisited:'Visited', tripLegWalk:'{dist}, about {time} on foot', tripLegTransit:'{dist}, about {time} by transit', tripLegCar:'{dist}, about {time} by car', tripLegTip:'The time is estimated from the distance. Press to change how you get there.', tripMin:'{n} min', tripHourMin:'{h} h {m} min', tripHour:'{h} h', tripDirections:'Directions', tripToday:'Today', tripNext:'Next', tripAllVisited:'Everything planned for today is visited.', tripNothingToday:'Nothing is planned for today.', tripStops:'{n} stops', tripStopsOne:'{n} stop', tripStopNeedsTitle:'Give the stop a name.', tabCalendar:'Calendar', tabHome:'Home', tabOverview:'Overview', lblQuickNav:'Jump to', homeMorning:'Good morning', complimentAnother:'Another compliment', encourageAnother:'More encouragement', homeAfternoon:'Good afternoon', homeEvening:'Good evening', homeToday:'Today', homeTodos:'To-dos', homeTodosNone:'Nothing due today', homeAllDone:'All done for today', homeNextUp:'Next up', homeTodayWord:'Today', homeStreak:'{n}-day streak', homeReading:'Reading', 
+    tabStudy:'Korean', tabReading:'Reading', tabJobs:'Jobs', tripAllDays:'All days', tripAddToDay:'Add a stop', tripAddIdeaBtn:'Add an idea', tripSortByTime:'Put in time order', tripBeforePrev:'Planned earlier than the stop above', tripLateText:'Reached about {time}, planned for {plan}', tripAboutTime:'about {time}', tripSheetMore:'Show more of the plan', tripSheetLess:'Show more of the map', tripKindSight:'Sight', tripKindMuseum:'Museum', tripKindFood:'Food', tripKindCafe:'Cafe', tripKindBar:'Bar', tripKindShop:'Shopping', tripKindPark:'Nature', tripKindStay:'Stay', tripKindTransport:'Transport', tripKindOther:'Other', tripStopKind:'Kind of place', tripUseTime:'Use {time}', tripDupOn:'Already on {day}: {name}', tripDupShow:'Show it', tripDupAdd:'Add again', tripStayAnchor:'Start and end each day here', tripFromStay:'From {name}', tripBackTo:'Back to {name}', tripBkOnMap:'On the map', tripOpen24:'Open 24 hours', tripClosedAllDay:'Closed', tripDirFromPrev:'Directions from {name}', tripOpenInMaps:'Open in Google Maps', tripStopLink:'Link', tripHoursTitle:'Opening hours', tripCostTitle:'Cost', tripCostTotal:'Total', tripCostAdd:'Add a cost', tripLinkInvalid:'That link isn\'t a web address.', expForStop:'For {name}', tripLegWalkExact:'{dist}, {time} on foot', tripLegTransitExact:'{dist}, {time} by transit', tripLegCarExact:'{dist}, {time} by car', tripModeWalk:'On foot', tripModeTransit:'Public transport', tripModeCar:'By car', tripLegHow:'How you get there', tripClosedAt:'Usually closed at this time', tripClosedDay:'Usually closed on this day of the week', tripClosesAt:'Usually closes at {time}, before this stop is over', tabTravel:'Travel', tabMore:'More', travelSubPlan:'Plan', tripShareHead:'View-only link', tripShareToggle:'Anyone with the link can see the plan', tripShareCopy:'Copy link', tripShareQrAlt:'QR code for the view-only link', tripCanEdit:'Can edit', tripViewOnly:'View only', travelSubBookings:'Bookings', tripBkPaste:'Paste an email', tripBkAdd:'Add a booking', tripBkRead:'Fill in the form', tripBkPastePh:'Paste the confirmation email here', tripBkNone:'No bookings yet.', tripBkCopy:'Copy the code', tripBkDraftOf:'Booking {n} of {total}', tripBkKind:'Kind', tripBkCode:'Confirmation code', tripBkNeedsTitle:'Give the booking a name.', tripBkEndBeforeStart:'The end is before the start.', tripBkReadNone:'Couldn\'t find a booking in that text. Fill in the form yourself.', tripBkReadFound:'Found {n} bookings. Check each one before saving.', tripBkReadFilled:'Filled in {n} fields. Check them before saving.', tripBkReadFilledOne:'Filled in {n} field. Check it before saving.', tripBkFlightN:'Flight {n}', tripBkSave:'Save', tripBkSkip:'Skip', tripBkNights:'{n} nights', tripBkNightsOne:'{n} night', tripBkFlight:'Flight', tripBkStay:'Stay', tripBkTrain:'Train', tripBkBus:'Bus', tripBkCar:'Rental car', tripBkOther:'Other', tripBkDeparts:'Departs', tripBkArrives:'Arrives', tripBkCheckIn:'Check-in', tripBkCheckOut:'Check-out', tripBkPickUp:'Pick-up', tripBkDropOff:'Drop-off', tripBkStarts:'Starts', tripBkEnds:'Ends', tripBkFrom:'From', tripBkTo:'To', tripBkAddress:'Address', tripBkPickUpAt:'Pick-up place', tripBkDropOffAt:'Drop-off place', tripBkWhere:'Where', lblTripDestination:'Destination', lblTripTimeZone:'Time zone', lblTripCover:'Cover picture', tripCoverRemove:'Remove picture', tripCoverChoose:'Choose a picture', tripMadeBy:'Made by {name}', settingsEncourage:'Encouraging messages', settingsEncourageHint:'Adds a greeting and a compliment on Home, an occasional one after you finish something, and encouragement in To-dos and Job applications.', notesBySemester:'Split by semester', semSpring:'Spring {y}', semSummer:'Summer {y}', semFall:'Fall {y}', semWinter:'Winter {y}', semOther:'Other notes', semNumber:'Semester {n}', semNumberEdit:'Semester number', tabCourseList:'Course list', tabTranscript:'Transcript', trCumGpa:'Cumulative GPA', trCreditsEarned:'Credits earned', trWithProjected:'With projected grades', trSemGpa:'GPA {gpa}', trSemProjected:'projected {gpa}', trCreditsN:'{n} credits', trCreditsNOne:'{n} credit', trGrade:'Grade', trProjected:'Projected', trNoGrade:'Not yet', trCredits:'Credits', trCountsAs:'Counts as', trCountsNone:'None', trMajor:'Major', trMinor:'Minor', trNotChosen:'Not chosen yet', trAuto:'Best fit ({sub})', trAutoNone:'Best fit', trOfFour:'{n} of 4', trPlanned:'+{n} planned', trComplete:'Complete', trFieldsHead:'Courses by field', trCore:'Core', trElective:'Elective', trRequired:'Required', trUnlisted:'{n} courses are not in any course list', trUnlistedOne:'{n} course is not in any course list', trMixesHead:'Possible mixes', trMixLine:'Major {major} ({a} of 4), minor {minor} ({b} of 4)', trMixMove:'{course} as {sub}', trUseMix:'Use this mix', trMixInUse:'In use', trEmpty:'No courses yet.', trSemOther:'No semester', impFillGrades:'Add the grades', hGsisList:'GSIS course list', clUpload:'Upload course list', clLoadFailed:"Couldn't load the course list.", clNotListing:"That PDF isn't a GSIS course list.", clReadFailed:"Couldn't read that file.", clPendingRead:'Read {n} courses for {sem}', clPendingReadOne:'Read {n} course for {sem}', clReplaceNote:'Saving replaces the {sem} list for everyone on the Yonsei workspace.', clSaveList:'Save list', clSaved:'Saved the {sem} course list', clSearch:'Search courses, professors, codes', clPicksOnly:'My picks', clHideClash:'No time clashes', clHideTaken:'Not taken yet', clTaken:'Taken', clAdded:'In my courses', clPick:'Want to take', clAddToCourses:'Add to my courses', clAddPicked:'Add my picks to my courses', clPlanHead:'My plan', clPicked:'{n} courses picked', clPickedOne:'{n} course picked', clCount:'{n} courses', clCountOne:'{n} course', clClashWith:'Clashes with {name}', clCross:'cross-listed', clShowAll:'Show every course', clAddedToast:'Added {n} courses to my courses', clAddedToastOne:'Added {n} course to my courses', sortFieldCode:'Course number', sortFieldProfessor:'Professor', sortFieldTime:'Day and time', sortFieldField:'Field', impBtn:'Import courses', impChoose:'Choose a screenshot or PDF', impKinds:'A LearnUs or course registration screenshot, your grade report or your transcript', hImpExamples:'What each file should show', impExLearnUs:'LearnUs, My courses, with every course card from the title to Attendance', impExTa:'A course with no Attendance next to it is added as one you TA or RA.', impRole:'Role', impRoleStudent:'Student', impExReg:'Course registration, showing the Course Registration Details table', impFound:'Found {n} courses', impFoundOne:'Found {n} course', impSemester:'Semester', impAlready:'Already in your courses', impAddN:'Add {n} courses', impAddNOne:'Add {n} course', impNothing:"Couldn't find any courses in that file.", wkImportBtn:'Import from Welcome Korea', lblWkImportLink:'Share link', wkImportGo:'Import', wkImportBadLink:"That isn't a Welcome Korea share link.", wkImportGone:"This link doesn't work any more. Sharing may have been turned off in Welcome Korea.", wkImportOffline:"Couldn't reach Welcome Korea. Check your connection and try again.", wkImportSlow:'Welcome Korea is busy right now. Try again in a minute.', wkImportUnreadable:"Couldn't read a trip from that link.", wkImportNoEdit:'Since you can\'t edit that trip here, it can\'t be updated.', wkImported:'Copied "{name}" from Welcome Korea', wkRefreshed:'Updated "{name}" from Welcome Korea', tripIdeas:'Ideas', tripDayN:'Day {n}', tripDayOf:'Day {n} of {total}', tripStartsIn:'Starts in {n} days', tripStartsInOne:'Starts tomorrow', tripEnded:'This trip is over', tripAddPlaceholder:'Add a place or stop', tripAddIdeaPlaceholder:'Add an idea', tripAddBtn:'Add', tripNoStops:'Nothing planned for this day yet.', tripNoIdeas:'Places you might want to visit go here until you put them on a day.', tripStopTitle:'Name', tripStopDay:'Day', tripStopTime:'Time', tripStopDuration:'Minutes there', tripStopNote:'Note', tripMarkVisited:'Mark as visited', tripMarkNotVisited:'Mark as not visited', tripVisited:'Visited', tripLegWalk:'{dist}, about {time} on foot', tripLegTransit:'{dist}, about {time} by transit', tripLegCar:'{dist}, about {time} by car', tripLegTip:'The time is estimated from the distance. Press to change how you get there.', tripMin:'{n} min', tripHourMin:'{h} h {m} min', tripHour:'{h} h', tripDirections:'Directions', tripToday:'Today', tripNext:'Next', tripAllVisited:'Everything planned for today is visited.', tripNothingToday:'Nothing is planned for today.', tripStops:'{n} stops', tripStopsOne:'{n} stop', tripStopNeedsTitle:'Give the stop a name.', tabCalendar:'Calendar', tabHome:'Home', tabOverview:'Overview', lblQuickNav:'Jump to', homeMorning:'Good morning', complimentAnother:'Another compliment', encourageAnother:'More encouragement', homeAfternoon:'Good afternoon', homeEvening:'Good evening', homeToday:'Today', homeTodos:'To-dos', homeTodosNone:'Nothing due today', homeAllDone:'All done for today', homeNextUp:'Next up', homeTodayWord:'Today', homeStreak:'{n}-day streak', homeReading:'Reading', 
     leaderboard:'Leaderboard', lbRank:'#', lbName:'Name', lbStreak:'Streak', lbWeek:'Week', lbTotal:'Total',
     logStudy:'Log a study session', date:'Date', activity:'Activity', hours:'Hours', addSession:'Add session',
     studyHint:'Sessions you log here go to your own account only.',
@@ -18768,6 +18821,15 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    courseTakingNow:'수강 중',
+    undoDeletedCourses:'과목 {n}개를 삭제했어요',
+    trDeleteN:'과목 {n}개 삭제',
+    trSelectNone:'선택 해제',
+    trSelectAll:'모두 선택',
+    trSelect:'선택',
+    impExTableTa:'이 표에는 조교(TA)로 맡은 과목이 표시되지 않아요. 추가하기 전에 직접 골라 주세요.',
+    impExLearnUsTable:'LearnUs에서 My Courses를 열고 All을 고른 뒤 Search를 누르세요. 표를 스크린샷으로 찍으면 모든 학기를 한 번에 가져올 수 있어요.',
+    impDropOr:'또는 파일을 여기로 끌어다 놓으세요',
     guestNotifSignIn:'계정으로 온 알림이에요. 로그인해서 열까요?',
     authEmailChangeHalf:'확인됐어요. 다른 주소로 보낸 링크도 열면 변경이 끝나요.',
     settingsSeasonLabel:'크리스마스 꾸미기', settingsSeasonHint:'11월 15일부터 12월 말까지 눈과 크리스마스 전구가 보이고, 새해에는 로그인 화면에 불꽃놀이가 열려요.',
@@ -18818,7 +18880,7 @@ const I18N = {
     noteMenuText:'글자', noteFont:'글꼴', noteFontDefaultIs:'기본 ({font})', noteFontSetDefault:'기본 글꼴', noteFontDefaultHint:'글꼴을 따로 정하지 않은 글은 이 기기의 모든 노트에서 이 글꼴로 나와요.', noteLineSpacingCustom:'직접 지정', noteLineSpacingApply:'적용', noteTocInsertBtn:'목차', noteTocUpdateBtn:'목차 업데이트', noteGoHeading:'제목으로 이동', noteMenuPara:'단락', noteMenuInsert:'삽입', noteStrike:'취소선', noteClean:'서식 지우기', noteVideo:'동영상', noteAlign:'정렬', noteAlignLeft:'왼쪽 정렬', noteAlignCenter:'가운데 정렬', noteAlignRight:'오른쪽 정렬', noteAlignJustify:'양쪽 정렬', noteIndent:'들여쓰기', noteIndentLess:'내어쓰기', noteIndentMore:'들여쓰기', noteImgLayout:'레이아웃 옵션', noteImgInline:'텍스트 줄 안', noteImgWrapping:'텍스트 배치', noteImgSquare:'정사각형', noteImgTight:'빽빽하게', noteImgTopBottom:'위/아래', noteImgBehind:'텍스트 뒤', noteImgFront:'텍스트 앞', noteImgSide:'위치', noteImgLeft:'왼쪽', noteImgCenter:'가운데', noteImgRight:'오른쪽', noteImgMoveHint:'그림을 끌어서 옮겨요.', noteImgMoveHintTouch:'그림을 길게 누른 뒤 옮겨요.', noteImgDraw:'그림 위에 그리기',
     signIn:'로그인', authLastUsed:'최근 사용', signUp:'회원가입', yourName:'이름', email:'이메일', password:'비밀번호', createAccount:'계정 만들기',
     signOut:'로그아웃',
-    tabStudy:'한국어', tabReading:'독서', tabJobs:'구직', tripAllDays:'전체 일정', tripAddToDay:'장소 추가', tripAddIdeaBtn:'아이디어 추가', tripSortByTime:'시간순으로 정렬', tripBeforePrev:'위 장소보다 이른 시간으로 계획됨', tripLateText:'약 {time} 도착, 계획은 {plan}', tripAboutTime:'약 {time}', tripSheetMore:'일정 더 보기', tripSheetLess:'지도 더 보기', tripKindSight:'명소', tripKindMuseum:'박물관', tripKindFood:'식당', tripKindCafe:'카페', tripKindBar:'바', tripKindShop:'쇼핑', tripKindPark:'자연', tripKindStay:'숙소', tripKindTransport:'교통', tripKindOther:'기타', tripStopKind:'장소 종류', tripUseTime:'{time} 사용', tripDupOn:'이미 {day}에 있어요: {name}', tripDupShow:'보기', tripDupAdd:'다시 추가', tripStayAnchor:'매일 여기서 출발하고 돌아오기', tripFromStay:'{name}에서 출발', tripBackTo:'{name}(으)로 돌아가기', tripBkOnMap:'지도에 표시됨', tripOpen24:'24시간 영업', tripClosedAllDay:'휴무', tripDirFromPrev:'{name}에서 가는 길', tripOpenInMaps:'Google 지도에서 열기', tripStopLink:'링크', tripHoursTitle:'영업시간', tripCostTitle:'비용', tripCostTotal:'합계', tripCostAdd:'비용 추가', tripLinkInvalid:'웹 주소가 아닌 링크예요.', expForStop:'{name} 관련', tripLegWalkExact:'{dist}, 도보 {time}', tripLegTransitExact:'{dist}, 대중교통 {time}', tripLegCarExact:'{dist}, 자동차 {time}', tripModeWalk:'도보', tripModeTransit:'대중교통', tripModeCar:'자동차', tripLegHow:'가는 방법', tripClosedAt:'보통 이 시간에는 문을 닫아요', tripClosedDay:'보통 이 요일에는 쉬어요', tripClosesAt:'보통 {time}에 문을 닫아서, 이 일정이 끝나기 전에 닫혀요', tabTravel:'여행', tabMore:'더보기', travelSubPlan:'일정', tripShareHead:'보기 전용 링크', tripShareToggle:'링크가 있는 사람은 누구나 일정을 볼 수 있어요', tripShareCopy:'링크 복사', tripShareQrAlt:'보기 전용 링크의 QR 코드', tripCanEdit:'편집 가능', tripViewOnly:'보기만 가능', travelSubBookings:'예약', tripBkPaste:'이메일 붙여넣기', tripBkAdd:'예약 추가', tripBkRead:'양식 채우기', tripBkPastePh:'예약 확인 이메일을 여기에 붙여넣으세요', tripBkNone:'아직 예약이 없어요.', tripBkCopy:'코드 복사', tripBkDraftOf:'{total}건 중 {n}번째 예약', tripBkKind:'종류', tripBkCode:'예약 번호', tripBkNeedsTitle:'예약 이름을 입력하세요.', tripBkEndBeforeStart:'끝나는 시간이 시작 시간보다 앞이에요.', tripBkReadNone:'붙여넣은 내용에서 예약 정보를 찾지 못했어요. 양식을 직접 채워 주세요.', tripBkReadFound:'예약 {n}건을 찾았어요. 저장하기 전에 하나씩 확인하세요.', tripBkReadFilled:'{n}개 항목을 채웠어요. 저장하기 전에 확인하세요.', tripBkFlightN:'{n}편', tripBkSave:'저장', tripBkSkip:'건너뛰기', tripBkNights:'{n}박', tripBkFlight:'항공편', tripBkStay:'숙소', tripBkTrain:'기차', tripBkBus:'버스', tripBkCar:'렌터카', tripBkOther:'기타', tripBkDeparts:'출발', tripBkArrives:'도착', tripBkCheckIn:'체크인', tripBkCheckOut:'체크아웃', tripBkPickUp:'인수', tripBkDropOff:'반납', tripBkStarts:'시작', tripBkEnds:'종료', tripBkFrom:'출발지', tripBkTo:'도착지', tripBkAddress:'주소', tripBkPickUpAt:'인수 장소', tripBkDropOffAt:'반납 장소', tripBkWhere:'장소', lblTripDestination:'여행지', lblTripTimeZone:'시간대', lblTripCover:'커버 사진', tripCoverRemove:'사진 삭제', tripCoverChoose:'사진 선택', tripMadeBy:'만든 사람: {name}', settingsEncourage:'응원 메시지', settingsEncourageHint:'홈의 인사와 칭찬, 무언가를 끝냈을 때 가끔 나오는 칭찬, 할 일과 지원 현황의 응원 메시지를 보여 줘요.', notesBySemester:'학기별로 나누기', semSpring:'{y}년 1학기', semSummer:'{y}년 여름학기', semFall:'{y}년 2학기', semWinter:'{y}년 겨울학기', semOther:'기타 노트', semNumber:'{n}번째 학기', semNumberEdit:'몇 번째 학기', tabCourseList:'개설 과목', tabTranscript:'성적표', trCumGpa:'누적 평점', trCreditsEarned:'취득 학점', trWithProjected:'예상 성적 포함', trSemGpa:'평점 {gpa}', trSemProjected:'예상 {gpa}', trCreditsN:'{n}학점', trGrade:'성적', trProjected:'예상', trNoGrade:'아직 없음', trCredits:'학점', trCountsAs:'인정 분야', trCountsNone:'없음', trMajor:'전공', trMinor:'부전공', trNotChosen:'아직 정하지 않음', trAuto:'자동 ({sub})', trAutoNone:'자동', trOfFour:'4개 중 {n}개', trPlanned:'+{n} 예정', trComplete:'충족', trFieldsHead:'분야별 과목 수', trCore:'공통', trElective:'선택', trRequired:'필수', trUnlisted:'과목 {n}개는 어느 개설 과목 목록에도 없어요', trMixesHead:'가능한 조합', trMixLine:'전공 {major} (4개 중 {a}개), 부전공 {minor} (4개 중 {b}개)', trMixMove:'{course}: {sub}', trUseMix:'이 조합 사용', trMixInUse:'사용 중', trEmpty:'아직 과목이 없어요.', trSemOther:'학기 없음', impFillGrades:'성적 추가', hGsisList:'GSIS 개설 과목', clUpload:'개설 과목 PDF 올리기', clLoadFailed:'개설 과목을 불러오지 못했어요.', clNotListing:'GSIS 개설 과목 PDF가 아니에요.', clReadFailed:'파일을 읽지 못했어요.', clPendingRead:'{sem} 과목 {n}개를 읽었어요', clReplaceNote:'저장하면 연세 워크스페이스 모든 사람의 {sem} 목록이 바뀌어요.', clSaveList:'목록 저장', clSaved:'{sem} 개설 과목을 저장했어요', clSearch:'과목, 교수, 학정번호 검색', clPicksOnly:'찜한 과목', clHideClash:'시간 안 겹치는 과목', clHideTaken:'아직 안 들은 과목', clTaken:'이수함', clAdded:'내 수업에 있음', clPick:'듣고 싶은 과목', clAddToCourses:'내 수업에 추가', clAddPicked:'찜한 과목을 내 수업에 추가', clPlanHead:'내 시간표 계획', clPicked:'{n}개 과목 찜함', clCount:'{n}개 과목', clClashWith:'{name} 수업과 시간이 겹쳐요', clCross:'교차 인정', clShowAll:'모든 과목 보기', clAddedToast:'내 수업에 {n}개 과목을 추가했어요', sortFieldCode:'학정번호', sortFieldProfessor:'교수', sortFieldTime:'요일·시간', sortFieldField:'분야', impBtn:'수업 가져오기', impChoose:'스크린샷 또는 PDF 선택', impKinds:'LearnUs·수강신청 화면 스크린샷, 성적 조회표 또는 성적증명서', hImpExamples:'파일마다 담을 내용', impExLearnUs:'LearnUs 내 강좌 화면에서 과목명부터 My Rate까지 모든 강좌 카드', impExTa:'Attendance가 없는 과목은 조교(TA)나 연구조교(RA)로 맡은 과목으로 추가돼요.', impRole:'역할', impRoleStudent:'수강생', impExReg:'수강신청 화면에서 수강신청 내역(Course Registration Details) 표', impFound:'{n}개 과목을 찾았어요', impSemester:'학기', impAlready:'이미 내 수업에 있음', impAddN:'{n}개 과목 추가', impNothing:'파일에서 과목을 찾지 못했어요.', wkImportBtn:'웰컴코리아에서 가져오기', lblWkImportLink:'공유 링크', wkImportGo:'가져오기', wkImportBadLink:'웰컴코리아 공유 링크가 아니에요.', wkImportGone:'이 링크는 더 이상 열리지 않아요. 웰컴코리아에서 공유가 꺼졌을 수 있어요.', wkImportOffline:'웰컴코리아에 연결하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.', wkImportSlow:'지금 웰컴코리아가 바빠요. 잠시 뒤에 다시 시도해 주세요.', wkImportUnreadable:'이 링크에서 이 사이트가 읽을 수 있는 여행을 찾지 못했어요.', wkImportNoEdit:'이 여행은 수정 권한이 없어서 업데이트할 수 없어요.', wkImported:'웰컴코리아에서 "{name}" 여행을 가져왔어요', wkRefreshed:'웰컴코리아의 내용으로 "{name}" 여행을 업데이트했어요', tripIdeas:'아이디어', tripDayN:'{n}일차', tripDayOf:'{total}일 중 {n}일차', tripStartsIn:'{n}일 후 시작', tripEnded:'끝난 여행이에요', tripAddPlaceholder:'장소나 일정 추가', tripAddIdeaPlaceholder:'아이디어 추가', tripAddBtn:'추가', tripNoStops:'이 날은 아직 계획이 없어요.', tripNoIdeas:'가 보고 싶은 곳을 여기에 모아 두었다가 날짜를 정하세요.', tripStopTitle:'이름', tripStopDay:'날짜', tripStopTime:'시간', tripStopDuration:'머무는 시간(분)', tripStopNote:'메모', tripMarkVisited:'방문함으로 표시', tripMarkNotVisited:'방문 표시 해제', tripVisited:'방문함', tripLegWalk:'{dist}, 도보 약 {time}', tripLegTransit:'{dist}, 대중교통 약 {time}', tripLegCar:'{dist}, 자동차 약 {time}', tripLegTip:'거리로 어림한 값이에요. 눌러서 이동 수단을 바꿀 수 있어요.', tripMin:'{n}분', tripHourMin:'{h}시간 {m}분', tripHour:'{h}시간', tripDirections:'길찾기', tripToday:'오늘', tripNext:'다음', tripAllVisited:'오늘 계획한 곳을 모두 방문했어요.', tripNothingToday:'오늘은 계획된 일정이 없어요.', tripStops:'{n}곳', tripStopNeedsTitle:'이름을 입력하세요.', tabCalendar:'캘린더', tabHome:'홈', tabOverview:'개요', lblQuickNav:'바로가기', homeMorning:'좋은 아침이에요', complimentAnother:'다른 칭찬 보기', encourageAnother:'응원 하나 더', homeAfternoon:'좋은 오후예요', homeEvening:'좋은 저녁이에요', homeToday:'오늘', homeTodos:'할 일', homeTodosNone:'오늘 할 일이 없어요', homeAllDone:'오늘 할 일을 다 했어요', homeNextUp:'다음 일정', homeTodayWord:'오늘', homeStreak:'{n}일 연속', homeReading:'읽는 중', 
+    tabStudy:'한국어', tabReading:'독서', tabJobs:'구직', tripAllDays:'전체 일정', tripAddToDay:'장소 추가', tripAddIdeaBtn:'아이디어 추가', tripSortByTime:'시간순으로 정렬', tripBeforePrev:'위 장소보다 이른 시간으로 계획됨', tripLateText:'약 {time} 도착, 계획은 {plan}', tripAboutTime:'약 {time}', tripSheetMore:'일정 더 보기', tripSheetLess:'지도 더 보기', tripKindSight:'명소', tripKindMuseum:'박물관', tripKindFood:'식당', tripKindCafe:'카페', tripKindBar:'바', tripKindShop:'쇼핑', tripKindPark:'자연', tripKindStay:'숙소', tripKindTransport:'교통', tripKindOther:'기타', tripStopKind:'장소 종류', tripUseTime:'{time} 사용', tripDupOn:'이미 {day}에 있어요: {name}', tripDupShow:'보기', tripDupAdd:'다시 추가', tripStayAnchor:'매일 여기서 출발하고 돌아오기', tripFromStay:'{name}에서 출발', tripBackTo:'{name}(으)로 돌아가기', tripBkOnMap:'지도에 표시됨', tripOpen24:'24시간 영업', tripClosedAllDay:'휴무', tripDirFromPrev:'{name}에서 가는 길', tripOpenInMaps:'Google 지도에서 열기', tripStopLink:'링크', tripHoursTitle:'영업시간', tripCostTitle:'비용', tripCostTotal:'합계', tripCostAdd:'비용 추가', tripLinkInvalid:'웹 주소가 아닌 링크예요.', expForStop:'{name} 관련', tripLegWalkExact:'{dist}, 도보 {time}', tripLegTransitExact:'{dist}, 대중교통 {time}', tripLegCarExact:'{dist}, 자동차 {time}', tripModeWalk:'도보', tripModeTransit:'대중교통', tripModeCar:'자동차', tripLegHow:'가는 방법', tripClosedAt:'보통 이 시간에는 문을 닫아요', tripClosedDay:'보통 이 요일에는 쉬어요', tripClosesAt:'보통 {time}에 문을 닫아서, 이 일정이 끝나기 전에 닫혀요', tabTravel:'여행', tabMore:'더보기', travelSubPlan:'일정', tripShareHead:'보기 전용 링크', tripShareToggle:'링크가 있는 사람은 누구나 일정을 볼 수 있어요', tripShareCopy:'링크 복사', tripShareQrAlt:'보기 전용 링크의 QR 코드', tripCanEdit:'편집 가능', tripViewOnly:'보기만 가능', travelSubBookings:'예약', tripBkPaste:'이메일 붙여넣기', tripBkAdd:'예약 추가', tripBkRead:'양식 채우기', tripBkPastePh:'예약 확인 이메일을 여기에 붙여넣으세요', tripBkNone:'아직 예약이 없어요.', tripBkCopy:'코드 복사', tripBkDraftOf:'{total}건 중 {n}번째 예약', tripBkKind:'종류', tripBkCode:'예약 번호', tripBkNeedsTitle:'예약 이름을 입력하세요.', tripBkEndBeforeStart:'끝나는 시간이 시작 시간보다 앞이에요.', tripBkReadNone:'붙여넣은 내용에서 예약 정보를 찾지 못했어요. 양식을 직접 채워 주세요.', tripBkReadFound:'예약 {n}건을 찾았어요. 저장하기 전에 하나씩 확인하세요.', tripBkReadFilled:'{n}개 항목을 채웠어요. 저장하기 전에 확인하세요.', tripBkFlightN:'{n}편', tripBkSave:'저장', tripBkSkip:'건너뛰기', tripBkNights:'{n}박', tripBkFlight:'항공편', tripBkStay:'숙소', tripBkTrain:'기차', tripBkBus:'버스', tripBkCar:'렌터카', tripBkOther:'기타', tripBkDeparts:'출발', tripBkArrives:'도착', tripBkCheckIn:'체크인', tripBkCheckOut:'체크아웃', tripBkPickUp:'인수', tripBkDropOff:'반납', tripBkStarts:'시작', tripBkEnds:'종료', tripBkFrom:'출발지', tripBkTo:'도착지', tripBkAddress:'주소', tripBkPickUpAt:'인수 장소', tripBkDropOffAt:'반납 장소', tripBkWhere:'장소', lblTripDestination:'여행지', lblTripTimeZone:'시간대', lblTripCover:'커버 사진', tripCoverRemove:'사진 삭제', tripCoverChoose:'사진 선택', tripMadeBy:'만든 사람: {name}', settingsEncourage:'응원 메시지', settingsEncourageHint:'홈의 인사와 칭찬, 무언가를 끝냈을 때 가끔 나오는 칭찬, 할 일과 지원 현황의 응원 메시지를 보여 줘요.', notesBySemester:'학기별로 나누기', semSpring:'{y}년 1학기', semSummer:'{y}년 여름학기', semFall:'{y}년 2학기', semWinter:'{y}년 겨울학기', semOther:'기타 노트', semNumber:'{n}번째 학기', semNumberEdit:'몇 번째 학기', tabCourseList:'개설 과목', tabTranscript:'성적표', trCumGpa:'누적 평점', trCreditsEarned:'취득 학점', trWithProjected:'예상 성적 포함', trSemGpa:'평점 {gpa}', trSemProjected:'예상 {gpa}', trCreditsN:'{n}학점', trGrade:'성적', trProjected:'예상', trNoGrade:'아직 없음', trCredits:'학점', trCountsAs:'인정 분야', trCountsNone:'없음', trMajor:'전공', trMinor:'부전공', trNotChosen:'아직 정하지 않음', trAuto:'자동 ({sub})', trAutoNone:'자동', trOfFour:'4개 중 {n}개', trPlanned:'+{n} 예정', trComplete:'충족', trFieldsHead:'분야별 과목 수', trCore:'공통', trElective:'선택', trRequired:'필수', trUnlisted:'과목 {n}개는 어느 개설 과목 목록에도 없어요', trMixesHead:'가능한 조합', trMixLine:'전공 {major} (4개 중 {a}개), 부전공 {minor} (4개 중 {b}개)', trMixMove:'{course}: {sub}', trUseMix:'이 조합 사용', trMixInUse:'사용 중', trEmpty:'아직 과목이 없어요.', trSemOther:'학기 없음', impFillGrades:'성적 추가', hGsisList:'GSIS 개설 과목', clUpload:'개설 과목 PDF 올리기', clLoadFailed:'개설 과목을 불러오지 못했어요.', clNotListing:'GSIS 개설 과목 PDF가 아니에요.', clReadFailed:'파일을 읽지 못했어요.', clPendingRead:'{sem} 과목 {n}개를 읽었어요', clReplaceNote:'저장하면 연세 워크스페이스 모든 사람의 {sem} 목록이 바뀌어요.', clSaveList:'목록 저장', clSaved:'{sem} 개설 과목을 저장했어요', clSearch:'과목, 교수, 학정번호 검색', clPicksOnly:'찜한 과목', clHideClash:'시간 안 겹치는 과목', clHideTaken:'아직 안 들은 과목', clTaken:'이수함', clAdded:'내 수업에 있음', clPick:'듣고 싶은 과목', clAddToCourses:'내 수업에 추가', clAddPicked:'찜한 과목을 내 수업에 추가', clPlanHead:'내 시간표 계획', clPicked:'{n}개 과목 찜함', clCount:'{n}개 과목', clClashWith:'{name} 수업과 시간이 겹쳐요', clCross:'교차 인정', clShowAll:'모든 과목 보기', clAddedToast:'내 수업에 {n}개 과목을 추가했어요', sortFieldCode:'학정번호', sortFieldProfessor:'교수', sortFieldTime:'요일·시간', sortFieldField:'분야', impBtn:'수업 가져오기', impChoose:'스크린샷 또는 PDF 선택', impKinds:'LearnUs·수강신청 화면 스크린샷, 성적 조회표 또는 성적증명서', hImpExamples:'파일마다 담을 내용', impExLearnUs:'LearnUs 내 강좌 화면에서 과목명부터 Attendance까지 모든 강좌 카드', impExTa:'Attendance가 없는 과목은 조교(TA)나 연구조교(RA)로 맡은 과목으로 추가돼요.', impRole:'역할', impRoleStudent:'수강생', impExReg:'수강신청 화면에서 수강신청 내역(Course Registration Details) 표', impFound:'{n}개 과목을 찾았어요', impSemester:'학기', impAlready:'이미 내 수업에 있음', impAddN:'{n}개 과목 추가', impNothing:'파일에서 과목을 찾지 못했어요.', wkImportBtn:'웰컴코리아에서 가져오기', lblWkImportLink:'공유 링크', wkImportGo:'가져오기', wkImportBadLink:'웰컴코리아 공유 링크가 아니에요.', wkImportGone:'이 링크는 더 이상 열리지 않아요. 웰컴코리아에서 공유가 꺼졌을 수 있어요.', wkImportOffline:'웰컴코리아에 연결하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.', wkImportSlow:'지금 웰컴코리아가 바빠요. 잠시 뒤에 다시 시도해 주세요.', wkImportUnreadable:'이 링크에서 이 사이트가 읽을 수 있는 여행을 찾지 못했어요.', wkImportNoEdit:'이 여행은 수정 권한이 없어서 업데이트할 수 없어요.', wkImported:'웰컴코리아에서 "{name}" 여행을 가져왔어요', wkRefreshed:'웰컴코리아의 내용으로 "{name}" 여행을 업데이트했어요', tripIdeas:'아이디어', tripDayN:'{n}일차', tripDayOf:'{total}일 중 {n}일차', tripStartsIn:'{n}일 후 시작', tripEnded:'끝난 여행이에요', tripAddPlaceholder:'장소나 일정 추가', tripAddIdeaPlaceholder:'아이디어 추가', tripAddBtn:'추가', tripNoStops:'이 날은 아직 계획이 없어요.', tripNoIdeas:'가 보고 싶은 곳을 여기에 모아 두었다가 날짜를 정하세요.', tripStopTitle:'이름', tripStopDay:'날짜', tripStopTime:'시간', tripStopDuration:'머무는 시간(분)', tripStopNote:'메모', tripMarkVisited:'방문함으로 표시', tripMarkNotVisited:'방문 표시 해제', tripVisited:'방문함', tripLegWalk:'{dist}, 도보 약 {time}', tripLegTransit:'{dist}, 대중교통 약 {time}', tripLegCar:'{dist}, 자동차 약 {time}', tripLegTip:'거리로 어림한 값이에요. 눌러서 이동 수단을 바꿀 수 있어요.', tripMin:'{n}분', tripHourMin:'{h}시간 {m}분', tripHour:'{h}시간', tripDirections:'길찾기', tripToday:'오늘', tripNext:'다음', tripAllVisited:'오늘 계획한 곳을 모두 방문했어요.', tripNothingToday:'오늘은 계획된 일정이 없어요.', tripStops:'{n}곳', tripStopNeedsTitle:'이름을 입력하세요.', tabCalendar:'캘린더', tabHome:'홈', tabOverview:'개요', lblQuickNav:'바로가기', homeMorning:'좋은 아침이에요', complimentAnother:'다른 칭찬 보기', encourageAnother:'응원 하나 더', homeAfternoon:'좋은 오후예요', homeEvening:'좋은 저녁이에요', homeToday:'오늘', homeTodos:'할 일', homeTodosNone:'오늘 할 일이 없어요', homeAllDone:'오늘 할 일을 다 했어요', homeNextUp:'다음 일정', homeTodayWord:'오늘', homeStreak:'{n}일 연속', homeReading:'읽는 중', 
     leaderboard:'순위표', lbRank:'#', lbName:'이름', lbStreak:'연속', lbWeek:'이번 주', lbTotal:'총합',
     logStudy:'공부 시간 기록', date:'날짜', activity:'활동', hours:'시간', addSession:'기록 추가',
     studyHint:'여기서 기록한 내용은 내 계정에만 저장돼요.',
@@ -18948,6 +19010,15 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    courseTakingNow:'Đang học',
+    undoDeletedCourses:'Đã xóa {n} môn học',
+    trDeleteN:'Xóa {n} môn học',
+    trSelectNone:'Bỏ chọn',
+    trSelectAll:'Chọn tất cả',
+    trSelect:'Chọn',
+    impExTableTa:'Bảng này không cho biết môn nào bạn làm trợ giảng (TA). Hãy tự đánh dấu trước khi thêm.',
+    impExLearnUsTable:'Trên LearnUs, mở My Courses, chọn All rồi nhấn Search. Chụp màn hình bảng đó để đưa vào mọi học kỳ cùng lúc.',
+    impDropOr:'hoặc kéo tệp vào đây',
     guestNotifSignIn:'Thông báo này dành cho tài khoản của bạn. Đăng nhập để mở?',
     authEmailChangeHalf:'Đã xác nhận. Hãy mở liên kết gửi đến địa chỉ còn lại để hoàn tất thay đổi.',
     settingsSeasonLabel:'Giao diện Giáng sinh', settingsSeasonHint:'Tuyết và đèn Giáng sinh từ 15 tháng 11 đến hết tháng 12, cùng pháo hoa trên trang đăng nhập dịp Năm mới.',
@@ -18998,7 +19069,7 @@ const I18N = {
     noteMenuText:'Chữ', noteFont:'Phông chữ', noteFontDefaultIs:'Mặc định ({font})', noteFontSetDefault:'Phông chữ mặc định', noteFontDefaultHint:'Chữ không có phông riêng sẽ dùng phông này, trong mọi ghi chú trên thiết bị này.', noteLineSpacingCustom:'Tùy chỉnh', noteLineSpacingApply:'Áp dụng', noteTocInsertBtn:'Mục lục', noteTocUpdateBtn:'Cập nhật mục lục', noteGoHeading:'Đi tới tiêu đề', noteMenuPara:'Đoạn văn', noteMenuInsert:'Chèn', noteStrike:'Gạch ngang', noteClean:'Xóa định dạng', noteVideo:'Video', noteAlign:'Căn lề', noteAlignLeft:'Căn trái', noteAlignCenter:'Căn giữa', noteAlignRight:'Căn phải', noteAlignJustify:'Căn đều hai bên', noteIndent:'Thụt lề', noteIndentLess:'Giảm thụt lề', noteIndentMore:'Tăng thụt lề', noteImgLayout:'Tùy chọn bố cục', noteImgInline:'Cùng dòng với văn bản', noteImgWrapping:'Văn bản bao quanh', noteImgSquare:'Hình vuông', noteImgTight:'Khít', noteImgTopBottom:'Trên và dưới', noteImgBehind:'Sau văn bản', noteImgFront:'Trước văn bản', noteImgSide:'Vị trí', noteImgLeft:'Trái', noteImgCenter:'Giữa', noteImgRight:'Phải', noteImgMoveHint:'Kéo hình để di chuyển.', noteImgMoveHintTouch:'Nhấn giữ hình rồi di chuyển.', noteImgDraw:'Vẽ lên hình',
     signIn:'Đăng nhập', authLastUsed:'Dùng gần đây', signUp:'Đăng ký', yourName:'Tên của bạn', email:'Email', password:'Mật khẩu', createAccount:'Tạo tài khoản',
     signOut:'Đăng xuất',
-    tabStudy:'Tiếng Hàn', tabReading:'Đọc sách', tabJobs:'Xin việc', tripAllDays:'Tất cả các ngày', tripAddToDay:'Thêm điểm dừng', tripAddIdeaBtn:'Thêm ý tưởng', tripSortByTime:'Xếp theo giờ', tripBeforePrev:'Sớm hơn điểm dừng phía trên', tripLateText:'Đến khoảng {time}, dự kiến {plan}', tripAboutTime:'khoảng {time}', tripSheetMore:'Xem thêm lịch trình', tripSheetLess:'Xem thêm bản đồ', tripKindSight:'Điểm tham quan', tripKindMuseum:'Bảo tàng', tripKindFood:'Ăn uống', tripKindCafe:'Cà phê', tripKindBar:'Quán bar', tripKindShop:'Mua sắm', tripKindPark:'Thiên nhiên', tripKindStay:'Lưu trú', tripKindTransport:'Di chuyển', tripKindOther:'Khác', tripStopKind:'Loại địa điểm', tripUseTime:'Dùng {time}', tripDupOn:'Đã có ở {day}: {name}', tripDupShow:'Xem', tripDupAdd:'Thêm lần nữa', tripStayAnchor:'Mỗi ngày bắt đầu và kết thúc ở đây', tripFromStay:'Từ {name}', tripBackTo:'Về {name}', tripBkOnMap:'Có trên bản đồ', tripOpen24:'Mở cửa 24 giờ', tripClosedAllDay:'Đóng cửa', tripDirFromPrev:'Chỉ đường từ {name}', tripOpenInMaps:'Mở trong Google Maps', tripStopLink:'Liên kết', tripHoursTitle:'Giờ mở cửa', tripCostTitle:'Chi phí', tripCostTotal:'Tổng', tripCostAdd:'Thêm chi phí', tripLinkInvalid:'Liên kết này không phải địa chỉ web.', expForStop:'Cho {name}', tripLegWalkExact:'{dist}, đi bộ {time}', tripLegTransitExact:'{dist}, phương tiện công cộng {time}', tripLegCarExact:'{dist}, ô tô {time}', tripModeWalk:'Đi bộ', tripModeTransit:'Phương tiện công cộng', tripModeCar:'Ô tô', tripLegHow:'Cách đi', tripClosedAt:'Thường đóng cửa vào giờ này', tripClosedDay:'Thường đóng cửa vào ngày này trong tuần', tripClosesAt:'Thường đóng cửa lúc {time}, trước khi điểm dừng này kết thúc', tabTravel:'Du lịch', tabMore:'Thêm', travelSubPlan:'Lịch trình', tripShareHead:'Liên kết chỉ xem', tripShareToggle:'Ai có liên kết đều xem được lịch trình', tripShareCopy:'Sao chép liên kết', tripShareQrAlt:'Mã QR của liên kết chỉ xem', tripCanEdit:'Được chỉnh sửa', tripViewOnly:'Chỉ xem', travelSubBookings:'Đặt chỗ', tripBkPaste:'Dán email', tripBkAdd:'Thêm đặt chỗ', tripBkRead:'Điền vào biểu mẫu', tripBkPastePh:'Dán email xác nhận vào đây', tripBkNone:'Chưa có đặt chỗ nào.', tripBkCopy:'Sao chép mã', tripBkDraftOf:'Đặt chỗ {n}/{total}', tripBkKind:'Loại', tripBkCode:'Mã đặt chỗ', tripBkNeedsTitle:'Hãy nhập tên cho lượt đặt chỗ.', tripBkEndBeforeStart:'Giờ kết thúc sớm hơn giờ bắt đầu.', tripBkReadNone:'Không tìm thấy thông tin đặt chỗ trong đoạn văn bản đó. Hãy tự điền vào biểu mẫu.', tripBkReadFound:'Đã tìm thấy {n} đặt chỗ. Hãy kiểm tra từng cái trước khi lưu.', tripBkReadFilled:'Đã điền {n} mục. Hãy kiểm tra trước khi lưu.', tripBkFlightN:'Chuyến bay {n}', tripBkSave:'Lưu', tripBkSkip:'Bỏ qua', tripBkNights:'{n} đêm', tripBkFlight:'Chuyến bay', tripBkStay:'Chỗ ở', tripBkTrain:'Tàu hỏa', tripBkBus:'Xe buýt', tripBkCar:'Xe thuê', tripBkOther:'Khác', tripBkDeparts:'Khởi hành', tripBkArrives:'Đến nơi', tripBkCheckIn:'Nhận phòng', tripBkCheckOut:'Trả phòng', tripBkPickUp:'Nhận xe', tripBkDropOff:'Trả xe', tripBkStarts:'Bắt đầu', tripBkEnds:'Kết thúc', tripBkFrom:'Từ', tripBkTo:'Đến', tripBkAddress:'Địa chỉ', tripBkPickUpAt:'Nơi nhận xe', tripBkDropOffAt:'Nơi trả xe', tripBkWhere:'Địa điểm', lblTripDestination:'Điểm đến', lblTripTimeZone:'Múi giờ', lblTripCover:'Ảnh bìa', tripCoverRemove:'Xóa ảnh', tripCoverChoose:'Chọn ảnh', tripMadeBy:'Người tạo: {name}', settingsEncourage:'Lời động viên', settingsEncourageHint:'Lời chào và lời khen ở Trang chủ, thỉnh thoảng một lời khen khi bạn làm xong việc gì đó, và lời động viên trong Việc cần làm và Hồ sơ ứng tuyển.', notesBySemester:'Chia theo học kỳ', semSpring:'Học kỳ xuân {y}', semSummer:'Học kỳ hè {y}', semFall:'Học kỳ thu {y}', semWinter:'Học kỳ đông {y}', semOther:'Ghi chú khác', semNumber:'Học kỳ thứ {n}', semNumberEdit:'Học kỳ thứ mấy', tabCourseList:'Danh sách môn học', tabTranscript:'Bảng điểm', trCumGpa:'Điểm trung bình tích lũy', trCreditsEarned:'Tín chỉ đã đạt', trWithProjected:'Tính cả điểm dự kiến', trSemGpa:'Điểm TB {gpa}', trSemProjected:'dự kiến {gpa}', trCreditsN:'{n} tín chỉ', trGrade:'Điểm', trProjected:'Dự kiến', trNoGrade:'Chưa có', trCredits:'Tín chỉ', trCountsAs:'Tính vào', trCountsNone:'Không', trMajor:'Chuyên ngành chính', trMinor:'Chuyên ngành phụ', trNotChosen:'Chưa chọn', trAuto:'Tự động ({sub})', trAutoNone:'Tự động', trOfFour:'{n}/4', trPlanned:'+{n} dự kiến', trComplete:'Đã đủ', trFieldsHead:'Số môn theo lĩnh vực', trCore:'Cốt lõi', trElective:'Tự chọn', trRequired:'Bắt buộc', trUnlisted:'{n} môn không có trong danh sách môn học nào', trMixesHead:'Các tổ hợp khả thi', trMixLine:'Chính {major} ({a}/4), phụ {minor} ({b}/4)', trMixMove:'{course} tính vào {sub}', trUseMix:'Dùng cách này', trMixInUse:'Đang dùng', trEmpty:'Chưa có môn học nào.', trSemOther:'Không rõ học kỳ', impFillGrades:'Thêm điểm', hGsisList:'Danh sách môn học GSIS', clUpload:'Tải danh sách môn học lên', clLoadFailed:'Không tải được danh sách môn học.', clNotListing:'Tệp PDF này không phải danh sách môn học của GSIS.', clReadFailed:'Không đọc được tệp này.', clPendingRead:'Đã đọc {n} môn của {sem}', clReplaceNote:'Lưu sẽ thay danh sách {sem} cho mọi người trong không gian Yonsei.', clSaveList:'Lưu danh sách', clSaved:'Đã lưu danh sách môn học {sem}', clSearch:'Tìm môn học, giảng viên, mã môn', clPicksOnly:'Môn đã chọn', clHideClash:'Không trùng giờ', clHideTaken:'Chưa học', clTaken:'Đã học', clAdded:'Có trong môn của tôi', clPick:'Muốn học', clAddToCourses:'Thêm vào môn của tôi', clAddPicked:'Thêm các môn đã chọn vào môn của tôi', clPlanHead:'Kế hoạch của tôi', clPicked:'Đã chọn {n} môn', clCount:'{n} môn', clClashWith:'Trùng giờ với {name}', clCross:'liên kết chéo', clShowAll:'Xem tất cả các môn', clAddedToast:'Đã thêm {n} môn vào môn của tôi', sortFieldCode:'Mã môn', sortFieldProfessor:'Giảng viên', sortFieldTime:'Ngày và giờ', sortFieldField:'Lĩnh vực', impBtn:'Nhập môn học', impChoose:'Chọn ảnh chụp màn hình hoặc PDF', impKinds:'Ảnh chụp LearnUs hoặc trang đăng ký môn học, báo cáo điểm hoặc bảng điểm của bạn', hImpExamples:'Mỗi tệp cần có gì', impExLearnUs:'LearnUs, mục My courses, với mọi thẻ môn học từ tên môn đến My Rate', impExTa:'Môn không có Attendance được thêm là môn bạn làm trợ giảng (TA) hoặc trợ lý nghiên cứu (RA).', impRole:'Vai trò', impRoleStudent:'Sinh viên', impExReg:'Đăng ký môn học, có bảng Course Registration Details', impFound:'Tìm thấy {n} môn', impSemester:'Học kỳ', impAlready:'Đã có trong môn của bạn', impAddN:'Thêm {n} môn', impNothing:'Không tìm thấy môn học nào trong tệp này.', wkImportBtn:'Nhập từ Welcome Korea', lblWkImportLink:'Liên kết chia sẻ', wkImportGo:'Nhập', wkImportBadLink:'Đây không phải liên kết chia sẻ của Welcome Korea.', wkImportGone:'Liên kết này không còn dùng được. Có thể chế độ chia sẻ đã bị tắt trong Welcome Korea.', wkImportOffline:'Không kết nối được với Welcome Korea. Kiểm tra kết nối và thử lại.', wkImportSlow:'Welcome Korea đang bận. Hãy thử lại sau một phút.', wkImportUnreadable:'Không đọc được chuyến đi nào từ liên kết này.', wkImportNoEdit:'Bạn không có quyền sửa chuyến đi này nên không thể cập nhật.', wkImported:'Đã sao chép "{name}" từ Welcome Korea', wkRefreshed:'Đã cập nhật "{name}" từ Welcome Korea', tripIdeas:'Ý tưởng', tripDayN:'Ngày {n}', tripDayOf:'Ngày {n}/{total}', tripStartsIn:'Bắt đầu sau {n} ngày', tripEnded:'Chuyến đi đã kết thúc', tripAddPlaceholder:'Thêm địa điểm hoặc điểm dừng', tripAddIdeaPlaceholder:'Thêm ý tưởng', tripAddBtn:'Thêm', tripNoStops:'Chưa có kế hoạch cho ngày này.', tripNoIdeas:'Những nơi bạn muốn ghé sẽ nằm ở đây cho đến khi được xếp ngày.', tripStopTitle:'Tên', tripStopDay:'Ngày', tripStopTime:'Giờ', tripStopDuration:'Số phút ở đó', tripStopNote:'Ghi chú', tripMarkVisited:'Đánh dấu đã ghé', tripMarkNotVisited:'Bỏ đánh dấu đã ghé', tripVisited:'Đã ghé', tripLegWalk:'{dist}, đi bộ khoảng {time}', tripLegTransit:'{dist}, phương tiện công cộng khoảng {time}', tripLegCar:'{dist}, ô tô khoảng {time}', tripLegTip:'Ước tính theo khoảng cách. Nhấn để đổi cách di chuyển.', tripMin:'{n} phút', tripHourMin:'{h} giờ {m} phút', tripHour:'{h} giờ', tripDirections:'Chỉ đường', tripToday:'Hôm nay', tripNext:'Tiếp theo', tripAllVisited:'Bạn đã ghé hết những nơi đã định cho hôm nay.', tripNothingToday:'Hôm nay chưa có kế hoạch nào.', tripStops:'{n} điểm dừng', tripStopNeedsTitle:'Hãy đặt tên cho điểm dừng.', tabCalendar:'Lịch', tabHome:'Trang chủ', tabOverview:'Tổng quan', lblQuickNav:'Đi đến', homeMorning:'Chào buổi sáng', complimentAnother:'Xem lời khen khác', encourageAnother:'Thêm lời động viên', homeAfternoon:'Chào buổi chiều', homeEvening:'Chào buổi tối', homeToday:'Hôm nay', homeTodos:'Việc cần làm', homeTodosNone:'Hôm nay không có việc gì', homeAllDone:'Đã xong hết hôm nay', homeNextUp:'Sắp tới', homeTodayWord:'Hôm nay', homeStreak:'Chuỗi {n} ngày', homeReading:'Đang đọc', 
+    tabStudy:'Tiếng Hàn', tabReading:'Đọc sách', tabJobs:'Xin việc', tripAllDays:'Tất cả các ngày', tripAddToDay:'Thêm điểm dừng', tripAddIdeaBtn:'Thêm ý tưởng', tripSortByTime:'Xếp theo giờ', tripBeforePrev:'Sớm hơn điểm dừng phía trên', tripLateText:'Đến khoảng {time}, dự kiến {plan}', tripAboutTime:'khoảng {time}', tripSheetMore:'Xem thêm lịch trình', tripSheetLess:'Xem thêm bản đồ', tripKindSight:'Điểm tham quan', tripKindMuseum:'Bảo tàng', tripKindFood:'Ăn uống', tripKindCafe:'Cà phê', tripKindBar:'Quán bar', tripKindShop:'Mua sắm', tripKindPark:'Thiên nhiên', tripKindStay:'Lưu trú', tripKindTransport:'Di chuyển', tripKindOther:'Khác', tripStopKind:'Loại địa điểm', tripUseTime:'Dùng {time}', tripDupOn:'Đã có ở {day}: {name}', tripDupShow:'Xem', tripDupAdd:'Thêm lần nữa', tripStayAnchor:'Mỗi ngày bắt đầu và kết thúc ở đây', tripFromStay:'Từ {name}', tripBackTo:'Về {name}', tripBkOnMap:'Có trên bản đồ', tripOpen24:'Mở cửa 24 giờ', tripClosedAllDay:'Đóng cửa', tripDirFromPrev:'Chỉ đường từ {name}', tripOpenInMaps:'Mở trong Google Maps', tripStopLink:'Liên kết', tripHoursTitle:'Giờ mở cửa', tripCostTitle:'Chi phí', tripCostTotal:'Tổng', tripCostAdd:'Thêm chi phí', tripLinkInvalid:'Liên kết này không phải địa chỉ web.', expForStop:'Cho {name}', tripLegWalkExact:'{dist}, đi bộ {time}', tripLegTransitExact:'{dist}, phương tiện công cộng {time}', tripLegCarExact:'{dist}, ô tô {time}', tripModeWalk:'Đi bộ', tripModeTransit:'Phương tiện công cộng', tripModeCar:'Ô tô', tripLegHow:'Cách đi', tripClosedAt:'Thường đóng cửa vào giờ này', tripClosedDay:'Thường đóng cửa vào ngày này trong tuần', tripClosesAt:'Thường đóng cửa lúc {time}, trước khi điểm dừng này kết thúc', tabTravel:'Du lịch', tabMore:'Thêm', travelSubPlan:'Lịch trình', tripShareHead:'Liên kết chỉ xem', tripShareToggle:'Ai có liên kết đều xem được lịch trình', tripShareCopy:'Sao chép liên kết', tripShareQrAlt:'Mã QR của liên kết chỉ xem', tripCanEdit:'Được chỉnh sửa', tripViewOnly:'Chỉ xem', travelSubBookings:'Đặt chỗ', tripBkPaste:'Dán email', tripBkAdd:'Thêm đặt chỗ', tripBkRead:'Điền vào biểu mẫu', tripBkPastePh:'Dán email xác nhận vào đây', tripBkNone:'Chưa có đặt chỗ nào.', tripBkCopy:'Sao chép mã', tripBkDraftOf:'Đặt chỗ {n}/{total}', tripBkKind:'Loại', tripBkCode:'Mã đặt chỗ', tripBkNeedsTitle:'Hãy nhập tên cho lượt đặt chỗ.', tripBkEndBeforeStart:'Giờ kết thúc sớm hơn giờ bắt đầu.', tripBkReadNone:'Không tìm thấy thông tin đặt chỗ trong đoạn văn bản đó. Hãy tự điền vào biểu mẫu.', tripBkReadFound:'Đã tìm thấy {n} đặt chỗ. Hãy kiểm tra từng cái trước khi lưu.', tripBkReadFilled:'Đã điền {n} mục. Hãy kiểm tra trước khi lưu.', tripBkFlightN:'Chuyến bay {n}', tripBkSave:'Lưu', tripBkSkip:'Bỏ qua', tripBkNights:'{n} đêm', tripBkFlight:'Chuyến bay', tripBkStay:'Chỗ ở', tripBkTrain:'Tàu hỏa', tripBkBus:'Xe buýt', tripBkCar:'Xe thuê', tripBkOther:'Khác', tripBkDeparts:'Khởi hành', tripBkArrives:'Đến nơi', tripBkCheckIn:'Nhận phòng', tripBkCheckOut:'Trả phòng', tripBkPickUp:'Nhận xe', tripBkDropOff:'Trả xe', tripBkStarts:'Bắt đầu', tripBkEnds:'Kết thúc', tripBkFrom:'Từ', tripBkTo:'Đến', tripBkAddress:'Địa chỉ', tripBkPickUpAt:'Nơi nhận xe', tripBkDropOffAt:'Nơi trả xe', tripBkWhere:'Địa điểm', lblTripDestination:'Điểm đến', lblTripTimeZone:'Múi giờ', lblTripCover:'Ảnh bìa', tripCoverRemove:'Xóa ảnh', tripCoverChoose:'Chọn ảnh', tripMadeBy:'Người tạo: {name}', settingsEncourage:'Lời động viên', settingsEncourageHint:'Lời chào và lời khen ở Trang chủ, thỉnh thoảng một lời khen khi bạn làm xong việc gì đó, và lời động viên trong Việc cần làm và Hồ sơ ứng tuyển.', notesBySemester:'Chia theo học kỳ', semSpring:'Học kỳ xuân {y}', semSummer:'Học kỳ hè {y}', semFall:'Học kỳ thu {y}', semWinter:'Học kỳ đông {y}', semOther:'Ghi chú khác', semNumber:'Học kỳ thứ {n}', semNumberEdit:'Học kỳ thứ mấy', tabCourseList:'Danh sách môn học', tabTranscript:'Bảng điểm', trCumGpa:'Điểm trung bình tích lũy', trCreditsEarned:'Tín chỉ đã đạt', trWithProjected:'Tính cả điểm dự kiến', trSemGpa:'Điểm TB {gpa}', trSemProjected:'dự kiến {gpa}', trCreditsN:'{n} tín chỉ', trGrade:'Điểm', trProjected:'Dự kiến', trNoGrade:'Chưa có', trCredits:'Tín chỉ', trCountsAs:'Tính vào', trCountsNone:'Không', trMajor:'Chuyên ngành chính', trMinor:'Chuyên ngành phụ', trNotChosen:'Chưa chọn', trAuto:'Tự động ({sub})', trAutoNone:'Tự động', trOfFour:'{n}/4', trPlanned:'+{n} dự kiến', trComplete:'Đã đủ', trFieldsHead:'Số môn theo lĩnh vực', trCore:'Cốt lõi', trElective:'Tự chọn', trRequired:'Bắt buộc', trUnlisted:'{n} môn không có trong danh sách môn học nào', trMixesHead:'Các tổ hợp khả thi', trMixLine:'Chính {major} ({a}/4), phụ {minor} ({b}/4)', trMixMove:'{course} tính vào {sub}', trUseMix:'Dùng cách này', trMixInUse:'Đang dùng', trEmpty:'Chưa có môn học nào.', trSemOther:'Không rõ học kỳ', impFillGrades:'Thêm điểm', hGsisList:'Danh sách môn học GSIS', clUpload:'Tải danh sách môn học lên', clLoadFailed:'Không tải được danh sách môn học.', clNotListing:'Tệp PDF này không phải danh sách môn học của GSIS.', clReadFailed:'Không đọc được tệp này.', clPendingRead:'Đã đọc {n} môn của {sem}', clReplaceNote:'Lưu sẽ thay danh sách {sem} cho mọi người trong không gian Yonsei.', clSaveList:'Lưu danh sách', clSaved:'Đã lưu danh sách môn học {sem}', clSearch:'Tìm môn học, giảng viên, mã môn', clPicksOnly:'Môn đã chọn', clHideClash:'Không trùng giờ', clHideTaken:'Chưa học', clTaken:'Đã học', clAdded:'Có trong môn của tôi', clPick:'Muốn học', clAddToCourses:'Thêm vào môn của tôi', clAddPicked:'Thêm các môn đã chọn vào môn của tôi', clPlanHead:'Kế hoạch của tôi', clPicked:'Đã chọn {n} môn', clCount:'{n} môn', clClashWith:'Trùng giờ với {name}', clCross:'liên kết chéo', clShowAll:'Xem tất cả các môn', clAddedToast:'Đã thêm {n} môn vào môn của tôi', sortFieldCode:'Mã môn', sortFieldProfessor:'Giảng viên', sortFieldTime:'Ngày và giờ', sortFieldField:'Lĩnh vực', impBtn:'Nhập môn học', impChoose:'Chọn ảnh chụp màn hình hoặc PDF', impKinds:'Ảnh chụp LearnUs hoặc trang đăng ký môn học, báo cáo điểm hoặc bảng điểm của bạn', hImpExamples:'Mỗi tệp cần có gì', impExLearnUs:'LearnUs, mục My courses, với mọi thẻ môn học từ tên môn đến Attendance', impExTa:'Môn không có Attendance được thêm là môn bạn làm trợ giảng (TA) hoặc trợ lý nghiên cứu (RA).', impRole:'Vai trò', impRoleStudent:'Sinh viên', impExReg:'Đăng ký môn học, có bảng Course Registration Details', impFound:'Tìm thấy {n} môn', impSemester:'Học kỳ', impAlready:'Đã có trong môn của bạn', impAddN:'Thêm {n} môn', impNothing:'Không tìm thấy môn học nào trong tệp này.', wkImportBtn:'Nhập từ Welcome Korea', lblWkImportLink:'Liên kết chia sẻ', wkImportGo:'Nhập', wkImportBadLink:'Đây không phải liên kết chia sẻ của Welcome Korea.', wkImportGone:'Liên kết này không còn dùng được. Có thể chế độ chia sẻ đã bị tắt trong Welcome Korea.', wkImportOffline:'Không kết nối được với Welcome Korea. Kiểm tra kết nối và thử lại.', wkImportSlow:'Welcome Korea đang bận. Hãy thử lại sau một phút.', wkImportUnreadable:'Không đọc được chuyến đi nào từ liên kết này.', wkImportNoEdit:'Bạn không có quyền sửa chuyến đi này nên không thể cập nhật.', wkImported:'Đã sao chép "{name}" từ Welcome Korea', wkRefreshed:'Đã cập nhật "{name}" từ Welcome Korea', tripIdeas:'Ý tưởng', tripDayN:'Ngày {n}', tripDayOf:'Ngày {n}/{total}', tripStartsIn:'Bắt đầu sau {n} ngày', tripEnded:'Chuyến đi đã kết thúc', tripAddPlaceholder:'Thêm địa điểm hoặc điểm dừng', tripAddIdeaPlaceholder:'Thêm ý tưởng', tripAddBtn:'Thêm', tripNoStops:'Chưa có kế hoạch cho ngày này.', tripNoIdeas:'Những nơi bạn muốn ghé sẽ nằm ở đây cho đến khi được xếp ngày.', tripStopTitle:'Tên', tripStopDay:'Ngày', tripStopTime:'Giờ', tripStopDuration:'Số phút ở đó', tripStopNote:'Ghi chú', tripMarkVisited:'Đánh dấu đã ghé', tripMarkNotVisited:'Bỏ đánh dấu đã ghé', tripVisited:'Đã ghé', tripLegWalk:'{dist}, đi bộ khoảng {time}', tripLegTransit:'{dist}, phương tiện công cộng khoảng {time}', tripLegCar:'{dist}, ô tô khoảng {time}', tripLegTip:'Ước tính theo khoảng cách. Nhấn để đổi cách di chuyển.', tripMin:'{n} phút', tripHourMin:'{h} giờ {m} phút', tripHour:'{h} giờ', tripDirections:'Chỉ đường', tripToday:'Hôm nay', tripNext:'Tiếp theo', tripAllVisited:'Bạn đã ghé hết những nơi đã định cho hôm nay.', tripNothingToday:'Hôm nay chưa có kế hoạch nào.', tripStops:'{n} điểm dừng', tripStopNeedsTitle:'Hãy đặt tên cho điểm dừng.', tabCalendar:'Lịch', tabHome:'Trang chủ', tabOverview:'Tổng quan', lblQuickNav:'Đi đến', homeMorning:'Chào buổi sáng', complimentAnother:'Xem lời khen khác', encourageAnother:'Thêm lời động viên', homeAfternoon:'Chào buổi chiều', homeEvening:'Chào buổi tối', homeToday:'Hôm nay', homeTodos:'Việc cần làm', homeTodosNone:'Hôm nay không có việc gì', homeAllDone:'Đã xong hết hôm nay', homeNextUp:'Sắp tới', homeTodayWord:'Hôm nay', homeStreak:'Chuỗi {n} ngày', homeReading:'Đang đọc', 
     leaderboard:'Bảng xếp hạng', lbRank:'#', lbName:'Tên', lbStreak:'Chuỗi ngày', lbWeek:'Tuần này', lbTotal:'Tổng cộng',
     logStudy:'Ghi lại buổi học', date:'Ngày', activity:'Hoạt động', hours:'Số giờ', addSession:'Thêm buổi học',
     studyHint:'Chỉ ghi vào tài khoản của bạn.',
@@ -19129,6 +19200,15 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    courseTakingNow:'受講中',
+    undoDeletedCourses:'{n}件の授業を削除しました',
+    trDeleteN:'{n}件の授業を削除',
+    trSelectNone:'選択を解除',
+    trSelectAll:'すべて選択',
+    trSelect:'選択',
+    impExTableTa:'この表には、TAを務める授業は表示されません。追加する前に自分で選んでください。',
+    impExLearnUsTable:'LearnUsで「My Courses」を開き、「All」を選んで「Search」を押します。表のスクリーンショットで、すべての学期をまとめて取り込めます。',
+    impDropOr:'またはファイルをここにドラッグ',
     guestNotifSignIn:'アカウント宛ての通知です。ログインして開きますか？',
     authEmailChangeHalf:'確認できました。もう一方のアドレスに送ったリンクも開くと、変更が完了します。',
     settingsSeasonLabel:'クリスマスの飾り', settingsSeasonHint:'11月15日から12月末まで雪とクリスマスのライトを表示し、新年にはログイン画面に花火が上がります。',
@@ -19228,7 +19308,7 @@ const I18N = {
     clPick:'履修したい', clAddToCourses:'自分の授業に追加', clAddPicked:'選んだ授業を自分の授業に追加', clPlanHead:'履修計画', clPicked:'{n}件の授業を選択中', clCount:'{n}件の授業', clClashWith:'{name}と重なっています',
     clCross:'複数分野で開講', clShowAll:'すべての授業を表示', clAddedToast:'自分の授業に{n}件追加しました', sortFieldCode:'科目番号', sortFieldProfessor:'教授', sortFieldTime:'曜日と時間', sortFieldField:'分野',
     impBtn:'授業をインポート', impChoose:'スクリーンショットまたはPDFを選ぶ', impKinds:'LearnUsまたは履修登録のスクリーンショット、成績通知書、または成績証明書', hImpExamples:'ファイルごとに写すもの',
-    impExLearnUs:'LearnUsの「My courses」画面。タイトルから「My Rate」まで、すべての授業カードが写っているもの', impExTa:'「Attendance」のない授業は、TAまたはRAとして担当する授業として追加されます。', impRole:'役割', impRoleStudent:'学生',
+    impExLearnUs:'LearnUsの「My courses」画面。タイトルから「Attendance」まで、すべての授業カードが写っているもの', impExTa:'「Attendance」のない授業は、TAまたはRAとして担当する授業として追加されます。', impRole:'役割', impRoleStudent:'学生',
     impExReg:'履修登録画面。「Course Registration Details」の表が写っているもの', impFound:'{n}件の授業が見つかりました', impSemester:'学期', impAlready:'すでに自分の授業にあります', impAddN:'{n}件の授業を追加',
     impNothing:'そのファイルに授業は見つかりませんでした。', wkImportBtn:'Welcome Koreaからインポート', lblWkImportLink:'共有リンク', wkImportGo:'インポート', wkImportBadLink:'これはWelcome Koreaの共有リンクではありません。',
     wkImportGone:'このリンクはもう使えません。Welcome Koreaで共有がオフにされた可能性があります。', wkImportOffline:'Welcome Koreaに接続できませんでした。接続を確認して、もう一度お試しください。',
@@ -19584,6 +19664,15 @@ const I18N = {
     
   },
   'zh-Hans': {
+    courseTakingNow:'在修',
+    undoDeletedCourses:'已删除 {n} 门课程',
+    trDeleteN:'删除 {n} 门课程',
+    trSelectNone:'取消选择',
+    trSelectAll:'全选',
+    trSelect:'选择',
+    impExTableTa:'这个表格不会显示你担任助教（TA）的课程。添加前请自己标出来。',
+    impExLearnUsTable:'在 LearnUs 打开 My Courses，选择 All 后点 Search。截取这个表格，就能一次导入所有学期。',
+    impDropOr:'或将文件拖到这里',
     guestNotifSignIn:'这条通知是发给你的账号的。登录后打开吗？',
     authEmailChangeHalf:'已确认。再打开发送到另一个邮箱的链接，即可完成更改。',
     settingsSeasonLabel:'圣诞装饰', settingsSeasonHint:'11月15日到12月底会有雪花和圣诞彩灯，新年时登录页还会放烟花。',
@@ -19677,7 +19766,7 @@ const I18N = {
     clHideTaken:'未修过', clTaken:'已修', clAdded:'已在我的课程里', clPick:'想修', clAddToCourses:'加入我的课程', clAddPicked:'把想修的课程加入我的课程', clPlanHead:'我的选课计划', clPicked:'想修 {n} 门课',
     clCount:'{n} 门课', clClashWith:'与{name}时间冲突', clCross:'交叉认定', clShowAll:'显示所有课程', clAddedToast:'已把 {n} 门课加入我的课程', sortFieldCode:'课程号', sortFieldProfessor:'教授',
     sortFieldTime:'星期与时间', sortFieldField:'领域', impBtn:'导入课程', impChoose:'选择截图或 PDF', impKinds:'LearnUs 或选课页面截图、成绩报告单或成绩单', hImpExamples:'每种文件应包含的内容',
-    impExLearnUs:'LearnUs 的 My courses 页面，每张课程卡片都要从课程名截到 My Rate', impExTa:'没有 Attendance 的课程会按你担任助教（TA）或研究助理（RA）的课程添加。', impRole:'身份', impRoleStudent:'学生',
+    impExLearnUs:'LearnUs 的 My courses 页面，每张课程卡片都要从课程名截到 Attendance', impExTa:'没有 Attendance 的课程会按你担任助教（TA）或研究助理（RA）的课程添加。', impRole:'身份', impRoleStudent:'学生',
     impExReg:'选课页面，需显示 Course Registration Details 表格', impFound:'找到 {n} 门课程', impSemester:'学期', impAlready:'已在你的课程里', impAddN:'添加 {n} 门课程', impNothing:'在这个文件里没有找到课程。',
     wkImportBtn:'从 Welcome Korea 导入', lblWkImportLink:'分享链接', wkImportGo:'导入', wkImportBadLink:'这不是 Welcome Korea 的分享链接。',
     wkImportGone:'这个链接已失效，可能在 Welcome Korea 中关闭了分享。', wkImportOffline:'无法连接 Welcome Korea，请检查网络后重试。', wkImportSlow:'Welcome Korea 当前繁忙，请过一分钟再试。',
@@ -19993,6 +20082,15 @@ const I18N = {
     
   },
   'zh-Hant': {
+    courseTakingNow:'修課中',
+    undoDeletedCourses:'已刪除 {n} 門課程',
+    trDeleteN:'刪除 {n} 門課程',
+    trSelectNone:'取消選取',
+    trSelectAll:'全選',
+    trSelect:'選取',
+    impExTableTa:'這個表格不會顯示你擔任助教（TA）的課程。加入前請自己標出來。',
+    impExLearnUsTable:'在 LearnUs 開啟 My Courses，選擇 All 後點 Search。擷取這個表格，就能一次匯入所有學期。',
+    impDropOr:'或將檔案拖曳到這裡',
     guestNotifSignIn:'這則通知是寄給你的帳號的。登入後開啟嗎？',
     authEmailChangeHalf:'已確認。再打開寄到另一個信箱的連結，即可完成變更。',
     settingsSeasonLabel:'聖誕裝飾', settingsSeasonHint:'11月15日到12月底會有雪花和聖誕燈飾，新年時登入頁還會放煙火。',
@@ -20086,7 +20184,7 @@ const I18N = {
     clHideTaken:'尚未修過', clTaken:'已修過', clAdded:'已在我的課程中', clPick:'想修', clAddToCourses:'加入我的課程', clAddPicked:'把想修的課加入我的課程', clPlanHead:'我的選課計畫', clPicked:'已選 {n} 門課',
     clCount:'{n} 門課', clClashWith:'與{name}衝堂', clCross:'跨領域認列', clShowAll:'顯示所有課程', clAddedToast:'已將 {n} 門課加入我的課程', sortFieldCode:'課程編號', sortFieldProfessor:'教授',
     sortFieldTime:'星期與時間', sortFieldField:'領域', impBtn:'匯入課程', impChoose:'選擇截圖或 PDF', impKinds:'LearnUs 或選課畫面的截圖、成績查詢表或成績單', hImpExamples:'每種檔案應包含的內容',
-    impExLearnUs:'LearnUs 的我的課程頁面，每張課程卡片從課名到 My Rate 都要完整', impExTa:'沒有 Attendance 的課程，會以你擔任助教（TA）或研究助理（RA）的課程加入。', impRole:'角色', impRoleStudent:'學生',
+    impExLearnUs:'LearnUs 的我的課程頁面，每張課程卡片從課名到 Attendance 都要完整', impExTa:'沒有 Attendance 的課程，會以你擔任助教（TA）或研究助理（RA）的課程加入。', impRole:'角色', impRoleStudent:'學生',
     impExReg:'選課頁面，包含 Course Registration Details 表格', impFound:'找到 {n} 門課程', impSemester:'學期', impAlready:'已在你的課程中', impAddN:'加入 {n} 門課程', impNothing:'這個檔案裡找不到任何課程。',
     wkImportBtn:'從 Welcome Korea 匯入', lblWkImportLink:'分享連結', wkImportGo:'匯入', wkImportBadLink:'這不是 Welcome Korea 的分享連結。', wkImportGone:'這個連結已失效，可能已在 Welcome Korea 關閉分享。',
     wkImportOffline:'無法連上 Welcome Korea。請檢查網路連線後再試一次。', wkImportSlow:'Welcome Korea 目前忙碌中，請過一分鐘再試。', wkImportUnreadable:'這個連結裡沒有本站能讀取的旅程。',
@@ -20403,6 +20501,17 @@ const I18N = {
     
   },
   fr: {
+    courseTakingNow:'En cours',
+    undoDeletedCoursesOne:'1 cours supprimé',
+    undoDeletedCourses:'{n} cours supprimés',
+    trDeleteNOne:'Supprimer 1 cours',
+    trDeleteN:'Supprimer {n} cours',
+    trSelectNone:'Tout désélectionner',
+    trSelectAll:'Tout sélectionner',
+    trSelect:'Sélectionner',
+    impExTableTa:'Le tableau n\'indique pas les cours où vous êtes TA. Indiquez-les vous-même avant d\'ajouter.',
+    impExLearnUsTable:'Sur LearnUs, ouvrez My Courses, choisissez All et appuyez sur Search. Une capture du tableau importe tous les semestres d\'un coup.',
+    impDropOr:'ou faites glisser un fichier ici',
     guestNotifSignIn:'Cette notification est pour votre compte. Se connecter pour l’ouvrir ?',
     authEmailChangeHalf:'Lien accepté. Ouvrez le lien envoyé à votre autre adresse pour terminer le changement.',
     settingsSeasonLabel:'Décor de Noël', settingsSeasonHint:'De la neige et des guirlandes du 15 novembre à la fin décembre, et un feu d’artifice sur la page de connexion au Nouvel An.',
@@ -20511,7 +20620,7 @@ const I18N = {
     clAddToCourses:'Ajouter à mes cours', clAddPicked:'Ajouter mes choix à mes cours', clPlanHead:'Mon plan', clPicked:'{n} cours choisis', clPickedOne:'{n} cours choisi', clCount:'{n} cours',
     clCountOne:'{n} cours', clClashWith:'En conflit avec {name}', clCross:'commun à plusieurs domaines', clShowAll:'Afficher tous les cours', clAddedToast:'{n} cours ajoutés à mes cours', clAddedToastOne:'{n} cours ajouté à mes cours',
     sortFieldCode:'Numéro du cours', sortFieldProfessor:'Enseignant', sortFieldTime:'Jour et heure', sortFieldField:'Domaine', impBtn:'Importer des cours', impChoose:'Choisir une capture d\'écran ou un PDF',
-    impKinds:'Une capture d\'écran de LearnUs ou des inscriptions aux cours, votre relevé de notes ou votre relevé officiel', hImpExamples:'Ce que chaque fichier doit montrer', impExLearnUs:'LearnUs, My courses, avec chaque carte de cours, du titre jusqu\'à My Rate', impExTa:'Un cours sans la mention Attendance est ajouté comme cours où vous êtes TA ou RA.', impRole:'Rôle', impRoleStudent:'Étudiant',
+    impKinds:'Une capture d\'écran de LearnUs ou des inscriptions aux cours, votre relevé de notes ou votre relevé officiel', hImpExamples:'Ce que chaque fichier doit montrer', impExLearnUs:'LearnUs, My courses, avec chaque carte de cours, du titre jusqu\'à Attendance', impExTa:'Un cours sans la mention Attendance est ajouté comme cours où vous êtes TA ou RA.', impRole:'Rôle', impRoleStudent:'Étudiant',
     impExReg:'Inscription aux cours, avec le tableau Course Registration Details', impFound:'{n} cours trouvés', impFoundOne:'{n} cours trouvé', impSemester:'Semestre', impAlready:'Déjà dans vos cours', impAddN:'Ajouter {n} cours',
     impAddNOne:'Ajouter {n} cours', impNothing:'Aucun cours trouvé dans ce fichier.', wkImportBtn:'Importer depuis Welcome Korea', lblWkImportLink:'Lien de partage', wkImportGo:'Importer', wkImportBadLink:'Ce n\'est pas un lien de partage Welcome Korea.',
     wkImportGone:'Ce lien ne fonctionne plus. Le partage a peut-être été désactivé dans Welcome Korea.', wkImportOffline:'Impossible de joindre Welcome Korea. Vérifiez votre connexion et réessayez.', wkImportSlow:'Welcome Korea est occupé en ce moment. Réessayez dans une minute.', wkImportUnreadable:'Ce lien n\'a pas renvoyé de voyage lisible par ce site.', wkImportNoEdit:'Vous ne pouvez pas modifier ce voyage ici, il ne peut donc pas être mis à jour.', wkImported:'« {name} » copié depuis Welcome Korea',
@@ -20798,6 +20907,17 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    courseTakingNow:'Laufend',
+    undoDeletedCoursesOne:'1 Kurs gelöscht',
+    undoDeletedCourses:'{n} Kurse gelöscht',
+    trDeleteNOne:'1 Kurs löschen',
+    trDeleteN:'{n} Kurse löschen',
+    trSelectNone:'Auswahl aufheben',
+    trSelectAll:'Alle auswählen',
+    trSelect:'Auswählen',
+    impExTableTa:'Die Tabelle zeigt nicht, in welchen Kursen du TA bist. Markiere sie vor dem Hinzufügen selbst.',
+    impExLearnUsTable:'Öffne auf LearnUs My Courses, wähle All und drücke Search. Ein Screenshot der Tabelle übernimmt alle Semester auf einmal.',
+    impDropOr:'oder eine Datei hierher ziehen',
     guestNotifSignIn:'Diese Benachrichtigung ist für dein Konto. Anmelden, um sie zu öffnen?',
     authEmailChangeHalf:'Link bestätigt. Öffne den Link an deine andere Adresse, um die Änderung abzuschließen.',
     settingsSeasonLabel:'Weihnachtlicher Look', settingsSeasonHint:'Schnee und Lichterketten vom 15. November bis Ende Dezember, an Neujahr ein Feuerwerk auf der Anmeldeseite.',
@@ -20906,7 +21026,7 @@ const I18N = {
     clAddToCourses:'Zu meinen Kursen hinzufügen', clAddPicked:'Meine Auswahl zu meinen Kursen hinzufügen', clPlanHead:'Mein Plan', clPicked:'{n} Kurse ausgewählt', clPickedOne:'{n} Kurs ausgewählt', clCount:'{n} Kurse',
     clCountOne:'{n} Kurs', clClashWith:'Überschneidet sich mit {name}', clCross:'mehrfach gelistet', clShowAll:'Alle Kurse anzeigen', clAddedToast:'{n} Kurse zu meinen Kursen hinzugefügt', clAddedToastOne:'{n} Kurs zu meinen Kursen hinzugefügt',
     sortFieldCode:'Kursnummer', sortFieldProfessor:'Dozent', sortFieldTime:'Tag und Uhrzeit', sortFieldField:'Fachbereich', impBtn:'Kurse importieren', impChoose:'Screenshot oder PDF auswählen',
-    impKinds:'Ein Screenshot von LearnUs oder der Kursanmeldung, dein Notenbericht oder dein Transcript', hImpExamples:'Was jede Datei zeigen sollte', impExLearnUs:'LearnUs, My courses, mit jeder Kurskarte vom Titel bis My Rate', impExTa:'Ein Kurs ohne den Eintrag Attendance wird als Kurs hinzugefügt, in dem du TA oder RA bist.', impRole:'Rolle', impRoleStudent:'Student',
+    impKinds:'Ein Screenshot von LearnUs oder der Kursanmeldung, dein Notenbericht oder dein Transcript', hImpExamples:'Was jede Datei zeigen sollte', impExLearnUs:'LearnUs, My courses, mit jeder Kurskarte vom Titel bis Attendance', impExTa:'Ein Kurs ohne den Eintrag Attendance wird als Kurs hinzugefügt, in dem du TA oder RA bist.', impRole:'Rolle', impRoleStudent:'Student',
     impExReg:'Kursanmeldung mit der Tabelle Course Registration Details', impFound:'{n} Kurse gefunden', impFoundOne:'{n} Kurs gefunden', impSemester:'Semester', impAlready:'Schon in deinen Kursen', impAddN:'{n} Kurse hinzufügen',
     impAddNOne:'{n} Kurs hinzufügen', impNothing:'In dieser Datei wurden keine Kurse gefunden.', wkImportBtn:'Aus Welcome Korea importieren', lblWkImportLink:'Freigabelink', wkImportGo:'Importieren', wkImportBadLink:'Das ist kein Welcome-Korea-Freigabelink.',
     wkImportGone:'Dieser Link funktioniert nicht mehr. Vielleicht wurde das Teilen in Welcome Korea ausgeschaltet.', wkImportOffline:'Welcome Korea ist nicht erreichbar. Prüf deine Verbindung und versuch es noch einmal.', wkImportSlow:'Welcome Korea ist gerade ausgelastet. Versuch es in einer Minute noch einmal.', wkImportUnreadable:'Über diesen Link kam keine Reise, die diese Seite lesen kann.', wkImportNoEdit:'Du kannst diese Reise hier nicht bearbeiten. Deshalb lässt sie sich nicht aktualisieren.', wkImported:'„{name}“ aus Welcome Korea kopiert',
@@ -21193,6 +21313,17 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    courseTakingNow:'En curso',
+    undoDeletedCoursesOne:'1 curso eliminado',
+    undoDeletedCourses:'{n} cursos eliminados',
+    trDeleteNOne:'Eliminar 1 curso',
+    trDeleteN:'Eliminar {n} cursos',
+    trSelectNone:'Quitar selección',
+    trSelectAll:'Seleccionar todo',
+    trSelect:'Seleccionar',
+    impExTableTa:'La tabla no indica en qué cursos eres TA. Márcalos tú antes de añadir.',
+    impExLearnUsTable:'En LearnUs, abre My Courses, elige All y pulsa Search. Una captura de la tabla trae todos los semestres a la vez.',
+    impDropOr:'o arrastra un archivo aquí',
     guestNotifSignIn:'Esta notificación es para tu cuenta. ¿Iniciar sesión para abrirla?',
     authEmailChangeHalf:'Enlace aceptado. Abre el enlace que enviamos a tu otra dirección para terminar el cambio.',
     settingsSeasonLabel:'Aspecto navideño', settingsSeasonHint:'Nieve y luces de Navidad del 15 de noviembre a finales de diciembre, y fuegos artificiales en la página de inicio de sesión en Año Nuevo.',
@@ -21301,7 +21432,7 @@ const I18N = {
     clAddToCourses:'Añadir a mis cursos', clAddPicked:'Añadir mis elecciones a mis cursos', clPlanHead:'Mi plan', clPicked:'{n} cursos elegidos', clPickedOne:'{n} curso elegido', clCount:'{n} cursos',
     clCountOne:'{n} curso', clClashWith:'Choca con {name}', clCross:'compartido con otra área', clShowAll:'Mostrar todos los cursos', clAddedToast:'Se añadieron {n} cursos a mis cursos', clAddedToastOne:'Se añadió {n} curso a mis cursos',
     sortFieldCode:'Número de curso', sortFieldProfessor:'Profesor', sortFieldTime:'Día y hora', sortFieldField:'Área', impBtn:'Importar cursos', impChoose:'Elegir una captura o un PDF',
-    impKinds:'Una captura de LearnUs o de la matrícula de cursos, tu informe de notas o tu expediente', hImpExamples:'Qué debe mostrar cada archivo', impExLearnUs:'LearnUs, My courses, con cada tarjeta de curso desde el título hasta My Rate', impExTa:'Un curso sin la mención Attendance se añade como uno en el que eres TA o RA.', impRole:'Rol', impRoleStudent:'Estudiante',
+    impKinds:'Una captura de LearnUs o de la matrícula de cursos, tu informe de notas o tu expediente', hImpExamples:'Qué debe mostrar cada archivo', impExLearnUs:'LearnUs, My courses, con cada tarjeta de curso desde el título hasta Attendance', impExTa:'Un curso sin la mención Attendance se añade como uno en el que eres TA o RA.', impRole:'Rol', impRoleStudent:'Estudiante',
     impExReg:'Matrícula de cursos, con la tabla Course Registration Details', impFound:'Se encontraron {n} cursos', impFoundOne:'Se encontró {n} curso', impSemester:'Semestre', impAlready:'Ya está en tus cursos', impAddN:'Añadir {n} cursos',
     impAddNOne:'Añadir {n} curso', impNothing:'No se encontró ningún curso en ese archivo.', wkImportBtn:'Importar de Welcome Korea', lblWkImportLink:'Enlace para compartir', wkImportGo:'Importar', wkImportBadLink:'Ese no es un enlace para compartir de Welcome Korea.',
     wkImportGone:'Este enlace ya no funciona. Puede que se haya desactivado el uso compartido en Welcome Korea.', wkImportOffline:'No se pudo conectar con Welcome Korea. Comprueba tu conexión e inténtalo de nuevo.', wkImportSlow:'Welcome Korea está ocupado ahora mismo. Inténtalo dentro de un minuto.', wkImportUnreadable:'Ese enlace no devolvió un viaje que este sitio pueda leer.', wkImportNoEdit:'No puedes editar ese viaje aquí. Por eso no se puede actualizar.', wkImported:'«{name}» copiado de Welcome Korea',
@@ -21588,6 +21719,15 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    courseTakingNow:'Sedang diikuti',
+    undoDeletedCourses:'{n} mata kuliah dihapus',
+    trDeleteN:'Hapus {n} mata kuliah',
+    trSelectNone:'Hapus pilihan',
+    trSelectAll:'Pilih semua',
+    trSelect:'Pilih',
+    impExTableTa:'Tabel ini tidak menunjukkan mata kuliah tempat Anda menjadi TA. Tandai sendiri sebelum menambahkan.',
+    impExLearnUsTable:'Di LearnUs, buka My Courses, pilih All, lalu tekan Search. Tangkapan layar tabelnya memasukkan semua semester sekaligus.',
+    impDropOr:'atau seret berkas ke sini',
     guestNotifSignIn:'Notifikasi ini untuk akun Anda. Masuk untuk membukanya?',
     authEmailChangeHalf:'Tautan diterima. Buka tautan yang kami kirim ke alamat lainnya untuk menyelesaikan perubahan.',
     settingsSeasonLabel:'Tampilan Natal', settingsSeasonHint:'Salju dan lampu Natal dari 15 November sampai akhir Desember, serta kembang api di halaman masuk saat Tahun Baru.',
@@ -21694,7 +21834,7 @@ const I18N = {
     clHideClash:'Tanpa bentrok jadwal', clHideTaken:'Belum diambil', clTaken:'Sudah diambil', clAdded:'Di mata kuliah saya', clPick:'Ingin diambil', clAddToCourses:'Tambahkan ke mata kuliah saya',
     clAddPicked:'Tambahkan pilihan saya ke mata kuliah saya', clPlanHead:'Rencana saya', clPicked:'{n} mata kuliah dipilih', clCount:'{n} mata kuliah', clClashWith:'Bentrok dengan {name}', clCross:'lintas program',
     clShowAll:'Tampilkan semua mata kuliah', clAddedToast:'{n} mata kuliah ditambahkan ke mata kuliah saya', sortFieldCode:'Nomor mata kuliah', sortFieldProfessor:'Dosen', sortFieldTime:'Hari dan jam', sortFieldField:'Bidang',
-    impBtn:'Impor mata kuliah', impChoose:'Pilih tangkapan layar atau PDF', impKinds:'Tangkapan layar LearnUs atau pendaftaran mata kuliah, laporan nilai, atau transkrip Anda', hImpExamples:'Isi yang harus tampak di tiap file', impExLearnUs:'LearnUs, My courses, dengan setiap kartu mata kuliah dari judul sampai My Rate', impExTa:'Mata kuliah tanpa Attendance ditambahkan sebagai mata kuliah tempat Anda menjadi TA atau RA.',
+    impBtn:'Impor mata kuliah', impChoose:'Pilih tangkapan layar atau PDF', impKinds:'Tangkapan layar LearnUs atau pendaftaran mata kuliah, laporan nilai, atau transkrip Anda', hImpExamples:'Isi yang harus tampak di tiap file', impExLearnUs:'LearnUs, My courses, dengan setiap kartu mata kuliah dari judul sampai Attendance', impExTa:'Mata kuliah tanpa Attendance ditambahkan sebagai mata kuliah tempat Anda menjadi TA atau RA.',
     impRole:'Peran', impRoleStudent:'Mahasiswa', impExReg:'Pendaftaran mata kuliah, dengan tabel Course Registration Details', impFound:'Ditemukan {n} mata kuliah', impSemester:'Semester', impAlready:'Sudah ada di mata kuliah Anda',
     impAddN:'Tambahkan {n} mata kuliah', impNothing:'Tidak ditemukan mata kuliah di file itu.', wkImportBtn:'Impor dari Welcome Korea', lblWkImportLink:'Tautan berbagi', wkImportGo:'Impor', wkImportBadLink:'Itu bukan tautan berbagi Welcome Korea.',
     wkImportGone:'Tautan ini sudah tidak berfungsi. Mungkin berbagi sudah dimatikan di Welcome Korea.', wkImportOffline:'Tidak bisa terhubung ke Welcome Korea. Periksa koneksi Anda dan coba lagi.', wkImportSlow:'Welcome Korea sedang sibuk. Coba lagi sebentar lagi.', wkImportUnreadable:'Tautan itu tidak berisi perjalanan yang bisa dibaca situs ini.', wkImportNoEdit:'Anda tidak bisa mengedit perjalanan itu di sini, jadi perjalanan itu tidak bisa diperbarui.', wkImported:'"{name}" disalin dari Welcome Korea',
@@ -21975,6 +22115,15 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    courseTakingNow:'Sedang diikuti',
+    undoDeletedCourses:'{n} kursus dipadam',
+    trDeleteN:'Padam {n} kursus',
+    trSelectNone:'Kosongkan pilihan',
+    trSelectAll:'Pilih semua',
+    trSelect:'Pilih',
+    impExTableTa:'Jadual ini tidak menunjukkan kursus yang anda bantu sebagai TA. Tandakan sendiri sebelum menambah.',
+    impExLearnUsTable:'Di LearnUs, buka My Courses, pilih All, kemudian tekan Search. Tangkapan skrin jadual itu membawa masuk semua semester sekali gus.',
+    impDropOr:'atau seret fail ke sini',
     guestNotifSignIn:'Pemberitahuan ini untuk akaun anda. Log masuk untuk membukanya?',
     authEmailChangeHalf:'Pautan diterima. Buka pautan yang kami hantar ke alamat yang satu lagi untuk menyelesaikan perubahan.',
     settingsSeasonLabel:'Rupa Krismas', settingsSeasonHint:'Salji dan lampu Krismas dari 15 November hingga akhir Disember, serta bunga api di halaman log masuk pada Tahun Baharu.',
@@ -22081,7 +22230,7 @@ const I18N = {
     clHideClash:'Tiada pertindihan masa', clHideTaken:'Belum diambil', clTaken:'Sudah diambil', clAdded:'Dalam kursus saya', clPick:'Mahu ambil', clAddToCourses:'Tambah ke kursus saya',
     clAddPicked:'Tambah pilihan saya ke kursus saya', clPlanHead:'Rancangan saya', clPicked:'{n} kursus dipilih', clCount:'{n} kursus', clClashWith:'Bertindih dengan {name}', clCross:'disenaraikan bersama',
     clShowAll:'Tunjukkan semua kursus', clAddedToast:'{n} kursus ditambah ke kursus saya', sortFieldCode:'Nombor kursus', sortFieldProfessor:'Pensyarah', sortFieldTime:'Hari dan masa', sortFieldField:'Bidang',
-    impBtn:'Import kursus', impChoose:'Pilih tangkapan skrin atau PDF', impKinds:'Tangkapan skrin LearnUs atau pendaftaran kursus, laporan gred atau transkrip anda', hImpExamples:'Apa yang patut ada dalam setiap fail', impExLearnUs:'LearnUs, My courses, dengan setiap kad kursus dari tajuk hingga My Rate', impExTa:'Kursus tanpa Attendance ditambah sebagai kursus yang anda bantu sebagai TA atau RA.',
+    impBtn:'Import kursus', impChoose:'Pilih tangkapan skrin atau PDF', impKinds:'Tangkapan skrin LearnUs atau pendaftaran kursus, laporan gred atau transkrip anda', hImpExamples:'Apa yang patut ada dalam setiap fail', impExLearnUs:'LearnUs, My courses, dengan setiap kad kursus dari tajuk hingga Attendance', impExTa:'Kursus tanpa Attendance ditambah sebagai kursus yang anda bantu sebagai TA atau RA.',
     impRole:'Peranan', impRoleStudent:'Pelajar', impExReg:'Pendaftaran kursus, dengan jadual Course Registration Details', impFound:'{n} kursus ditemui', impSemester:'Semester', impAlready:'Sudah ada dalam kursus anda',
     impAddN:'Tambah {n} kursus', impNothing:'Tiada kursus ditemui dalam fail itu.', wkImportBtn:'Import dari Welcome Korea', lblWkImportLink:'Pautan kongsi', wkImportGo:'Import', wkImportBadLink:'Itu bukan pautan kongsi Welcome Korea.',
     wkImportGone:'Pautan ini tidak berfungsi lagi. Perkongsian mungkin telah dimatikan dalam Welcome Korea.', wkImportOffline:'Tidak dapat menghubungi Welcome Korea. Semak sambungan anda dan cuba lagi.', wkImportSlow:'Welcome Korea sedang sibuk. Cuba lagi sebentar nanti.', wkImportUnreadable:'Pautan itu tidak memberikan perjalanan yang boleh dibaca oleh laman ini.', wkImportNoEdit:'Anda tidak boleh mengedit perjalanan itu di sini, maka ia tidak boleh dikemas kini.', wkImported:'"{name}" disalin dari Welcome Korea',
@@ -22374,7 +22523,7 @@ const STATIC_MAP = {
   lblOauthOr:'oauthOr', lblChooseNameTitle:'chooseNameTitle', lblChooseNameField:'yourName', chooseNameBtn:'chooseNameBtn',
   signOutBtn:'signOut',
   tabBtnStudyLabel:'tabStudy', tabBtnReadingLabel:'tabReading', tabBtnJobsLabel:'tabJobs', tabBtnCalendarLabel:'tabHome', tabBtnYonseiLabel:'tabYonsei',
-  calendarSubOverviewLabel:'tabOverview', calendarSubCalendarLabel:'tabCalendar', tabBtnTravelLabel:'tabTravel', travelSubPlanBtn:'travelSubPlan', travelSubBookingsBtn:'travelSubBookings', hTripBookings:'travelSubBookings', tripBookPasteBtn:'tripBkPaste', tripBookAddBtn:'tripBkAdd', tripBookReadBtn:'tripBkRead', tripBookPasteCancel:'cancelBtn', hTripShare:'tripShareHead', tripShareToggleLabel:'tripShareToggle', tripShareCopyBtn:'tripShareCopy', travelSubExpensesBtn:'tabExpenditure', lblTripDestination:'lblTripDestination', lblTripTimeZone:'lblTripTimeZone', lblTripCover:'lblTripCover', tripCoverRemoveBtn:'tripCoverRemove', lblQuickNav:'lblQuickNav', yonseiSubCatalogBtn:'tabCourseList', yonseiSubTranscriptBtn:'tabTranscript', hTranscript:'tabTranscript', trImportBtn:'impBtn', hGsisList:'hGsisList', clUploadBtn:'clUpload', courseImportBtn:'impBtn', hCourseImport:'impBtn', impChooseBtn:'impChoose', impKinds:'impKinds', hImpExamples:'hImpExamples', settingsEncourageLabel:'settingsEncourage', settingsEncourageHint:'settingsEncourageHint', lblNotesSemSwitch:'notesBySemester', wkImportBtn:'wkImportBtn', hWkImport:'wkImportBtn', lblWkImportLink:'lblWkImportLink', wkImportGoBtn:'wkImportGo',
+  calendarSubOverviewLabel:'tabOverview', calendarSubCalendarLabel:'tabCalendar', tabBtnTravelLabel:'tabTravel', travelSubPlanBtn:'travelSubPlan', travelSubBookingsBtn:'travelSubBookings', hTripBookings:'travelSubBookings', tripBookPasteBtn:'tripBkPaste', tripBookAddBtn:'tripBkAdd', tripBookReadBtn:'tripBkRead', tripBookPasteCancel:'cancelBtn', hTripShare:'tripShareHead', tripShareToggleLabel:'tripShareToggle', tripShareCopyBtn:'tripShareCopy', travelSubExpensesBtn:'tabExpenditure', lblTripDestination:'lblTripDestination', lblTripTimeZone:'lblTripTimeZone', lblTripCover:'lblTripCover', tripCoverRemoveBtn:'tripCoverRemove', lblQuickNav:'lblQuickNav', yonseiSubCatalogBtn:'tabCourseList', yonseiSubTranscriptBtn:'tabTranscript', hTranscript:'tabTranscript', trImportBtn:'impBtn', hGsisList:'hGsisList', clUploadBtn:'clUpload', courseImportBtn:'impBtn', hCourseImport:'impBtn', impChooseBtn:'impChoose', impDropOr:'impDropOr', impKinds:'impKinds', hImpExamples:'hImpExamples', settingsEncourageLabel:'settingsEncourage', settingsEncourageHint:'settingsEncourageHint', lblNotesSemSwitch:'notesBySemester', wkImportBtn:'wkImportBtn', hWkImport:'wkImportBtn', lblWkImportLink:'lblWkImportLink', wkImportGoBtn:'wkImportGo',
   hExpVacations:'hExpVacations', expNewVacationBtn:'expNewVacationBtn', hExpOverview:'hExpOverview', expMembersBtn:'expMembersBtn',
   lblExpStatTotal:'lblExpStatTotal', lblExpStatSelectedDay:'lblExpStatSelectedDay', lblExpStatMembers:'lblExpStatMembers',
   hExpCategoryBreakdown:'hExpCategoryBreakdown', hExpBalances:'hExpBalances',
@@ -22445,7 +22594,7 @@ const STATIC_MAP = {
   hAddCourse:'hAddCourse', lblCourseTitle:'courseTitle', lblCourseCode:'courseCode', lblCourseForUser:'eventForUser', lblCourseProfessor:'courseProfessor', lblCourseClassroom:'courseClassroom',
   lblCourseTime:'courseTime', lblCourseConcentration:'courseConcentration', lblCourseStatus:'courseStatus', lblCourseSyllabus:'courseSyllabus',
   addCourseBtn:'addCourseBtn',
-  hYourCourses:'hYourCourses', cLabelPlanning:'statusPlanning', cLabelSignedUp:'statusSignedUp', cLabelLockedIn:'statusLockedIn',
+  hYourCourses:'hYourCourses', cLabelPlanning:'statusPlanning', cLabelSignedUp:'statusSignedUp', cLabelNow:'courseTakingNow', cLabelFinished:'statusFinished',
   hCourseList:'hCourseList',
   lblCourseDay:'courseDay', courseAddDayBtn:'courseAddDay', lblCourseStartDate:'courseStartDate', lblCourseEndDate:'courseEndDate', lblCourseMidterm:'courseMidterm', lblCourseFinal:'courseFinal',
   calModalDeleteBtn:'deleteEventBtn', calModalCloseBtn:'cancelBtn',
@@ -28449,7 +28598,10 @@ function tourDemoOn(){
   Storage.prototype.clear = function(){};
   ['appScreen', 'chatDock'].forEach(id=>{ const el = document.getElementById(id); if(el) el.inert = true; });
   const d = tourDemoData(uid);
-  const name = t('tourExName');
+  // The made-up things are shown under your own name (12 Dec: "when you do
+  // the page guide, it shouldnt change your name"); a name-less account
+  // borrows the made-up one.
+  const name = profiles[uid] || tourDemoSaved.who || t('tourExName');
   profiles = { [uid]: name };
   profileColors = profileColors[uid] ? { [uid]: profileColors[uid] } : {};
   coreMembers = { [uid]: false };
@@ -28472,7 +28624,7 @@ function tourDemoOn(){
   expInitialLoadDone = true; expLoadFailed = false;
   tripStops = d.stops; tripBookings = []; tripDetailsReady = true;
   tripDaySel = null; tripDayFor = null; tripOpenDays = null; tripOpenFor = null; tripAddDay = null; tripDetailId = null; tripEditId = null;
-  setWhoName(name);
+  if(!tourDemoSaved.who) setWhoName(name);
   if(bell) bell.classList.add('hidden');
   tourDemoDraw();
 }
@@ -65873,31 +66025,61 @@ async function updateCourseStatus(courseId, status){
   // (shared) Notes tab — refresh it in case that tab is already open.
   renderLectureList();
 }
-async function deleteCourse(courseId){
-  if(!confirm(t('deleteCourseConfirm'))) return;
+// A course goes at once with Undo, like any one thing (12 Dec: "when you
+// delete courses, why need to confirm? that should be an undo option sort of
+// delete"). Its calendar entries and notes leave the screen with it and come
+// back with Undo; the database takes them with the course when the toast runs out.
+function deleteCourse(courseId){
   const doomed = findCourseById(courseId);
-  const syllabus = doomed ? doomed.syllabus_url : null;
-  await supabaseClient.from('courses').delete().eq('id', courseId);
-  Object.keys(allCourses).forEach(uid=>{
-    allCourses[uid] = (allCourses[uid]||[]).filter(x=>x.id!==courseId);
+  if(doomed) deleteCoursesWithUndo([doomed]);
+}
+function deleteCoursesWithUndo(list){
+  const ids = new Set(list.map(c=> c.id));
+  if(!ids.size) return;
+  const keptCourses = [], keptEvents = [], keptNotes = {};
+  Object.keys(allCourses).forEach(uid=> (allCourses[uid] || []).forEach((c, i)=>{ if(ids.has(c.id)) keptCourses.push({ uid, i, c }); }));
+  Object.keys(allEvents).forEach(uid=> (allEvents[uid] || []).forEach((e, i)=>{ if(ids.has(e.course_id)) keptEvents.push({ uid, i, e }); }));
+  ids.forEach(id=>{ if(allNotes[id]) keptNotes[id] = allNotes[id]; });
+  const putBack = (map, kept, key)=> kept.forEach(k=>{
+    const l = map[k.uid] || (map[k.uid] = []);
+    if(!l.some(x=> x.id === k[key].id)) l.splice(Math.min(k.i, l.length), 0, k[key]);
   });
-  Object.keys(allEvents).forEach(uid=>{
-    allEvents[uid] = (allEvents[uid]||[]).filter(x=>x.course_id!==courseId);
+  deleteWithUndo({
+    label: list.length === 1 ? list[0].title : '',
+    text: list.length === 1 ? '' : tCount('undoDeletedCourses', list.length),
+    hide: ()=>{
+      Object.keys(allCourses).forEach(uid=>{ allCourses[uid] = (allCourses[uid] || []).filter(x=> !ids.has(x.id)); });
+      Object.keys(allEvents).forEach(uid=>{ allEvents[uid] = (allEvents[uid] || []).filter(x=> !ids.has(x.course_id)); });
+      const goneNotes = new Set();
+      ids.forEach(id=>{ (allNotes[id] || []).forEach(n=> goneNotes.add(n.id)); delete allNotes[id]; });
+      if(selectedLectureId && goneNotes.has(selectedLectureId)){
+        selectedLectureId = null;
+        document.getElementById('editorCard').classList.add('hidden');
+        teardownNoteLiveChannel('course-notes');
+        noteSharingClosed('course');
+      }
+      if(ids.has(selectedNotesCourse)) selectedNotesCourse = null;
+      ids.forEach(id=>{ trPicked.delete(id); trOpenRows.delete(id); });
+    },
+    restore: ()=>{
+      putBack(allCourses, keptCourses, 'c');
+      putBack(allEvents, keptEvents, 'e');
+      Object.keys(keptNotes).forEach(id=>{ if(!allNotes[id]) allNotes[id] = keptNotes[id]; });
+    },
+    commit: async ()=>{
+      const { error } = await supabaseClient.from('courses').delete().in('id', [...ids]);
+      if(error){
+        console.error('Delete refused:', error);
+        putBack(allCourses, keptCourses, 'c'); putBack(allEvents, keptEvents, 'e');
+        Object.keys(keptNotes).forEach(id=>{ if(!allNotes[id]) allNotes[id] = keptNotes[id]; });
+        renderCourses(); renderNotesCourseSelect(); renderLectureList(); renderCalendarTab();
+        alert(t('saveFailed'));
+        return;
+      }
+      for(const k of keptCourses) if(k.c.syllabus_url) await deleteStoredFile('syllabi', k.c.syllabus_url);
+    },
+    render: ()=>{ renderCourses(); renderNotesCourseSelect(); renderLectureList(); renderCalendarTab(); },
   });
-  const deletedNoteIds = new Set((allNotes[courseId]||[]).map(n=>n.id));
-  delete allNotes[courseId];
-  if(selectedLectureId && deletedNoteIds.has(selectedLectureId)){
-    selectedLectureId = null;
-    document.getElementById('editorCard').classList.add('hidden');
-    teardownNoteLiveChannel('course-notes');
-    noteSharingClosed('course');
-  }
-  if(selectedNotesCourse === courseId) selectedNotesCourse = null;
-  renderCourses();
-  renderNotesCourseSelect();
-  renderLectureList();
-  renderCalendarTab();
-  await deleteStoredFile('syllabi', syllabus);
 }
 
 let expandedCourseEdit = new Set();
@@ -66070,9 +66252,19 @@ function renderCourses(){
   // over the already showIds-filtered list, no separate self-only set.
   const showIds = personFilterShowIds('coursePersonFilter');
   const all = everyone.filter(c => courseParticipants(c).some(uid => showIds.includes(uid)));
-  document.getElementById('cStatPlanning').textContent = all.filter(c=>c.status==='planning').length;
-  document.getElementById('cStatSignedUp').textContent = all.filter(c=>c.status==='signed_up').length;
-  document.getElementById('cStatLockedIn').textContent = all.filter(c=>c.status==='locked_in').length;
+  // The tiles follow the dates (12 Dec: a "Finished" tile, distinct from
+  // locked in, and "something else that shows what you are doing rn" in place
+  // of Locked in): a course you are in counts as signed up until it starts,
+  // taking now while it runs and finished once it has ended. A plan whose
+  // semester is over counts nowhere.
+  const todayC = todayStr();
+  const ended = c=> !!c.end_date && c.end_date < todayC;
+  const running = c=> c.start_date ? c.start_date <= todayC : c.status === 'locked_in';
+  const inIt = all.filter(c=> c.status !== 'planning');
+  document.getElementById('cStatPlanning').textContent = all.filter(c=> c.status === 'planning' && !ended(c)).length;
+  document.getElementById('cStatSignedUp').textContent = inIt.filter(c=> !ended(c) && !running(c)).length;
+  document.getElementById('cStatNow').textContent = inIt.filter(c=> !ended(c) && running(c)).length;
+  document.getElementById('cStatFinished').textContent = inIt.filter(ended).length;
 
   const list = document.getElementById('courseFullList');
   // A re-render must not eat an edit in progress. renderAll() runs on a
@@ -79431,6 +79623,7 @@ function ypDetectPdf(pages) {
     if (n < 5) return 'imageOnly';
     var t = ypPageText(pages);
     var spaced = (pages || []).map(function (p) { return (p.items || []).map(function (i) { return i.str; }).join(' '); }).join('\n');
+    if (/성적증명서/.test(t) || (/교과목명/.test(t) && /(전|후)반기/.test(t))) return 'transcriptKo';
     if (/학정번호|교과목명/.test(t) && /학기/.test(t)) return 'gradeReport';
     if (/Course\s*Schedule/i.test(spaced) || /COURSE\s*No/i.test(spaced)) return 'listing';
     if (/TITLE\s*OF\s*COURSE/i.test(spaced) && /TRANSCRIPT/i.test(spaced)) return 'transcript';
@@ -79864,6 +80057,145 @@ function ypTranscriptTitle(s) {
   return ypClean(String(s).replace(/[^A-Za-z0-9)\]]+$/g, '').replace(/[*]+/g, '').replace(/\s+[.,]$/, ''));
 }
 
+/* ------------------------------------------------------------------ Korean transcript (성적증명서)
+   12 Dec, his picture of the Korean transcript: every course landed in the
+   current semester and some titles came out as "3" or "73". Each semester
+   starts with a line "2025 전반기" (전반기 spring, 후반기 fall, 하계 summer,
+   동계 winter); its rows are 구분 (공통/전공), the English title with a *, and
+   on the full page the credits and the grade. An English reading cannot read
+   the Korean words, so the parser keeps each semester line's box
+   (res.meta.koHeads) and the import reads just those strips in Korean
+   (ypOcrKoTerms). A semester still unread is left without a term, and the
+   review asks. Two semester columns side by side are read left, then right. */
+function ypTermFromKo(s) {
+  s = String(s || '').replace(/\s+/g, '');
+  if (/전반|1학기|봄/.test(s)) return 'spring';
+  if (/후반|2학기|가을/.test(s)) return 'fall';
+  if (/하계|여름/.test(s)) return 'summer';
+  if (/동계|겨울/.test(s)) return 'winter';
+  return null;
+}
+function ypParseKoTranscriptOcr(lines, imgWidth) {
+  var res = ypResult();
+  res.meta.koHeads = [];
+  try {
+    var W = imgWidth || 2000;
+    var all = [];
+    (lines || []).forEach(function (l) { (l.words && l.words.length ? l.words : [{ text: l.text, x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1 }]).forEach(function (w) { if (w && String(w.text || '').trim()) all.push(w); }); });
+    var headRe = /^(20\d{2})(?:\s+(\S{1,10}))?$/;
+    var isHead = function (r) { return r.words.length <= 3 && headRe.test(r.text.replace(/\s+/g, ' ').trim()); };
+    // Semester lines far apart across the page: two columns, split between them.
+    var heads0 = ypOcrRows([{ words: all }], 2.5).filter(isHead);
+    var xs = heads0.map(function (r) { return (r.words[0].x0 + r.words[r.words.length - 1].x1) / 2; }).sort(function (a, b) { return a - b; });
+    var split = null, gap = 0;
+    for (var i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > gap) { gap = xs[i] - xs[i - 1]; split = (xs[i] + xs[i - 1]) / 2; }
+    if (gap < W * 0.3) split = null;
+    var sides = split == null ? [all] : [all.filter(function (w) { return w.x0 < split; }), all.filter(function (w) { return w.x0 >= split; })];
+    sides.forEach(function (words) {
+      var rows = ypOcrRows([{ words: words }], 2.5);
+      // The title column: where the second word of a 구분 + title row starts.
+      var body = rows.filter(function (r) { return !isHead(r) && !/:/.test(r.text) && r.words.length >= 2; });
+      var leftX = Math.min.apply(null, body.map(function (r) { return r.words[0].x0; }).concat([1e9]));
+      var seconds = body.filter(function (r) { return r.words[0].x0 < leftX + W * 0.04 && r.words[0].text.length <= 5; })
+        .map(function (r) { return r.words[1].x0; }).sort(function (a, b) { return a - b; });
+      var titleX = seconds.length ? seconds[Math.floor(seconds.length / 2)] : null;
+      var sem = null, last = null;
+      rows.forEach(function (r) {
+        var text = r.text.replace(/\s+/g, ' ').trim();
+        if (isHead(r)) {
+          var hm = text.match(headRe);
+          sem = { year: +hm[1], term: ypTermFromKo(hm[2]), box: { x0: r.words[0].x0, y0: r.y0, x1: r.words[r.words.length - 1].x1, y1: r.y1 } };
+          res.meta.koHeads.push(sem);
+          last = null;
+          return;
+        }
+        // Credit totals and averages ("이수학점 : 12.0 평균 : 3.32").
+        if (/:/.test(text) || (/\d+\.\d/.test(text) && !/[A-Za-z]{3,}/.test(text.replace(/\d+\.\d+/g, '')))) { last = null; return; }
+        if (!sem || titleX == null) return;
+        var tol = W * 0.012;
+        var tw = r.words.filter(function (w) { return w.x1 > titleX - tol; });
+        if (!tw.length) return;
+        var hasGubun = r.words[0].x0 < titleX - tol;
+        // The title runs while the words stay close; what follows after a
+        // wide gap is the credits and the grade.
+        var h = r.h || 20, cut = tw.length;
+        for (var k = 1; k < tw.length; k++) if (tw[k].x0 - tw[k - 1].x1 > h * 2.5) { cut = k; break; }
+        var title = ypClean(tw.slice(0, cut).map(function (w) { return w.text; }).join(' '));
+        var tail = tw.slice(cut).map(function (w) { return w.text; });
+        if (!/[A-Za-z]{2,}/.test(title)) return;
+        var starred = /[*™®]/.test(title);
+        title = ypClean(title.replace(/[*™®©'"`]+/g, ' ').replace(/[^A-Za-z0-9)\]&.]+$/, ''));
+        if (!hasGubun && last && r.y0 - last.y1 < h * 1.8) { last.rec.title = ypClean(last.rec.title + ' ' + title); last.y1 = r.y1; return; }
+        if (!hasGubun && !starred) return;
+        var rec = { title: title, code: null, year: sem.year, term: sem.term, head: res.meta.koHeads.length - 1, ta: null };
+        var g = tail.length ? ypNormGrade(tail[tail.length - 1]) : null;
+        if (g) { rec.grade = g; tail = tail.slice(0, -1); }
+        var cr = tail.length ? parseFloat(tail[tail.length - 1]) : NaN;
+        if (cr > 0 && cr <= 12) rec.credits = cr;
+        res.records.push(rec);
+        last = { rec: rec, y1: r.y1 };
+      });
+    });
+    if (!res.records.length) res.warnings.push('No courses found on the Korean transcript');
+  } catch (e) { res.warnings.push('Korean transcript parse failed: ' + (e && e.message)); }
+  return res;
+}
+// The semester lines' Korean words, read in Korean one strip at a time
+// (boxes in the coordinates of the reading the boxes came from, ocrWidth wide).
+function ypOcrKoTerms(source, boxes, ocrWidth) {
+  var T = window.Tesseract;
+  if (!T || !boxes.length) return Promise.resolve([]);
+  var worker = null;
+  return ypToDrawable(source).then(function (img) {
+    var w0 = img.naturalWidth || img.width, sc = w0 / (ocrWidth || w0);
+    return T.createWorker('kor', 1, { workerPath: ypTess.workerPath, corePath: ypTess.corePath, langPath: ypTess.koLangPath }).then(function (wk) {
+      worker = wk;
+      return wk.setParameters({ tessedit_pageseg_mode: '7' });
+    }).then(function () {
+      var out = [];
+      return boxes.reduce(function (p, b) {
+        return p.then(function () {
+          var h = (b.y1 - b.y0) * sc, pad = h * 0.6;
+          var x = Math.max(0, b.x0 * sc - pad), y = Math.max(0, b.y0 * sc - pad);
+          var w = Math.min(w0 - x, (b.x1 - b.x0) * sc + pad * 2 + h * 3), hh = h + pad * 2;
+          var k = Math.max(1, 72 / h);
+          var c = document.createElement('canvas');
+          c.width = Math.round(w * k); c.height = Math.round(hh * k);
+          var ctx = c.getContext('2d');
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, x, y, w, hh, 0, 0, c.width, c.height);
+          return worker.recognize(c).then(function (r) { out.push(String((r.data && r.data.text) || '')); }, function () { out.push(''); });
+        });
+      }, Promise.resolve()).then(function () { return out; });
+    });
+  }).then(function (out) {
+    var w = worker; worker = null;
+    return (w ? w.terminate() : Promise.resolve()).then(function () { return out; });
+  }, function () {
+    var w = worker; worker = null;
+    return (w ? w.terminate() : Promise.resolve()).then(function () { return []; }, function () { return []; });
+  });
+}
+// After the Korean reading: each semester line's term, and when a strip
+// could not be read, a year with exactly two semesters is spring then fall.
+function ypKoApplyTerms(res, texts) {
+  var heads = res.meta.koHeads || [];
+  heads.forEach(function (hd, i) { if (!hd.term && texts[i]) hd.term = ypTermFromKo(texts[i]); });
+  var byYear = {};
+  heads.forEach(function (hd) { (byYear[hd.year] = byYear[hd.year] || []).push(hd); });
+  Object.keys(byYear).forEach(function (y) {
+    var hs = byYear[y];
+    if (hs.length !== 2) return;
+    var a = hs[0], b = hs[1];
+    if (!a.term && !b.term) { a.term = 'spring'; b.term = 'fall'; }
+    else if (!a.term && b.term === 'fall') a.term = 'spring';
+    else if (!b.term && a.term === 'spring') b.term = 'fall';
+  });
+  res.records.forEach(function (r) { var hd = heads[r.head]; if (hd) r.term = hd.term || null; delete r.head; });
+  return res;
+}
+
 /* ------------------------------------------------------------------ LearnUs "My courses" screenshot (OCR) */
 
 var ypLuCode = '([A-Za-z0-9|\u20ac$!]{3,5}\\d{3}[0-9OoIlSB])\\.(\\d{2})-?([0-9O]{0,2})';
@@ -80223,7 +80555,9 @@ var ypPdfjsWorker = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.
 var ypTess = {
   workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
   corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
-  langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'
+  langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int',
+  // Korean (1.6 MB), fetched only for a Korean transcript's semester lines.
+  koLangPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/kor@1.0.0/4.0.0_best_int'
 };
 
 function ypPdfDoc(arrayBuffer) {
@@ -81908,6 +82242,10 @@ function trFoldHead(key, open, label, cls, rest){
   return `<button type="button" class="tr-fold tap-row${cls ? ' ' + cls : ''}" data-fold="${escapeHtml(key)}" data-open="${open ? '1' : ''}" aria-expanded="${open ? 'true' : 'false'}"><span class="tap-row-word">${ddChevHtml(12, open, 'trfold:' + key)}${label}</span>${rest || ''}</button>`;
 }
 var trOpenRows = new Set();   // courses whose details are open
+// Removing several at once (12 Dec: "there is no button to remove all or
+// select to remove or something"): Select puts a box on every row.
+var trSelecting = false;
+var trPicked = new Set();
 
 async function trLoad(){
   const uid = currentUser ? currentUser.id : null;
@@ -82131,10 +82469,18 @@ function renderTranscript(){
   const refocus = act && body.contains(act) && act.dataset ? act.dataset.trFocus : null;
 
   const items = trItems();
+  const selBtn = document.getElementById('trSelectBtn');
+  selBtn.classList.toggle('hidden', !items.length);
+  if(!items.length){ trSelecting = false; trPicked.clear(); }
+  selBtn.textContent = t(trSelecting ? 'cancelEdit' : 'trSelect');
+  selBtn.classList.toggle('act-cancel', trSelecting);
   if(!items.length){
     body.innerHTML = `<p class="hint">${escapeHtml(t('trEmpty'))}</p>`;
     return;
   }
+  // Courses picked and since gone are dropped from the pick.
+  const liveIds = new Set(items.map(it=> it.c.id));
+  [...trPicked].forEach(id=>{ if(!liveIds.has(id)) trPicked.delete(id); });
   const field = trPrefs.major_field;
   const pinnedMajor = trPrefs.major_sub && (!field || trFieldOf(trPrefs.major_sub) === field) ? trPrefs.major_sub : null;
   const pinnedMinor = trPrefs.minor_sub && trPrefs.minor_sub !== pinnedMajor ? trPrefs.minor_sub : null;
@@ -82146,7 +82492,9 @@ function renderTranscript(){
   // The averages.
   const now = trGpa(items, false), proj = trGpa(items, true);
   const hasProj = items.some(it=> it.pending && it.projected);
-  let html = `<div class="tr-sum">`
+  let html = trSelecting ? `<div class="tr-selbar"><button type="button" class="linkbtn tap-word" id="trPickAll">${escapeHtml(t(trPicked.size === items.length ? 'trSelectNone' : 'trSelectAll'))}</button>`
+    + (trPicked.size ? `<button type="button" class="export-btn btn-danger" id="trPickDel">${escapeHtml(tCount('trDeleteN', trPicked.size))}</button>` : '') + `</div>` : '';
+  html += `<div class="tr-sum">`
     + `<div class="tr-stat"><span class="tr-big">${now.gpa == null ? escapeHtml(t('trNoGrade')) : trFmt(now.gpa) + '<small> / 4.3</small>'}</span><span class="tr-lbl">${escapeHtml(t('trCumGpa'))}</span></div>`
     + `<div class="tr-stat"><span class="tr-big">${now.credits}</span><span class="tr-lbl">${escapeHtml(t('trCreditsEarned'))}</span></div>`;
   if(hasProj && proj.gpa != null){
@@ -82272,16 +82620,25 @@ function renderTranscript(){
       const primary = it.pending
         ? `<select class="tr-sel tr-projected${it.projected ? ' set' : ''}" data-tr-focus="p${escapeHtml(id)}" aria-label="${escapeHtml(t('trProjected'))}">${trGradeOpts(it.projected, 'trProjected')}</select>`
         : `<select class="tr-sel tr-grade" data-tr-focus="g${escapeHtml(id)}" aria-label="${escapeHtml(t('trGrade'))}">${trGradeOpts(it.grade, 'trNoGrade')}</select>`;
-      html += `<div class="tr-row${more ? ' more' : ''}" data-id="${escapeHtml(id)}"><div class="tr-main"><div class="cl-title">${escapeHtml(it.c.title)}</div>`
-        + `<div class="cl-sub">${code ? `<span class="cl-code">${escapeHtml(code)}</span>` : ''}${chips ? `<span class="cl-fields tr-chips">${chips}</span>` : ''}<span>${escapeHtml(tCount('trCreditsN', it.credits))}</span></div></div>`
-        + `<div class="tr-end">${primary}<button type="button" class="linkbtn act-icon tr-edit" data-tr-focus="e${escapeHtml(id)}" aria-expanded="${more ? 'true' : 'false'}" title="${escapeHtml(t('editBtn'))}" aria-label="${escapeHtml(t('editBtn'))}">${ICON.pencil(15)}</button></div>`
-        + (more ? `<div class="tr-more">`
+      const pick = trSelecting ? `<input type="checkbox" class="tr-pick" id="trp-${escapeHtml(id)}" data-id="${escapeHtml(id)}"${trPicked.has(id) ? ' checked' : ''}>` : '';
+      html += `<div class="tr-row${more && !trSelecting ? ' more' : ''}${trSelecting ? ' picking' : ' sw-row'}" data-id="${escapeHtml(id)}"${trSelecting ? '' : ` data-sw-key="tr:${escapeHtml(id)}"`}>${pick}<${trSelecting ? `label for="trp-${escapeHtml(id)}"` : 'div'} class="tr-main"><div class="cl-title">${escapeHtml(it.c.title)}</div>`
+        + `<div class="cl-sub">${code ? `<span class="cl-code">${escapeHtml(code)}</span>` : ''}${chips ? `<span class="cl-fields tr-chips">${chips}</span>` : ''}<span>${escapeHtml(tCount('trCreditsN', it.credits))}</span></div></${trSelecting ? 'label' : 'div'}>`
+        + `<div class="tr-end">${primary}</div>`
+        + (more && !trSelecting ? `<div class="tr-more">`
+          // The course itself (12 Dec: "when you click edit you should also be
+          // able to edit their names and stuff"): saved as each field is left.
+          + `<label class="tr-ctl tr-wide"><span class="req">${escapeHtml(t('courseTitle'))}</span><input type="text" class="tr-ti" aria-required="true" maxlength="300" value="${escapeHtml(it.c.title || '')}" data-tr-focus="t${escapeHtml(id)}"></label>`
+          + `<label class="tr-ctl"><span>${escapeHtml(t('courseCode'))}</span><input type="text" class="tr-code" maxlength="40" value="${escapeHtml(it.c.code || '')}" data-tr-focus="k${escapeHtml(id)}"></label>`
+          + `<label class="tr-ctl"><span>${escapeHtml(t('courseProfessor'))}</span><input type="text" class="tr-prof" maxlength="200" value="${escapeHtml(it.c.professor || '')}" data-tr-focus="f${escapeHtml(id)}"></label>`
+          + `<label class="tr-ctl"><span>${escapeHtml(t('impSemester'))}</span><select class="tr-sel tr-semsel" data-tr-focus="s${escapeHtml(id)}">${trSemOpts(it.sm)}</select></label>`
           + (it.pending ? `<label class="tr-ctl"><span>${escapeHtml(t('trGrade'))}</span><select class="tr-sel tr-grade" data-tr-focus="g${escapeHtml(id)}">${trGradeOpts(it.grade, 'trNoGrade')}</select></label>` : '')
           + `<label class="tr-ctl"><span>${escapeHtml(t('trCredits'))}</span><input type="number" class="tr-cr" min="0" max="12" step="0.5" inputmode="decimal" value="${it.credits}" data-tr-focus="c${escapeHtml(id)}"></label>`
           + (showCounts ? `<label class="tr-ctl"><span>${escapeHtml(t('trCountsAs'))}</span><select class="tr-sel tr-counts" data-tr-focus="a${escapeHtml(id)}">`
             + (it.l ? '' : `<option value="">${escapeHtml(t('trCountsNone'))}</option>`)
             + it.choices.map(x=> `<option value="${x}"${x === (it.l ? it.sub : it.counts_as) ? ' selected' : ''}>${trSubLabel(x)}</option>`).join('') + `</select></label>` : '')
           + `</div>` : '')
+        + (trSelecting ? '' : swipeActsHtml('', swipeEditBtnHtml('tr-edit', `data-id="${escapeHtml(id)}" data-tr-focus="e${escapeHtml(id)}" aria-expanded="${more ? 'true' : 'false'}"`, t('editBtn'))
+          + swipeDelBtnHtml('tr-del', `data-id="${escapeHtml(id)}"`, t('tipDelete'))))
         + `</div>`;
     });
     html += `</div>`;
@@ -82308,12 +82665,44 @@ function renderTranscript(){
     trSetFold(b.dataset.fold, !b.dataset.open);
     renderTranscript();
   }));
+  const pickAll = body.querySelector('#trPickAll');
+  if(pickAll) pickAll.addEventListener('click', ()=>{
+    if(trPicked.size === items.length) trPicked.clear(); else items.forEach(it=> trPicked.add(it.c.id));
+    renderTranscript();
+  });
+  const pickDel = body.querySelector('#trPickDel');
+  if(pickDel) pickDel.addEventListener('click', ()=>{
+    const list = [...trPicked].map(findCourseById).filter(Boolean);
+    trSelecting = false; trPicked.clear();
+    deleteCoursesWithUndo(list);
+  });
+  body.querySelectorAll('.tr-pick').forEach(b=> b.addEventListener('change', ()=>{
+    if(b.checked) trPicked.add(b.dataset.id); else trPicked.delete(b.dataset.id);
+    renderTranscript();
+  }));
   body.querySelectorAll('.tr-row').forEach(row=>{
     const id = row.dataset.id;
-    row.querySelector('.tr-edit').addEventListener('click', ()=>{
+    const ed = row.querySelector('.tr-edit');
+    if(ed) ed.addEventListener('click', ()=>{
       if(trOpenRows.has(id)) trOpenRows.delete(id); else trOpenRows.add(id);
       renderTranscript();
     });
+    const del = row.querySelector('.tr-del');
+    if(del) del.addEventListener('click', ()=> deleteCourse(id));
+    const course = findCourseById(id);
+    const text = (cls, field, required)=>{
+      const el = row.querySelector(cls);
+      if(el) el.addEventListener('change', ()=>{
+        const v = el.value.trim();
+        if(required && !v){ el.value = course ? course[field] || '' : ''; return; }
+        trSaveCourse(id, { [field]: v || null });
+      });
+    };
+    text('.tr-ti', 'title', true);
+    text('.tr-code', 'code', false);
+    text('.tr-prof', 'professor', false);
+    const semSel = row.querySelector('.tr-semsel');
+    if(semSel) semSel.addEventListener('change', ()=>{ const sm = clSplitKey(semSel.value); if(sm) trMoveCourse(id, sm); });
     row.querySelectorAll('.tr-grade').forEach(g=> g.addEventListener('change', e=> trSaveGrade(id, { grade: e.target.value || null })));
     const p = row.querySelector('.tr-projected');
     if(p) p.addEventListener('change', e=> trSaveGrade(id, { projected: e.target.value || null }));
@@ -82332,6 +82721,56 @@ function renderTranscript(){
   }
 }
 document.getElementById('trImportBtn').addEventListener('click', ()=> openCourseImport());
+document.getElementById('trSelectBtn').addEventListener('click', ()=>{
+  trSelecting = !trSelecting;
+  trPicked.clear();
+  renderTranscript();
+});
+// The semesters a course can be moved to, with its own one picked.
+function trSemOpts(sm){
+  const now = clSemNow();
+  const cur = sm ? clKey(sm.y, ['', 'spring', 'summer', 'fall', 'winter'][sm.sm]) : '';
+  const opts = [];
+  for(let y = now.year + 1; y >= now.year - 6; y--) ['winter', 'fall', 'summer', 'spring'].forEach(term=> opts.push(clKey(y, term)));
+  if(cur && !opts.includes(cur)) opts.push(cur);
+  return (cur ? '' : `<option value="" selected></option>`) + opts.map(k=>{ const x = clSplitKey(k); return `<option value="${k}"${k === cur ? ' selected' : ''}>${escapeHtml(clSemLabel(x.year, x.term))}</option>`; }).join('');
+}
+async function trSaveCourse(id, patch){
+  const c = findCourseById(id);
+  if(!c) return;
+  const was = {};
+  Object.keys(patch).forEach(k=>{ was[k] = c[k]; c[k] = patch[k]; });
+  renderCourses();
+  await saved(supabaseClient.from('courses').update(patch).eq('id', id), ()=>{
+    Object.assign(c, was);
+    renderCourses();
+  });
+}
+// Another semester: the dates move to that semester's (the weekday kept),
+// and the course's classes on the calendar move with them.
+async function trMoveCourse(id, sm){
+  const c = findCourseById(id);
+  if(!c) return;
+  const d = clSemDates(sm.year, sm.term);
+  if(!d.start) return;
+  const start = c.time_slot ? nextWeekdayDate(c.day_of_week || 1, d.start) : d.start;
+  const inside = x=> x && x >= d.start && x <= d.end ? x : null;
+  const patch = { start_date: start, end_date: d.end, midterm_date: inside(c.midterm_date), final_date: inside(c.final_date) };
+  const was = {};
+  Object.keys(patch).forEach(k=>{ was[k] = c[k]; c[k] = patch[k]; });
+  renderCourses();
+  const { error } = await supabaseClient.from('courses').update(patch).eq('id', id);
+  if(error){
+    console.error('Course not moved:', error);
+    Object.assign(c, was);
+    renderCourses();
+    alert(t('saveFailed'));
+    return;
+  }
+  await removeLinkedCalendarEvents(id);
+  await linkCourseToCalendar(c);
+  renderCalendarTab();
+}
 
 // Grades that came with imported courses (the grade report and the transcript
 // carry them), and for courses already in Courses that have none yet.
@@ -82522,6 +82961,16 @@ async function impReadFile(file){
       const pages = await ypPdfPages(buf.slice(0));
       const kind = ypDetectPdf(pages);
       if(kind === 'gradeReport'){ res = ypParseGradeReport(pages); source = 'grades'; }
+      else if(kind === 'transcriptKo'){
+        // A Korean transcript with its text in the file: the semester words
+        // are there to read, page by page.
+        res = ypResult();
+        pages.forEach(p=>{
+          const one = ypKoApplyTerms(ypParseKoTranscriptOcr(ypPdfToLines(p), (p.width || 595) * 4), []);
+          res.records.push(...one.records);
+        });
+        source = 'transcript';
+      }
       else if(kind === 'transcript'){
         const L = ypPdfToLines(pages[0]);
         res = ypParseTranscriptOcr(L, (pages[0].width || 595) * 4);
@@ -82544,6 +82993,12 @@ async function impReadFile(file){
         const lines = await ypOcrLines(canvas, { psm: '6', minWidth: 3340 });
         res = ypParseTranscriptOcr(lines, lines.width);
         source = 'transcript';
+        // The Korean transcript scanned: its semester lines are read again in Korean.
+        const ko = ypParseKoTranscriptOcr(lines, lines.width);
+        const dated = r=> (r.records || []).filter(x=> x.year).length;
+        if(ko.meta.koHeads.length && ko.records.length > dated(res)){
+          res = ypKoApplyTerms(ko, await ypOcrKoTerms(canvas, ko.meta.koHeads.map(h=> h.box), lines.width));
+        }
       }
     } else if(/^image\//.test(file.type || '')){
       // One pass tells which page the screenshot is of; the registration
@@ -82557,7 +83012,20 @@ async function impReadFile(file){
       // says its own semester.
       const luTable = !lu && /course\s*name/i.test(text) && /\bsemester\b/i.test(text) && /\byear\b/i.test(text);
       const tbl = luTable ? ypParseLearnUsTableOcr(lines, lines.width) : null;
+      // A picture of the Korean transcript: semester lines ("2025 전반기") and
+      // starred English titles under them.
+      const ko = !lu && !tbl ? ypParseKoTranscriptOcr(lines, lines.width) : null;
       if(tbl && tbl.records.length){ res = tbl; source = 'learnusTable'; }
+      else if(ko && ko.meta.koHeads.length && ko.records.length >= 2){
+        res = ypKoApplyTerms(ko, await ypOcrKoTerms(file, ko.meta.koHeads.map(h=> h.box), lines.width));
+        source = 'transcript';
+      }
+      else if(!lu && /TITLE\s*OF\s*COURSE/i.test(text)){
+        // A picture of the English transcript.
+        const big = await ypOcrLines(file, { psm: '6', minWidth: 3340, whiten: 200 });
+        res = ypParseTranscriptOcr(big, big.width);
+        source = 'transcript';
+      }
       else if(reg && !lu){
         const big = await ypOcrLines(file, { psm: '11', minWidth: 3600 });
         res = ypParseRegistrationOcr(big, big.width);
@@ -82679,7 +83147,15 @@ function impExamplesHtml(){
   const gr = (sem, applied, earned, avg, kind, code, title, prof, grade)=> `<tr><td>${sem}</td><td>${applied}</td><td>${earned}</td><td>${avg}</td><td>${kind}</td><td>${code}</td><td>01</td><td class="ex-gr-title">${title}</td><td>${prof}</td><td>3</td><td>${grade}</td></tr>`;
   const tr = (title, grade)=> `<div class="ex-tr-row"><span>${title}</span><span>3 &nbsp; ${grade}</span></div>`;
   const reg = (n, code, title, prof, time, room)=> `<tr><td>${n}</td><td><span class="ex-rg-btn">Cancel</span></td><td>Major</td><td>${code}</td><td>3</td><td class="ex-rg-title">${title}</td><td>${prof}</td><td>${time}</td><td>${room}</td></tr>`;
-  return `<figure class="imp-ex"><div class="ex-shot ex-lu" aria-hidden="true">
+  const lutRow = (y, sem, title, code)=> `<tr><td>${y}</td><td>${sem}</td><td><b>Regular</b>${title} (${code})</td></tr>`;
+  const arrow = `<span class="ex-lut-arrow">${ICON.chevR(14)}</span>`;
+  return `<figure class="imp-ex"><div class="ex-shot ex-lut" aria-hidden="true">
+      <div class="ex-lut-step"><div class="ex-lu-head">My courses</div><div class="ex-lut-btns"><span>Timetable</span><span class="ex-frame">My Courses</span><span>TA/Auditing</span></div></div>${arrow}
+      <div class="ex-lut-step"><div class="ex-lu-head">My Courses</div><div class="ex-lut-filter"><small>Year Semester</small><span>2026 ${ICON.chevD(8)}</span><span class="ex-frame">All ${ICON.chevD(8)}</span><span class="ex-frame">Search</span></div></div>${arrow}
+      <div class="ex-lut-step ex-frame"><table class="ex-lut-table"><tr><th>Year</th><th>Semester</th><th>Course name</th></tr>
+        ${lutRow(2026, '2\ud559\uae30', 'Comparative Urban Policy', 'ISC6901.01-00')}${lutRow(2026, '1\ud559\uae30', 'Maritime Security in Asia', 'ISC6902.01-00')}${lutRow(2025, '2\ud559\uae30', 'Intro. to Development Economics', 'ISB6903.01-00')}</table></div>
+    </div><figcaption>${escapeHtml(t('impExLearnUsTable'))}<br><span class="hint">${escapeHtml(t('impExTableTa'))}</span></figcaption></figure>
+    <figure class="imp-ex"><div class="ex-shot ex-lu" aria-hidden="true">
       <div class="ex-lu-head">My courses</div>
       <div class="ex-frame">${card('Comparative Urban Policy', 'ISC6901.01-00', 'HONG GILDONG', '100%')}
       ${card('Maritime Security in Asia', 'ISC6902.01-00', 'KIM MINSEO', '93.8%')}
