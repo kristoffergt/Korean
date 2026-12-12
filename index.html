@@ -207,7 +207,10 @@ body{
      background was the theme, and easing it is exactly what made the page
      switch in pieces. See applyDarkMode. */
 }
-.wrap{max-width:1400px;margin:0 auto;}
+/* The page column (12 Dec: "on desktop can we make sure there arent so much
+   empty space on the sides"): 1760px, up from 1400. */
+:root{--page-max:1760px;}
+.wrap{max-width:var(--page-max);margin:0 auto;}
 .hidden{display:none !important;}
 /* Everything, including pseudo-elements: a pill's hover transition is on
    background-color, which is precisely what the theme swaps. */
@@ -1352,9 +1355,16 @@ button.oauth-btn, .auth-submit{position:relative;}
    tracker title is doing all the way up there"). It wraps, so a narrow phone
    still gets its two lines -- and the condensed bar no longer swaps direction
    at all, since it was already a row. */
-header{display:flex;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;
-  border-bottom:2px solid var(--ink);padding-bottom:16px;margin-bottom:18px;gap:6px 16px;
+header{display:flex;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;position:relative;
+  border-bottom:2px solid transparent;padding-bottom:16px;margin-bottom:18px;gap:6px 16px;
   transition:padding-bottom 0.18s ease,margin-bottom 0.18s ease,gap 0.18s ease;}
+/* The black rule under the header runs from one edge of the window to the
+   other (12 Dec: "the long black bar should generally go ALL THE WAY from end
+   to end"). The border keeps its 2px so nothing moves; the line itself
+   reaches out by --bleed-l / --bleed-r, the header's distance from each
+   window edge (pageBleedSync), so it never makes the page scroll sideways. */
+header::after{content:'';position:absolute;bottom:-2px;height:2px;background:var(--ink);pointer-events:none;
+  left:calc(-1 * var(--bleed-l, 0px));right:calc(-1 * var(--bleed-r, 0px));}
 /* Takes whatever is left beside the name and keeps the controls at its far
    end, so they sit against the right edge at any width. */
 .header-row2{flex:1 1 auto;min-width:0;}
@@ -1396,7 +1406,7 @@ header{display:flex;flex-direction:row;align-items:center;justify-content:space-
    that costs nothing: everything on the page lives in this column, and the
    strips either side of it are body's own padding, in the same --paper the
    bar is painted in. So there is nothing behind them to cover. */
-.topbar-inner{max-width:1400px;margin:0 auto;}
+.topbar-inner{max-width:var(--page-max);margin:0 auto;}
 /* And the strip the bar now sits below still has the page running through
    it, so it is painted rather than left as a window onto scrolling content. */
 /* These two DO bleed, out over body's own side padding to the edge of the
@@ -51184,6 +51194,23 @@ function applyWhoNameForWidth(){
   // thing that can say whose account this is.
   el.setAttribute('title', compact && name ? name : el.dataset.fullTitle);
 }
+// How far the header stands from each edge of the window, for the rule under
+// it (header::after). Whole pixels, rounded down, so the line never pokes past
+// the edge and starts a sideways scroll.
+(function pageBleedSync(){
+  const h = document.querySelector('#topBar header');
+  if(!h) return;
+  const root = document.documentElement;
+  const sync = ()=>{
+    const r = h.getBoundingClientRect();
+    if(!r.width) return;
+    root.style.setProperty('--bleed-l', Math.max(0, Math.floor(r.left)) + 'px');
+    root.style.setProperty('--bleed-r', Math.max(0, Math.floor(root.clientWidth - r.right)) + 'px');
+  };
+  sync();
+  if(typeof ResizeObserver === 'function'){ const ro = new ResizeObserver(sync); ro.observe(h); ro.observe(document.body); }
+  window.addEventListener('resize', sync);
+})();
 function setWhoName(fullName){
   const el = document.getElementById('whoName');
   if(!el) return;
