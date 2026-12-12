@@ -8627,7 +8627,8 @@ button.search-clear:active{transform:scale(0.92);}
           <select id="courseStatus">
             <option value="planning">Planning</option>
             <option value="signed_up">Signed up</option>
-            <option value="locked_in">Locked in</option>
+            <option value="locked_in">Taking now</option>
+            <option value="finished">Finished</option>
           </select>
         </div>
         <div class="field wide ws-class-only">
@@ -65729,18 +65730,30 @@ document.getElementById('bdToggle').addEventListener('click', (e)=>{
 });
 
 /* ---------- COURSES ---------- */
-// Only "locked in" is a final/irreversible status (confirm + dropdown
-// replaced by a badge + notes header reserved). TA/RA are a completely
-// separate, independent flag (see is_ta/is_ra below) — you can be a TA or
-// RA for a course whether or not you're also taking it, and it's freely
-// toggleable at any time, not part of this status progression at all.
-const COURSE_LOCKED_STATUSES = ['locked_in'];
+// A course's stage (12 Dec: "Locked in" became Taking now, "and have
+// finished there too"): Planning, Signed up, Taking now (stored as
+// locked_in) and Finished. The dates move a course you are in along by
+// themselves: it shows as signed up until it starts, taking now while it
+// runs and finished once it has ended; Finished can also be picked early. A
+// plan whose semester is over has no stage. Every course keeps its menu, so a
+// stage can be changed back. TA/RA are a separate flag (is_ta/is_ra), not
+// part of this. Courses you are in (or were) have their notes group ready.
+const COURSE_LOCKED_STATUSES = ['locked_in', 'finished'];
+const COURSE_STAGES = [['planning', 'statusPlanning', 'planning'], ['signed', 'statusSignedUp', 'signed_up'], ['now', 'courseTakingNow', 'locked_in'], ['finished', 'statusFinished', 'finished']];
+function courseStage(c){
+  const today = todayStr();
+  const ended = !!c.end_date && c.end_date < today;
+  if(c.status === 'planning') return ended ? null : 'planning';
+  if(c.status === 'finished' || ended) return 'finished';
+  const started = c.start_date ? c.start_date <= today : c.status === 'locked_in';
+  return started ? 'now' : 'signed';
+}
 function rebuildCourseStatusSelect(){
   const sel = document.getElementById('courseStatus');
   if(!sel) return;
   const prev = sel.value || 'planning';
   sel.innerHTML = '';
-  [['planning','statusPlanning'],['signed_up','statusSignedUp'],['locked_in','statusLockedIn']].forEach(([val,key])=>{
+  [['planning','statusPlanning'],['signed_up','statusSignedUp'],['locked_in','courseTakingNow'],['finished','statusFinished']].forEach(([val,key])=>{
     const opt = document.createElement('option');
     opt.value = val; opt.textContent = t(key);
     sel.appendChild(opt);
@@ -66284,14 +66297,11 @@ function renderCourses(){
   // of Locked in): a course you are in counts as signed up until it starts,
   // taking now while it runs and finished once it has ended. A plan whose
   // semester is over counts nowhere.
-  const todayC = todayStr();
-  const ended = c=> !!c.end_date && c.end_date < todayC;
-  const running = c=> c.start_date ? c.start_date <= todayC : c.status === 'locked_in';
-  const inIt = all.filter(c=> c.status !== 'planning');
-  document.getElementById('cStatPlanning').textContent = all.filter(c=> c.status === 'planning' && !ended(c)).length;
-  document.getElementById('cStatSignedUp').textContent = inIt.filter(c=> !ended(c) && !running(c)).length;
-  document.getElementById('cStatNow').textContent = inIt.filter(c=> !ended(c) && running(c)).length;
-  document.getElementById('cStatFinished').textContent = inIt.filter(ended).length;
+  const stageN = k=> all.filter(c=> courseStage(c) === k).length;
+  document.getElementById('cStatPlanning').textContent = stageN('planning');
+  document.getElementById('cStatSignedUp').textContent = stageN('signed');
+  document.getElementById('cStatNow').textContent = stageN('now');
+  document.getElementById('cStatFinished').textContent = stageN('finished');
 
   const list = document.getElementById('courseFullList');
   // A re-render must not eat an edit in progress. renderAll() runs on a
@@ -66366,8 +66376,13 @@ function renderCourses(){
     if(c.professor) metaParts.push(c.professor);
     if(c.concentration) metaParts.push(c.concentration);
     if(c.end_date) metaParts.push(t('recurUntil').replace('{date}', c.end_date));
-    const badgeClass = COURSE_LOCKED_STATUSES.includes(c.status) ? 'finished' : c.status==='signed_up' ? 'reading' : 'to_read';
-    const statusKey = c.status==='locked_in' ? 'statusLockedIn' : c.status==='signed_up' ? 'statusSignedUp' : 'statusPlanning';
+    const stage = courseStage(c) || 'planning';
+    // Only the stages the dates allow: before the start "Signed up", while
+    // it runs "Taking now", and after the end neither (a pick the dates would
+    // overrule is not offered).
+    const tNow = todayStr();
+    const mid = c.end_date && c.end_date < tNow ? null : (c.start_date ? (c.start_date <= tNow ? 'now' : 'signed') : (stage === 'signed' ? 'signed' : 'now'));
+    const stageOpts = COURSE_STAGES.filter(([k])=> k === 'planning' || k === 'finished' || k === mid || k === stage);
     const isEditOpen = expandedCourseEdit.has(c.id);
     const participants = courseParticipants(c);
     const ownerTagsHtml = participants.map(uid=>{
@@ -66380,15 +66395,11 @@ function renderCourses(){
         <div class="item-sub">${metaParts.join(' | ')}</div></div>
       </div>
       <div class="item-meta">
-        ${COURSE_LOCKED_STATUSES.includes(c.status) ? '' : `<span class="badge ${badgeClass}">${t(statusKey)}</span>`}
         ${c.is_ta ? `<span class="tag" style="color:${colorForUser(c.user_id)};">${t('statusTeachingAssistant')}</span>` : ''}
         ${c.is_ra ? `<span class="tag" style="color:${colorForUser(c.user_id)};">${t('statusResearchAssistant')}</span>` : ''}
-        ${COURSE_LOCKED_STATUSES.includes(c.status) ? '' : `
-        <select class="course-status-select" data-id="${c.id}">
-          <option value="planning" ${c.status==='planning'?'selected':''}>${t('statusPlanning')}</option>
-          <option value="signed_up" ${c.status==='signed_up'?'selected':''}>${t('statusSignedUp')}</option>
-          <option value="locked_in">${t('statusLockedIn')}</option>
-        </select>`}
+        <select class="course-status-select" data-id="${c.id}" aria-label="${escapeHtml(t('courseStatus'))}">
+          ${stageOpts.map(([k, key])=> `<option value="${k}"${k === stage ? ' selected' : ''}>${escapeHtml(t(key))}</option>`).join('')}
+        </select>
         ${c.syllabus_url ? `<a href="${shortLinkForUrl(c.syllabus_url) ? shortLinkUrl(shortLinkForUrl(c.syllabus_url)) : c.syllabus_url}" target="_blank" rel="noopener">${extLinkLabel('viewSyllabus')}</a>` : ''}
       </div>
       <div class="notes-panel ${isEditOpen?'':'hidden'}" data-course-edit-for="${c.id}">${isEditOpen ? buildCourseEditFieldsHtml(c) : ''}</div>`
@@ -66405,12 +66416,8 @@ function renderCourses(){
   list.querySelectorAll('.course-status-select').forEach(sel=>{
     sel.addEventListener('change', ()=>{
       const courseId = sel.dataset.id;
-      if(COURSE_LOCKED_STATUSES.includes(sel.value) && !confirm(t('lockInCourseConfirm'))){
-        const current = Object.values(allCourses).flat().find(x=>x.id===courseId);
-        sel.value = current ? current.status : 'planning';
-        return;
-      }
-      updateCourseStatus(courseId, sel.value);
+      const st = COURSE_STAGES.find(x=> x[0] === sel.value);
+      if(st) updateCourseStatus(courseId, st[2]);
     });
   });
   list.querySelectorAll('.course-edit-toggle').forEach(btn=>{
