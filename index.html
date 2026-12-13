@@ -1868,7 +1868,7 @@ button.tab-popped > *{animation:tabPop 0.34s cubic-bezier(.34,1.56,.64,1);}
      what lets the travelling pill inside come along for nothing.
      About the BOTTOM edge, so the bar keeps its float above the bottom edge and shrinks into
      place rather than drifting down the screen. */
-  --dock-k:1;--dock-min:0.82;
+  --dock-k:1;--dock-min:0.93;
   transform:scale(calc(var(--dock-min) + (1 - var(--dock-min)) * var(--dock-k)));
   transform-origin:bottom center;
   /* LIQUID GLASS: the bar is slightly see-through and the page is blurred
@@ -1919,7 +1919,10 @@ button.tab-popped > *{animation:tabPop 0.34s cubic-bezier(.34,1.56,.64,1);}
      individual properties, not `transform`, so the fold animation can use
      `transform` without the two overwriting each other. */
   transform-origin:bottom center;}
-.sub-dock.dock-easing{will-change:transform;}
+.sub-dock.dock-easing{will-change:transform,opacity;}
+/* Tucked into the bar on the way down (writeSubDockShrink): out of reach
+   until it comes back out. */
+.sub-dock.sd-tucked{pointer-events:none;}
 @media (prefers-reduced-transparency: reduce){
   .sub-dock{background:var(--paper-dim);-webkit-backdrop-filter:none;backdrop-filter:none;}
 }
@@ -38409,6 +38412,10 @@ applyDockSizePref();
    is, which is the whole reason for a follower rather than a CSS transition
    on a class: a transition would restart from its own start value. */
 const DOCK_SHRINK_TAU = 0.115;   // seconds; ~95% of the way in a third of a second
+// How small the bar gets (13 Dec: "the bottom bar should shrink SUBSTANTIALLY
+// less"; it was 0.82). The CSS reads the same number as --dock-min.
+// A var: syncSubDock reads it through writeSubDockShrink during start-up.
+var DOCK_MIN = 0.93;
 const DOCK_FLIP_PX = 18;         // travel in one direction before the target flips
 const DOCK_TOP_PX = 40;          // this near the top it is always full size
 let dockK = 1, dockKTarget = 1, dockKFrame = 0, dockKLastT = 0;
@@ -38417,23 +38424,35 @@ function dockWriteK(dock){
   const k = dockK.toFixed(4);
   dock.style.setProperty('--dock-k', k);
   const deco = document.getElementById('dockDeco');
-  if(deco) deco.style.scale = (0.82 + 0.18 * dockK).toFixed(4);
+  if(deco) deco.style.scale = (DOCK_MIN + (1 - DOCK_MIN) * dockK).toFixed(4);
   writeSubDockShrink(dock);
 }
 // The bar scales about its bottom edge, so its top comes down by the share of
-// its height it gives up; the strip comes down by exactly that and is scaled
-// by the same factor about its own bottom, so the gap between them holds.
+// its height it gives up; the strip follows it down by exactly that. Open, the
+// strip also goes INTO the bar on the way down (13 Dec: the categories "should
+// go into the bar if expanded and scrolling down and come back out of it when
+// either the bottom bar ... is clicked or come back up due to scrolling"): it
+// slides down behind the bar, a little smaller, fading out by the time it is
+// halfway, and comes back the same way. One number (dockK) drives both, so
+// the two cannot drift apart. In the app the system's bar keeps its size
+// (scaling it froze the app on 18 Nov), so only the strip moves, sliding
+// down behind that bar.
 function writeSubDockShrink(dock){
   const sd = document.getElementById('subDock');
   if(!sd) return;
   // Shut, it is a pill parked under the chat button, which does not shrink,
   // so neither does it (real-user request: "if it is collapsed it should not
   // be shrinking with the main tab bar").
-  if(sd.classList.contains('sd-shut')){ sd.style.scale = ''; sd.style.translate = ''; return; }
-  const sc = 0.82 + 0.18 * dockK;
-  const h = (dock || document.querySelector('.tab-dock') || {}).offsetHeight || 58;
-  sd.style.scale = sc.toFixed(4);
-  sd.style.translate = '0 ' + ((1 - sc) * h).toFixed(2) + 'px';
+  if(sd.classList.contains('sd-shut')){ sd.style.scale = ''; sd.style.translate = ''; sd.style.opacity = ''; sd.classList.remove('sd-tucked'); return; }
+  const min = DOCK_MIN || 0.93;
+  const sc = IN_APP ? 1 : min + (1 - min) * dockK;
+  const h = IN_APP ? 0 : ((dock || document.querySelector('.tab-dock') || {}).offsetHeight || 58);
+  const tuck = 1 - dockK;
+  const travel = (sd.offsetHeight || 42) + 8 + h * 0.35;
+  sd.style.scale = (sc * (1 - 0.2 * tuck)).toFixed(4);
+  sd.style.translate = '0 ' + ((1 - sc) * h + tuck * travel).toFixed(2) + 'px';
+  sd.style.opacity = tuck ? Math.max(0, 1 - tuck * 2).toFixed(3) : '';
+  sd.classList.toggle('sd-tucked', tuck > 0.5);
 }
 function dockTick(dock, t){
   const dt = dockKLastT ? Math.min(0.05, (t - dockKLastT) / 1000) : 1 / 60;
@@ -38477,8 +38496,10 @@ function wireDockShrink(dock){
     // gesture on a desktop has nothing to shrink. In the iPhone app the dock
     // is not drawn and the system's bar stands in for it at full size:
     // scaling that bar with the page hung the whole app on the first scroll
-    // on a real iPhone, so the app's bar (and the strip over it) keep still.
-    if(!isMobileDevice() || IN_APP) { if(dockK !== 1) dockAimK(dock, 1); return; }
+    // on a real iPhone, so nothing is ever sent to the app from here. The
+    // number still follows the scroll there, for the strip alone
+    // (writeSubDockShrink keeps it full size and only tucks it away).
+    if(!isMobileDevice()) { if(dockK !== 1) dockAimK(dock, 1); return; }
     const y = Math.max(0, window.scrollY);
     const dy = y - dockScrollY;
     dockScrollY = y;
