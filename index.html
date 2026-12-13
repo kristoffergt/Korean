@@ -2012,6 +2012,12 @@ button.tab-popped > *{animation:tabPop 0.34s cubic-bezier(.34,1.56,.64,1);}
   -webkit-backdrop-filter:var(--dock-glass, none);backdrop-filter:var(--dock-glass, none);
   border:1px solid var(--line);border-radius:calc(30px * var(--dock-s, 1));
   box-shadow:0 8px 28px rgba(0,0,0,0.22);}
+/* No blur while it changes size: in iOS Safari a blurred layer that is
+   resized redraws a frame or more behind everything else, so the icons had
+   already faded and the name come in over a glass still at full width (13 Dec,
+   his recording, and the same in the simulator's Safari). A plain layer
+   resizes with the rest; the blur comes back once the bar has settled. */
+.tab-dock.dock-morphing > .dock-bg{-webkit-backdrop-filter:none;backdrop-filter:none;}
 /* Somebody whose system has asked for less transparency has already answered
    this question, and their answer outranks the slider's: same specificity as
    the rule above and declared after it, so it simply wins. */
@@ -38509,6 +38515,36 @@ const DOCK_FLIP_PX = 18;         // travel in one direction before the target fl
 const DOCK_TOP_PX = 40;          // this near the top it is always full size
 let dockK = 1, dockKTarget = 1, dockKFrame = 0, dockKLastT = 0;
 let dockScrollY = 0, dockScrollRun = 0;
+// ON THE WEBSITE THE BAR FOLLOWS THE FINGER (13 Dec, his recording beside
+// Safari's own bar: ours "doesnt naturally compact"). Every pixel scrolled
+// down takes 1/DOCK_COMPACT_PX of the way to the pill, every pixel up gives it
+// back (twice as fast), so it shrinks and grows with the page the way
+// Safari's does instead of waiting for a threshold and then playing an
+// animation of its own. When the scroll stops part way, it finishes the way
+// the page was going. The iPhone app
+// keeps the turn-by-turn version below: its bar is the system's, and the page
+// may only tell it on or off, never a stream of values (18 Nov).
+const DOCK_COMPACT_PX = 70;
+// Back up it comes twice as fast, as Safari's does: a little scroll up and
+// the bar is there again.
+const DOCK_EXPAND_PX = 35;
+const DOCK_SETTLE_MS = 160;
+let dockSettleTimer = 0, dockLastDy = 0;
+function dockFollowScroll(dock, dy){
+  if(!dy) return;
+  // A scroll takes over from any easing still running (a press, the top).
+  if(dockKFrame){ cancelAnimationFrame(dockKFrame); dockKFrame = 0; dockKLastT = 0; }
+  dockK = Math.min(1, Math.max(0, dockK - dy / (dy > 0 ? DOCK_COMPACT_PX : DOCK_EXPAND_PX)));
+  dockKTarget = dockK;
+  dockLastDy = dy;
+  dockWriteK(dock);
+  clearTimeout(dockSettleTimer);
+  // Stopped part way: it finishes the way the page was going.
+  dockSettleTimer = setTimeout(()=>{
+    dockSettleTimer = 0;
+    if(dockK > 0 && dockK < 1) dockAimK(dock, dockLastDy > 0 ? 0 : 1);
+  }, DOCK_SETTLE_MS);
+}
 // The sizes the glass moves between, measured once and kept until the bar,
 // the pill's name, the strip or the window changes (dockGeom = null).
 // A var: syncTabDock clears it during start-up.
@@ -38544,7 +38580,7 @@ function dockWriteK(dock){
     [bg, deco].forEach(el=>{ if(el){ el.style.width = ''; el.style.height = ''; } });
     if(deco){ deco.style.removeProperty('--deco-in'); deco.style.removeProperty('--deco-lin'); }
     ['--dock-full-o', '--dock-mini-o', '--dock-gather', '--dock-dy'].forEach(v=> dock.style.removeProperty(v));
-    dock.classList.remove('dock-mini-on');
+    dock.classList.remove('dock-mini-on', 'dock-morphing');
   } else {
     const g = dockGeometry(dock);
     const wn = g.miniW + (g.fullW - g.miniW) * k, hn = g.miniH + (g.fullH - g.miniH) * k;
@@ -38561,6 +38597,7 @@ function dockWriteK(dock){
     dock.style.setProperty('--dock-full-o', Math.min(1, Math.max(0, (k - 0.45) / 0.55)).toFixed(3));
     dock.style.setProperty('--dock-mini-o', Math.min(1, Math.max(0, (0.55 - k) / 0.55)).toFixed(3));
     dock.classList.toggle('dock-mini-on', k < 0.5);
+    dock.classList.toggle('dock-morphing', k > 0);
   }
   writeSubDockShrink(dock);
 }
@@ -38641,7 +38678,10 @@ function wireDockShrink(dock){
     // number still follows the scroll there, for the strip alone
     // (writeSubDockShrink keeps it full size and only tucks it away).
     if(!isMobileDevice()) { if(dockK !== 1) dockAimK(dock, 1); return; }
-    const y = Math.max(0, window.scrollY);
+    // Held inside the page: the bounce past either end (iOS) is not a scroll
+    // to follow, or the bar would grow back at the foot of every page.
+    const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const y = Math.min(maxY, Math.max(0, window.scrollY));
     const dy = y - dockScrollY;
     dockScrollY = y;
     // Run length in the CURRENT direction, so a couple of pixels of jitter
@@ -38649,8 +38689,9 @@ function wireDockShrink(dock){
     // DOCK_FLIP_PX of travel one way.
     dockScrollRun = (dy > 0) === (dockScrollRun > 0) ? dockScrollRun + dy : dy;
     // A page with nothing to scroll has nothing to give way for.
-    const scrollable = document.documentElement.scrollHeight - window.innerHeight > 80;
-    if(!scrollable || y <= DOCK_TOP_PX) dockAimK(dock, 1);
+    const scrollable = maxY > 80;
+    if(!scrollable || y <= DOCK_TOP_PX){ clearTimeout(dockSettleTimer); dockAimK(dock, 1); }
+    else if(!IN_APP && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) dockFollowScroll(dock, dy);
     else if(dockScrollRun > DOCK_FLIP_PX) dockAimK(dock, 0);
     else if(dockScrollRun < -DOCK_FLIP_PX) dockAimK(dock, 1);
   };
