@@ -179,7 +179,7 @@ struct ClassRow: View {
     var body: some View {
         let on = slot.isOn(at: now)
         let past = (slot.endDate ?? .distantFuture) <= now
-        let sub = [slot.course.r, slot.course.c].compactMap { $0 }.joined(separator: " \u{00B7} ")
+        let sub = [slot.course.r, slot.course.c].compactMap { $0 }.joined(separator: " | ")
         HStack(spacing: 8) {
             VStack(alignment: .trailing, spacing: 0) {
                 Text(Clock.time(slot.start, lang: lang))
@@ -432,7 +432,7 @@ struct ClassWeekView: View {
                 .foregroundStyle(Palette.inkSoft)
                 .lineLimit(1)
             Spacer(minLength: 4)
-            Text((Clock.shortDate(exam.d, lang: lang) ?? exam.d) + " \u{00B7} " + when)
+            Text((Clock.shortDate(exam.d, lang: lang) ?? exam.d) + " | " + when)
                 .font(Typo.number(10))
                 .foregroundStyle(days <= 7 ? Palette.ink : Palette.inkSoft)
                 .lineLimit(1)
@@ -461,7 +461,7 @@ struct ClassLockView: View {
                         .font(.headline)
                         .lineLimit(1)
                         .widgetAccentable()
-                    Text([timeRange(slot, lang), slot.course.r].compactMap { $0 }.joined(separator: " \u{00B7} "))
+                    Text([timeRange(slot, lang), slot.course.r].compactMap { $0 }.joined(separator: " | "))
                         .font(.caption)
                         .lineLimit(1)
                 }
@@ -867,7 +867,7 @@ struct BookList: View {
         let foot = [books.y > 0 ? L10n.count("booksYear", books.y, lang) : nil,
                     // "{n} to read" has no noun after the number to inflect.
                     books.q > 0 ? L10n.t("booksQueue", lang).replacingOccurrences(of: "{n}", with: String(books.q)) : nil]
-            .compactMap { $0 }.joined(separator: " \u{00B7} ")
+            .compactMap { $0 }.joined(separator: " | ")
         VStack(alignment: .leading, spacing: 6) {
             WidgetHead(title: L10n.t("readingTitle", lang), count: books.l.count > 1 ? books.l.count : nil)
             ForEach(shown) { book in

@@ -58,13 +58,13 @@ struct TripTodayView: View {
         switch family {
         case .accessoryInline:
             if let next {
-                Text([next.t, next.s.map { Clock.time($0, lang: lang) }].compactMap { $0 }.joined(separator: " \u{00B7} "))
+                Text([next.t, next.s.map { Clock.time($0, lang: lang) }].compactMap { $0 }.joined(separator: " | "))
             } else {
-                Text("\(trip.t) \u{00B7} \(tripWhenText(phase, lang: lang))")
+                Text("\(trip.t) | \(tripWhenText(phase, lang: lang))")
             }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text(next == nil ? trip.t : "\(L10n.t("today", lang)) \u{00B7} \(L10n.t("tripNext", lang))")
+                Text(next == nil ? trip.t : "\(L10n.t("today", lang)) | \(L10n.t("tripNext", lang))")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -91,7 +91,7 @@ struct TripTodayView: View {
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let next {
-                    Text("\(L10n.t("today", lang)) \u{00B7} \(L10n.t("tripNext", lang))")
+                    Text("\(L10n.t("today", lang)) | \(L10n.t("tripNext", lang))")
                         .font(Typo.text(10, .bold))
                         .foregroundStyle(Palette.on)
                         .lineLimit(1)
@@ -328,7 +328,7 @@ struct TripCountdownView: View {
             }
             .widgetAccentable()
         case .accessoryInline:
-            Text("\(trip.t) \u{00B7} \(tripWhenText(phase, lang: lang))")
+            Text("\(trip.t) | \(tripWhenText(phase, lang: lang))")
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 Text(trip.t)

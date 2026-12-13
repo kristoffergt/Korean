@@ -215,7 +215,7 @@ struct StudyView: View {
                         .gaugeStyle(.accessoryLinearCapacity)
                 }
             case .accessoryInline:
-                Text("\(Clock.duration(hours: hours, lang: lang)) \u{00B7} \(left)")
+                Text("\(Clock.duration(hours: hours, lang: lang)) | \(left)")
             default:
                 VStack(alignment: .leading, spacing: 5) {
                     Text(L10n.t("studied", lang))

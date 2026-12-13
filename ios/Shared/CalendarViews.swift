@@ -326,7 +326,7 @@ struct UpNextView: View {
 
     @ViewBuilder private func inline(_ snapshot: Snapshot) -> some View {
         if let pair = next(snapshot) {
-            Text("\(when(pair, lang: snapshot.lang)) \u{00B7} \(pair.item.title)")
+            Text("\(when(pair, lang: snapshot.lang)) | \(pair.item.title)")
         } else {
             Text(L10n.t("nothingNext", snapshot.lang))
         }
