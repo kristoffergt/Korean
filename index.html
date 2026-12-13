@@ -79657,15 +79657,34 @@ function ypDetectPdf(pages) {
     if (n < 5) return 'imageOnly';
     var t = ypPageText(pages);
     var spaced = (pages || []).map(function (p) { return (p.items || []).map(function (i) { return i.str; }).join(' '); }).join('\n');
+    // LearnUs's My Courses page printed to a PDF (12 Dec, his file), in
+    // English or Korean: LearnUs and course codes. Chrome stores the text in
+    // pieces ("ISB" "6009" "." "01"), so the codes are counted with the
+    // spaces taken out.
+    var squeezed = spaced.replace(/\s+/g, '');
+    if (/learnus/i.test(squeezed) && (squeezed.match(/\([A-Za-z]{3}\d{4}\.\d{2}-?\d{0,2}\)/g) || []).length >= 1) return 'learnusTable';
     if (/성적증명서/.test(t) || (/교과목명/.test(t) && /(전|후)반기/.test(t))) return 'transcriptKo';
     if (/학정번호|교과목명/.test(t) && /학기/.test(t)) return 'gradeReport';
-    // LearnUs's My Courses page printed to a PDF (12 Dec, his file): the
-    // same table as the screenshot, with its text.
-    if (/learnus/i.test(spaced) && /Course\s*name/i.test(spaced) && /\bSemester\b/.test(spaced)) return 'learnusTable';
     if (/Course\s*Schedule/i.test(spaced) || /COURSE\s*No/i.test(spaced)) return 'listing';
     if (/TITLE\s*OF\s*COURSE/i.test(spaced) && /TRANSCRIPT/i.test(spaced)) return 'transcript';
     return 'unknown';
   } catch (e) { return 'unknown'; }
+}
+
+/* PDF lines whose words are pieces that touch ("ISB" "6009" "." "01", or
+   학기 letter by letter), joined back into the words they are: a piece that
+   starts within a sliver of the last one's end joins it without a space. */
+function ypJoinTouching(lines) {
+  return (lines || []).map(function (l) {
+    var out = [];
+    (l.words || []).forEach(function (w) {
+      var prev = out[out.length - 1], h = (w.y1 - w.y0) || 10;
+      if (prev && w.x0 - prev.x1 <= h * 0.12 && w.x0 >= prev.x0) {
+        prev.text += w.text; prev.x1 = Math.max(prev.x1, w.x1); prev.y0 = Math.min(prev.y0, w.y0); prev.y1 = Math.max(prev.y1, w.y1);
+      } else out.push({ text: w.text, x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1, conf: w.conf });
+    });
+    return Object.assign({}, l, { words: out });
+  });
 }
 
 /* A text PDF transcript (if one ever comes) -> OCR-shaped lines so ypParseTranscriptOcr can read it. */
@@ -80378,7 +80397,7 @@ function ypParseLearnUsOcr(lines, imgWidth) {
    English reading turns into a digit and noise, so the digit decides; a row
    whose semester or year cannot be read gets none, and the review asks. The
    table says nothing about TA, so every row comes in as a student's. */
-function ypParseLearnUsTableOcr(lines, imgWidth) {
+function ypParseLearnUsTableOcr(lines, imgWidth, opts) {
   var res = ypResult();
   try {
     var rows = ypOcrRows(lines, 2.5);
@@ -80400,21 +80419,24 @@ function ypParseLearnUsTableOcr(lines, imgWidth) {
       return { segs: left.concat([{ words: words, text: text, x0: words.length ? words[0].x0 : 0 }]) };
     };
     rows.forEach(function (r0) {
-      if (/course\s*name/i.test(r0.text) || /^\s*year\b/i.test(r0.text)) { buf = []; return; }
+      if (/course\s*name|강좌\s*명|과목\s*명/i.test(r0.text) || /^\s*(year|연도|년도)/i.test(r0.text)) { buf = []; return; }
       var hasCode = r0.segs.some(function (s) { var m = s.text.match(titleRe); return m && ypFixCode(m[1]); });
       var last = buf[buf.length - 1];
       if (last && r0.y0 - last.y1 > Math.max(last.h, r0.h) * 1.6) buf = [];
+      var rowYear = r0.segs.some(function (s) { return /^\s*20\d{2}\b/.test(s.text); });
       if (!hasCode) {
-        // A row may start a wrapped course when it has the year or the
-        // badge; after that, any row with words carries on. Anything else
-        // (a page's own header, the code's lone tail "00)") ends the wait.
-        var starts = r0.segs.some(function (s) { return /^\s*20\d{2}\b/.test(s.text); }) || /\b(Regular|Grad|Audit\w*)\b/i.test(r0.text);
+        // Any row with words or a year waits for a code below it; anything
+        // else (the code's lone tail "00)") ends the wait. No badge or
+        // heading words are needed, so LearnUs in any language reads alike.
         if (/^[\s\d\uAC00-\uD7A3]+$/.test(r0.text) && /\b20\d{2}\b/.test(r0.text)) yearRows.push({ y: (r0.y0 + r0.y1) / 2, h: r0.h, text: r0.text });
-        if (starts || (buf.length && /[A-Za-z]{2,}/.test(r0.text))) buf.push(r0); else buf = [];
+        if (rowYear || /[A-Za-z\u00C0-\u024F\uAC00-\uD7A3]{2,}/.test(r0.text)) buf.push(r0); else buf = [];
         return;
       }
-      var r = buf.length ? joinRows(buf.concat([r0])) : r0;
-      var ry0 = buf.length ? buf[0].y0 : r0.y0, ry1 = r0.y1, rh = r0.h;
+      // A row with its own year is whole, and the rows waiting above it are
+      // a heading; a code row without one finishes the course above.
+      var joined = buf.length && !rowYear;
+      var r = joined ? joinRows(buf.concat([r0])) : r0;
+      var ry0 = joined ? buf[0].y0 : r0.y0, ry1 = r0.y1, rh = r0.h;
       buf = [];
       var ti = -1, tm = null;
       r.segs.forEach(function (s, i) { if (ti < 0) { var m = s.text.match(titleRe); if (m && ypFixCode(m[1])) { ti = i; tm = m; } } });
@@ -80459,7 +80481,7 @@ function ypParseLearnUsTableOcr(lines, imgWidth) {
       var tt = ypClean(ws.map(function (w) { return w.text; }).join(' '));
       var bi = tt.search(titleRe);
       var title = bi > 0 ? tt.slice(0, bi) : tt.replace(/\(.*$/, '');
-      title = title.replace(/^(\|?\s*(Regular|Grad|Audit\w*)\s*\|?\s*)+/i, '');
+      title = title.replace(/^(\|?\s*(Regular|Grad|Audit\w*|정규|청강|비정규)\s*\|?\s*)+/i, '');
       // No clean column to go by: a first word with brackets, digits or
       // symbols in it is badge noise ("[E-OIETE"); a hyphen or a full stop is
       // not ("Non-Government", "Intro.").
@@ -80469,9 +80491,25 @@ function ypParseLearnUsTableOcr(lines, imgWidth) {
       if (!rec.term || !rec.year) rec.termGuessed = true;
       res.records.push(rec);
     });
+    if (!(opts && opts.keepBadge)) ypLuStripBadge(res.records);
     if (!res.records.length) res.warnings.push('No LearnUs course rows found');
   } catch (e) { res.warnings.push('LearnUs table parse failed: ' + (e && e.message)); }
   return res;
+}
+
+// The badge before each title in whatever language LearnUs is set to (12
+// Dec: "There may also be other language labels, but the form will always be
+// the same"): a first word that starts most rows is the badge, not the
+// course's name. Twice, for a second badge. Run again over all pages of a PDF.
+function ypLuStripBadge(records) {
+  for (var pass = 0; pass < 2 && records.length >= 3; pass++) {
+    var firsts = {};
+    records.forEach(function (r) { var w = (r.title || '').split(' ')[0]; if (w && (r.title || '').indexOf(' ') > 0) firsts[w] = (firsts[w] || 0) + 1; });
+    var top = Object.keys(firsts).sort(function (a, b) { return firsts[b] - firsts[a]; })[0];
+    if (!top || firsts[top] < records.length * 0.6 || top.length > 14) break;
+    records.forEach(function (r) { if (r.title && r.title.split(' ')[0] === top && r.title.indexOf(' ') > 0) r.title = r.title.slice(top.length).trim(); });
+  }
+  return records;
 }
 
 function ypLuProf(s) {
@@ -83046,7 +83084,10 @@ async function impReadFile(file){
       if(kind === 'gradeReport'){ res = ypParseGradeReport(pages); source = 'grades'; }
       else if(kind === 'learnusTable'){
         res = ypResult();
-        pages.forEach(p=>{ res.records.push(...ypParseLearnUsTableOcr(ypPdfToLines(p), (p.width || 595) * 4).records); });
+        // Each page keeps its badge words, and they come off over all pages
+        // at once (a last page with two rows could not tell its badge alone).
+        pages.forEach(p=>{ res.records.push(...ypParseLearnUsTableOcr(ypJoinTouching(ypPdfToLines(p)), (p.width || 595) * 4, { keepBadge: true }).records); });
+        ypLuStripBadge(res.records);
         source = 'learnusTable';
       }
       else if(kind === 'transcriptKo'){
@@ -83054,7 +83095,7 @@ async function impReadFile(file){
         // are there to read, page by page.
         res = ypResult();
         pages.forEach(p=>{
-          const one = ypKoApplyTerms(ypParseKoTranscriptOcr(ypPdfToLines(p), (p.width || 595) * 4), []);
+          const one = ypKoApplyTerms(ypParseKoTranscriptOcr(ypJoinTouching(ypPdfToLines(p)), (p.width || 595) * 4), []);
           res.records.push(...one.records);
         });
         source = 'transcript';
@@ -83150,6 +83191,7 @@ async function impReadFile(file){
 }
 function renderImpReview(){
   if(!impState) return;
+  impSay('');
   const mine = clMine();
   const recs = impState.records.map(impEnrich);
   const needsSem = impState.records.some(r=> !(r.year && CL_TERM_NUM[r.term]));
