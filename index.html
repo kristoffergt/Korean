@@ -82522,18 +82522,27 @@ function trItems(){
     const rec = g[c.id] || {};
     const grade = rec.grade || null;
     const projected = rec.projected || null;
-    const pending = !grade || grade === 'I';
+    // A semester whose final exams are over on the GSIS academic calendar is
+    // finished (13 Dec: imported courses all said "Projected", so the major
+    // and minor stayed empty): a course from it with no grade counts as done
+    // and its credits as earned, outside the average. Read from the dates
+    // each time, so courses imported before this get it too.
+    const term = sm ? ['', 'spring', 'summer', 'fall', 'winter'][sm.sm] : null;
+    const semEnd = sm && term ? clSemDates(sm.y, term).end : c.end_date;
+    const ended = !!semEnd && semEnd < todayStr();
+    const ungraded = !grade && ended;
+    const pending = (!grade && !ended) || grade === 'I';
     const counts_as = rec.counts_as && TR_SUBS.includes(rec.counts_as) ? rec.counts_as : null;
     return {
-      c, sm, l, codes, subs, grade, projected, counts_as, pending,
+      c, sm, l, codes, subs, grade, projected, counts_as, pending, ungraded,
       credits: rec.credits == null ? 3 : rec.credits,
       // Choices for "Counts as": the subfields it is listed under, or any
       // subfield for a course no course list knows.
       choices: l ? subs : TR_SUBS,
       // What it can count for in the major/minor sums.
       opts: l ? subs : (counts_as ? [counts_as] : []),
-      done: !!grade && grade !== 'I' && !TR_NO_PASS.includes(grade),
-      live: (!!grade && grade !== 'I' && !TR_NO_PASS.includes(grade)) || (pending && !TR_NO_PASS.includes(projected)),
+      done: (!!grade && grade !== 'I' && !TR_NO_PASS.includes(grade)) || ungraded,
+      live: (!!grade && grade !== 'I' && !TR_NO_PASS.includes(grade)) || ungraded || (pending && !TR_NO_PASS.includes(projected)),
     };
   });
 }
@@ -82543,7 +82552,7 @@ function trGpa(items, useProjected){
   let pts = 0, cr = 0, earned = 0;
   items.forEach(it=>{
     const g = !it.pending ? it.grade : (useProjected ? it.projected : null);
-    if(!g) return;
+    if(!g){ if(it.ungraded) earned += it.credits; return; }
     if(TR_POINTS[g] !== undefined){ pts += TR_POINTS[g] * it.credits; cr += it.credits; }
     if((TR_POINTS[g] !== undefined && g !== 'F') || g === 'P') earned += it.credits;
   });
@@ -82836,7 +82845,7 @@ function renderTranscript(){
       const showCounts = it.choices.length > 1;
       const primary = it.pending
         ? `<select class="tr-sel tr-projected${it.projected ? ' set' : ''}" data-tr-focus="p${escapeHtml(id)}" aria-label="${escapeHtml(t('trProjected'))}">${trGradeOpts(it.projected, 'trProjected')}</select>`
-        : `<select class="tr-sel tr-grade" data-tr-focus="g${escapeHtml(id)}" aria-label="${escapeHtml(t('trGrade'))}">${trGradeOpts(it.grade, 'trNoGrade')}</select>`;
+        : `<select class="tr-sel tr-grade" data-tr-focus="g${escapeHtml(id)}" aria-label="${escapeHtml(t('trGrade'))}">${trGradeOpts(it.grade, it.ungraded ? 'trGrade' : 'trNoGrade')}</select>`;
       const pick = trSelecting ? `<input type="checkbox" class="tr-pick" id="trp-${escapeHtml(id)}" data-id="${escapeHtml(id)}"${trPicked.has(id) ? ' checked' : ''}>` : '';
       html += `<div class="tr-row${more && !trSelecting ? ' more' : ''}${trSelecting ? ' picking' : ' sw-row'}" data-id="${escapeHtml(id)}"${trSelecting ? '' : ` data-sw-key="tr:${escapeHtml(id)}"`}>${pick}<${trSelecting ? `label for="trp-${escapeHtml(id)}"` : 'div'} class="tr-main"><div class="cl-title">${escapeHtml(it.c.title)}</div>`
         + `<div class="cl-sub">${code ? `<span class="cl-code">${escapeHtml(code)}</span>` : ''}${chips ? `<span class="cl-fields tr-chips">${chips}</span>` : ''}<span>${escapeHtml(tCount('trCreditsN', it.credits))}</span></div></${trSelecting ? 'label' : 'div'}>`
