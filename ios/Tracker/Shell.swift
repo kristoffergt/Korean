@@ -36,6 +36,12 @@ final class Shell: NSObject {
     /// The page has something over everything (a dialog, a settings page):
     /// the bar steps aside for it, as the page's own bar did.
     var barHidden = false
+    /// Scrolled down the page: the bar gives way to a small pill naming the
+    /// open tab (the page's own bar does the same in Safari). The bar itself
+    /// keeps its place and size and only fades: scaling it with the page hung
+    /// the whole app on 18 Nov. The page says when (one message each time the
+    /// scroll turns), never while it scrolls.
+    var barMini = false
     var phase: Phase = .loading
     /// Hidden until the page has drawn itself in its own theme, so a dark
     /// page never flashes light.
@@ -198,6 +204,9 @@ final class Shell: NSObject {
         case "chrome":
             let hide = data["barHidden"] as? Bool ?? false
             if hide != barHidden { barHidden = hide }
+        case "barMini":
+            let mini = data["on"] as? Bool ?? false
+            if mini != barMini { barMini = mini }
         case "haptic":
             Haptics.play(data["style"] as? String ?? "light")
         case "oauth":
@@ -304,6 +313,13 @@ final class Shell: NSObject {
         controller.present(animated: true) { [weak self] _, _, _ in
             self?.send("printed")
         }
+    }
+
+    /// The pill pressed: the bar comes back, and the page hears so (it treats
+    /// it as a press on its own bar).
+    func growBar() {
+        barMini = false
+        send("barGrow")
     }
 
     /// A tab pressed in the bar. The one already open again: the page goes

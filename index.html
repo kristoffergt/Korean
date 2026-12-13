@@ -27716,8 +27716,9 @@ async function appHello(){
   appPost('hello', { version: 1, theme: appThemePayload(), lang: currentLang, tabs, active: activeTab, barHidden: !!appChromeHidden });
 }
 function appReceive(type, data){
-  if(type === 'tab' || type === 'reselect'){
-    // A press on the bar brings it back to full size, as touching the dock does.
+  if(type === 'tab' || type === 'reselect' || type === 'barGrow'){
+    // A press on the bar brings it back to full size, as touching the dock does
+    // (barGrow: the app's small pill was pressed).
     const dock = document.getElementById('tabDock');
     if(dock){ dockScrollRun = 0; dockAimK(dock, 1); }
   }
@@ -38609,7 +38610,12 @@ function dockTick(dock, t){
 }
 function dockAimK(dock, target){
   if(target === dockKTarget && dockK === dockKTarget) return;
+  const turned = target !== dockKTarget;
   dockKTarget = target;
+  // In the iPhone app its own bar becomes the pill (Shell.barMini): one
+  // message when the scroll turns, nothing per frame (a stream of scale
+  // values to the app's bar hung the app on 18 Nov).
+  if(turned && IN_APP) appPost('barMini', { on: target === 0 });
   // A reader who has asked for less motion gets the two states and no travel
   // between them: the shrink is here to give the page room, which is useful
   // either way, and it is the MOTION that was opted out of.

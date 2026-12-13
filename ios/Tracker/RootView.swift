@@ -18,15 +18,26 @@ struct RootView: View {
                 WebHost(webView: shell.webView)
                     .ignoresSafeArea()
                 if !shell.tabs.isEmpty {
+                    // Faded, never scaled or moved, while the pill stands in
+                    // for it: its size and the room it reports stay the same.
                     SystemTabBar(shell: shell)
                         .ignoresSafeArea(edges: .bottom)
+                        .opacity(shell.barMini ? 0 : 1)
+                        .allowsHitTesting(!shell.barMini)
                         .offset(y: shell.barHidden ? 160 : 0)
                         .opacity(shell.barHidden ? 0 : 1)
                         .allowsHitTesting(!shell.barHidden)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
+                    if shell.barMini, !shell.barHidden,
+                       let tab = shell.tabs.first(where: { $0.key == shell.selected }) {
+                        MiniBar(tab: tab, ink: shell.ink) { shell.growBar() }
+                            .padding(.bottom, 2)
+                            .transition(.scale(scale: 0.55, anchor: .bottom).combined(with: .opacity))
+                    }
                 }
             }
             .animation(.easeInOut(duration: 0.22), value: shell.barHidden)
+            .animation(.spring(duration: 0.34, bounce: 0.12), value: shell.barMini)
             .animation(.easeInOut(duration: 0.22), value: shell.tabs.isEmpty)
             .opacity(shell.shown ? 1 : 0)
             if shell.phase == .offline {
@@ -105,6 +116,53 @@ struct SystemTabBar: UIViewRepresentable {
         func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
             guard item.tag >= 0, item.tag < keys.count else { return }
             shell.pick(keys[item.tag])
+        }
+    }
+}
+
+/// The small pill the bar becomes while the page is scrolled down: the open
+/// tab's mark and name (under More, the page it is on), on glass. A press
+/// brings the bar back.
+struct MiniBar: View {
+    let tab: ShellTab
+    let ink: UIColor
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                if let image = tab.iconOn ?? tab.icon {
+                    Image(uiImage: image)
+                        .renderingMode(image.renderingMode == .alwaysTemplate ? .template : .original)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 19, height: 19)
+                }
+                Text(tab.label)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(Color(uiColor: ink))
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+            .modifier(MiniBarGlass())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.label)
+    }
+}
+
+/// Liquid Glass where the phone has it, the system material before.
+struct MiniBarGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
+                .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         }
     }
 }

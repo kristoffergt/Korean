@@ -7,8 +7,11 @@ only a native app can:
 - **The system's tab bar**, following the page's tabs (which are shown, their
   names, their marks, the language and the theme). The page's own floating
   bar is not drawn inside the app. Pressing the open tab again scrolls the
-  page to its top. It keeps one size while the page scrolls (shrinking it
-  with the page hung the app on a real iPhone). The bar steps aside while a
+  page to its top. It is never scaled (shrinking it with the page hung the
+  app on a real iPhone): scrolled down, it fades out and a small glass pill
+  with the open tab's mark and name stands in for it (`MiniBar`, from the
+  page's `barMini` message, one per change of direction); pressing the pill
+  brings the bar back (`barGrow` to the page). The bar steps aside while a
   dialog, the settings pages, the notifications page or the full-size chat
   cover the page.
 - **Google sign-in** in the system's sign-in sheet (Google refuses to sign in
