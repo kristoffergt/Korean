@@ -25292,6 +25292,9 @@ function applyLanguage(lang){
   renderSplitBars();
   if(IN_APP){ appSendLang(); appSendTabs(); renderAppSettingsRows(); appSyncSoon(); }
   else renderWidgetGuide();
+  // Food names each dish in the reader's language, so a new language reads the menus again.
+  const foodSec = document.getElementById('yonseiFoodSection');
+  if(foodSec && !foodSec.classList.contains('hidden') && typeof openFood === 'function') openFood();
 }
 /* ---------- AUTH ---------- */
 function setAuthMode(mode){
@@ -85255,13 +85258,18 @@ function foodFlash(key){
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   el.classList.remove('food-flash'); void el.offsetWidth; el.classList.add('food-flash');
 }
-var foodData = null, foodDay = null, foodLoading = false, foodFailed = false;
+var foodData = null, foodDataLang = null, foodDay = null, foodLoading = false, foodFailed = false;
 function foodSeoulToday(){ return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
-function foodCached(){
-  try { const c = JSON.parse(localStorage.getItem(FOOD_CACHE_KEY) || 'null'); return c && c.data && Array.isArray(c.data.days) ? c : null; } catch(e){ return null; }
+// One copy per language: the function names each dish in the language asked
+// for (Welcome Korea's menu dictionary, then its translator, then Yonsei's
+// own English; see the function's header).
+function foodCached(lang){
+  try { const c = JSON.parse(localStorage.getItem(FOOD_CACHE_KEY + ':' + lang) || 'null'); return c && c.data && Array.isArray(c.data.days) ? c : null; } catch(e){ return null; }
 }
 async function openFood(){
-  const c = foodCached();
+  const lang = currentLang;
+  if(foodDataLang !== lang){ foodData = null; foodDataLang = lang; }
+  const c = foodCached(lang);
   const today = foodSeoulToday();
   const sameWeek = c && c.data.days.some(d=> d.date === today);
   if(c && sameWeek){ foodData = c.data; renderFood(); }
@@ -85270,12 +85278,13 @@ async function openFood(){
   foodLoading = true; foodFailed = false;
   if(!foodData) renderFood();
   try {
-    const res = await fetch(SUPABASE_URL + '/functions/v1/yonsei-menu');
+    const res = await fetch(SUPABASE_URL + '/functions/v1/yonsei-menu?lang=' + encodeURIComponent(lang));
     if(!res.ok) throw new Error('status ' + res.status);
     const data = await res.json();
     if(!data || !Array.isArray(data.days)) throw new Error('shape');
-    foodData = data;
-    try { localStorage.setItem(FOOD_CACHE_KEY, JSON.stringify({ at: Date.now(), data })); } catch(e){}
+    try { localStorage.setItem(FOOD_CACHE_KEY + ':' + lang, JSON.stringify({ at: Date.now(), data })); } catch(e){}
+    // The language may have changed while this was on its way.
+    if(lang === currentLang){ foodData = data; foodDataLang = lang; }
   } catch(e){
     foodFailed = !foodData;
   }
@@ -85292,12 +85301,16 @@ function foodMeals(m){
   return ['foodBreakfast', 'foodLunch', 'foodDinner'].filter((k, i)=> m[i] === 'O')
     .map(k=> `<span class="food-meal">${escapeHtml(t(k))}</span>`).join('');
 }
-// Korean first and English on the next line: whichever the reader reads comes
-// first, the other under it.
+// The dish in the reader's language first (it.t, from the function), the
+// Korean under it; a Korean reader gets the Korean first and Yonsei's English
+// under it.
 function foodItemHtml(it, lineMeals){
-  const [ko, en] = String(it.name || '').split('\n');
-  const main = currentLang === 'ko' || !en ? ko : en;
-  const alt = currentLang === 'ko' ? en : (en ? ko : '');
+  const parts = String(it.name || '').split('\n');
+  const ko = it.ko != null ? it.ko : parts[0];
+  const en = it.en != null ? it.en : (parts[1] || '');
+  const main = currentLang === 'ko' ? (ko || en) : (it.t || en || ko);
+  let alt = currentLang === 'ko' ? (ko ? en : '') : (main !== ko ? ko : '');
+  if(alt === main) alt = '';
   const price = foodPrice(it.price);
   return `<div class="food-item"><div class="food-item-name">${escapeHtml(main)}${alt ? `<span class="food-item-alt">${escapeHtml(alt)}</span>` : ''}</div>`
     + `<div class="food-item-side">${lineMeals ? '' : foodMeals(it.meals)}${price ? `<span>${escapeHtml(price)}</span>` : ''}</div></div>`;
@@ -85333,7 +85346,7 @@ function renderFood(){
         // When every dish on a line is served at the same meals, the meal
         // shows once beside the line's name instead of on every dish.
         const same = l.items.every(it=> it.meals === l.items[0].meals) ? foodMeals(l.items[0].meals) : '';
-        return `<div class="food-line"><div class="food-line-name">${escapeHtml(l.name)}${same ? ' ' + same : ''}</div>${l.items.map(it=> foodItemHtml(it, !!same)).join('')}</div>`;
+        return `<div class="food-line"><div class="food-line-name">${escapeHtml(currentLang !== 'ko' && l.t ? l.t : l.name)}${same ? ' ' + same : ''}</div>${l.items.map(it=> foodItemHtml(it, !!same)).join('')}</div>`;
       }).join('')
       + '</div>';
   }).join('') + other;
