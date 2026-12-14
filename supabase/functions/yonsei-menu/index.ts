@@ -159,10 +159,15 @@ function readLocal(key: string): Reading {
 // Welcome Korea's answers, per language and line, kept a week (a menu runs a
 // week); null answers are asked again after six hours.
 const remote = new Map<string, { at: number; said: string | null; from: string | null; dish: string | null }>();
+// While the endpoint is not there yet (404 before Welcome Korea's deploy, 503
+// without its key, 401, 429), nothing is stored and it is asked again only
+// after ten minutes.
+let remoteDownUntil = 0;
 async function readRemote(keys: string[], lang: string): Promise<void> {
   const key = Deno.env.get("MENU_SHARE_KEY") || "";
   if (!key || lang === "ko") return;
   const now = Date.now();
+  if (now < remoteDownUntil) return;
   const want = [...new Set(keys)].filter((k) => {
     const hit = remote.get(lang + "|" + k);
     return !hit || now - hit.at > (hit.said ? 7 * 864e5 : 6 * 3600e3);
@@ -176,7 +181,11 @@ async function readRemote(keys: string[], lang: string): Promise<void> {
         body: JSON.stringify({ lines: batch, to: lang }),
         signal: AbortSignal.timeout(12000),
       });
-      if (!res.ok) { console.error("yonsei-menu welcomekorea", res.status); return; }
+      if (!res.ok) {
+        console.error("yonsei-menu welcomekorea", res.status);
+        remoteDownUntil = Date.now() + 10 * 60 * 1000;
+        return;
+      }
       const body = await res.json();
       for (const l of (body?.lines || []) as { text?: string; said?: string; from?: string; dish?: string }[]) {
         if (!l || typeof l.text !== "string") continue;
@@ -185,6 +194,7 @@ async function readRemote(keys: string[], lang: string): Promise<void> {
       if (body?.limited) return;
     } catch (e) {
       console.error("yonsei-menu welcomekorea", e);
+      remoteDownUntil = Date.now() + 10 * 60 * 1000;
       return;
     }
   }

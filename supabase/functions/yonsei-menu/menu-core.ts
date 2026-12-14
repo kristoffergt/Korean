@@ -1,4 +1,4 @@
-// Welcome Korea's menu reader, bundle 1.26a6b1ce3b49. Copied as it is from welcomekorea.org's
+// Welcome Korea's menu reader, bundle 2.536d10f90929. Copied as it is from welcomekorea.org's
 // lib/dishes/menuCore.ts by scripts/export-menu-bundle.mjs: do not edit here, take a new bundle instead.
 /* THE MENU READER ITSELF, ONE FILE THAT IMPORTS NOTHING (item 68, 15 Dec: his
    "kristoffergt.com keeps its own copy ... and we just parallel update them").
@@ -29,7 +29,7 @@
    MENU_CORE_VERSION goes up whenever what this file does changes, so the
    bundle's version changes with it. */
 
-export const MENU_CORE_VERSION = 1;
+export const MENU_CORE_VERSION = 2;
 
 /** A name in every language the dictionary holds, Korean included. */
 export type Names = Record<string, string>;
@@ -534,6 +534,36 @@ export function createMenuReader<D extends CoreDish, W extends CoreWord>(dict: M
     const cooked = rest.length > 1 ? rest.filter((p) => roleOf(p) === "cooked") : [];
     const extra = rest.length > 1 ? rest.filter((p) => roleOf(p) === "extra") : [];
     rest = rest.filter((p) => !cooked.includes(p) && !extra.includes(p));
+    // A plain noun standing before another (계란 탕, egg soup) is a modifier
+    // that German and Danish write INTO the noun (Ei-Suppe, ægsuppe), and
+    // French and Spanish after "de" (soupe d’œuf, sopa de huevo). The
+    // dictionary marks a noun by the capital its German name has, and an
+    // adjective (frisch, gewürzt), a phrase or a role word by the lack of one.
+    const noun = (p: Part<D>) => (p.kind === "unknown" ? !/\s/.test(word(p)) : p.kind !== "brand" && !p.role && /^[A-ZÄÖÜ][^\s(),/]*$/.test(p.names.de ?? ""));
+    const made = (w: string): Part<D> => ({ kind: "term", names: { [lang]: w }, len: 0, cost: 0, ko: "" });
+    if (lang === "de" || lang === "da") {
+      let k = rest.length;
+      while (k > 0 && noun(rest[k - 1])) k--;
+      // Not when one word is inside its neighbour (Hähnchen, Hähnchenstreifen): the line says it twice already.
+      const twice = (a: Part<D>, b: Part<D>) => {
+        const [x, y] = [word(a).toLowerCase(), word(b).toLowerCase()].sort((m, n) => m.length - n.length);
+        return y.includes(x);
+      };
+      if (rest.length - k >= 2 && !rest.slice(k + 1).some((x, i) => twice(rest[k + i], x))) {
+        const run = rest.slice(k);
+        const w = run.map(word);
+        // Danish closes a compound (ægsuppe) but hyphenates a name it does not know (Jeopsi-bulgogi).
+        const glue = lang === "da" && run.every((x) => x.kind !== "unknown") ? "" : "-";
+        rest = [...rest.slice(0, k), made(lang === "de" ? w.join("-") : w[0] + w.slice(1).map((x) => glue + x.toLowerCase()).join(""))];
+      }
+    } else if (lang === "fr" || lang === "es") {
+      const body = [...rest].reverse();
+      if (body.length >= 2 && noun(body[0]) && noun(body[1]) && body[0].kind !== "unknown" && body[1].kind !== "unknown") {
+        const next = inner(word(body[1]), lang);
+        const de = lang === "fr" && /^[aeiouyàâéèêëîïôœùû]/i.test(next) ? "d’" : "de ";
+        rest = [made(`${word(body[0])} ${de}${next}`), ...body.slice(2)].reverse();
+      }
+    }
     let order: Part<D>[];
     if (lang === "vi") {
       const body = [...rest].reverse();
