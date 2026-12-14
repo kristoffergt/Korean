@@ -7925,6 +7925,8 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 .dk-head{position:absolute;display:flex;flex-direction:column;justify-content:flex-end;}
 .dk-month{font-size:26px;font-weight:700;letter-spacing:.2px;text-shadow:var(--dk-shadow);padding:0 6px 4px;}
 .dk-dows{display:grid;grid-template-columns:repeat(7,1fr);}
+.dk-side{align-items:flex-end;justify-content:flex-start;padding-top:10px;text-align:right;}
+.dk-dow-in{font-size:10px;font-weight:600;color:var(--dk-soft);margin-right:5px;}
 .dk-dow{font-size:11px;font-weight:600;color:var(--dk-soft);text-shadow:var(--dk-shadow);padding:0 8px 4px;}
 .dk-cell{position:absolute;box-sizing:border-box;padding:3px;}
 .dk-box{position:absolute;inset:3px;border-radius:10px;background:var(--dk-panel);border:1px solid var(--dk-line);
@@ -52880,11 +52882,11 @@ function deskReadGridFromQuery(){
     const q = new URLSearchParams(location.search);
     const n = (k, d)=>{ const v = parseFloat(q.get(k)); return isFinite(v) ? v : d; };
     if(!q.get('slot')) return null;
-    return { slot: n('slot', 108), cols: n('cols', 1), rows: n('rows', 1), head: n('head', 108), x: n('x', 0), y: n('y', 0) };
+    return { sw: n('sw', n('slot', 112)), sh: n('sh', n('slot', 126)), cols: n('cols', 1), rows: n('rows', 1), head: n('head', 126), slotsY: n('slotsY', 0), x: n('x', 0), y: n('y', 0) };
   } catch(e){ return null; }
 }
 function deskSetGrid(g){
-  if(g && g.slot > 0) deskGrid = g;
+  if(g && (g.sw > 0 || g.slot > 0)) deskGrid = g;
   deskRender();
   return true;
 }
@@ -52911,9 +52913,15 @@ function deskRender(){
   if(DESK_VIEW !== 'calendar') return;
   const root = document.getElementById('deskCal');
   if(!root) return;
-  if(!deskGrid) deskGrid = deskReadGridFromQuery() || { slot: 108, cols: 1, rows: 1, head: 108, x: 24, y: 0 };
-  const g = deskGrid, cw = g.slot * g.cols, ch = g.slot * g.rows;
+  if(!deskGrid) deskGrid = deskReadGridFromQuery() || { sw: 112, sh: 126, cols: 1, rows: 1, head: 126, x: 10, y: 0 };
+  const g = deskGrid, sw = g.sw || g.slot, sh = g.sh || g.slot, cw = sw * g.cols, ch = sh * g.rows;
   const cal = deskMonthDays();
+  // With no slot row for the heading (a short screen), a month of fewer
+  // weeks still gives it one; otherwise the month's name goes beside the
+  // grid and the weekday letters into the first row of dates.
+  let head = g.head || 0;
+  if(!head && g.slotsY && (cal.weeks * g.rows + 1) <= g.slotsY) head = sh;
+  const side = !head;
   deskLastKey = todayStr();
   const signed = deskSignedIn();
   const loading = signed && !deskDataReady();
@@ -52927,7 +52935,10 @@ function deskRender(){
   deskFiles.forEach(f=> (files[f.date] = files[f.date] || []).push(f.name));
   const lineH = 16, room = Math.max(1, Math.floor((ch - 6 - 10 - 20) / lineH));
   const monthName = capFirst(new Date(cal.y, cal.m, 1).toLocaleDateString(appLocale(), { month: 'long', year: 'numeric' }));
-  let html = `<div class="dk-head" style="left:${g.x}px;top:${g.y}px;width:${cw * 7}px;height:${g.head}px"><div class="dk-month">${escapeHtml(monthName)}</div><div class="dk-dows">${weekdayInitials().map(d=> `<div class="dk-dow">${escapeHtml(d)}</div>`).join('')}</div></div>`;
+  let html = side
+    ? (g.x >= 150 ? `<div class="dk-head dk-side" style="left:0;top:${g.y}px;width:${g.x - 12}px;height:${ch}px"><div class="dk-month">${escapeHtml(monthName)}</div></div>` : '')
+    : `<div class="dk-head" style="left:${g.x}px;top:${g.y}px;width:${cw * 7}px;height:${head}px"><div class="dk-month">${escapeHtml(monthName)}</div><div class="dk-dows">${weekdayInitials().map(d=> `<div class="dk-dow">${escapeHtml(d)}</div>`).join('')}</div></div>`;
+  const dows = weekdayInitials();
   const today = todayStr();
   cal.days.forEach((d, i)=>{
     const col = i % 7, row = Math.floor(i / 7);
@@ -52950,7 +52961,8 @@ function deskRender(){
       body = items.slice(0, Math.max(0, room - 1)).join('') + `<div class="dk-more">+${items.length - Math.max(0, room - 1)}</div>`;
     } else body = items.join('');
     const cls = 'dk-cell' + (d.out ? ' out' : '') + (d.key === today ? ' today' : '') + (loading ? ' dk-skel' : '');
-    html += `<div class="${cls}" data-date="${d.key}" style="left:${g.x + col * cw}px;top:${g.y + g.head + row * ch}px;width:${cw}px;height:${ch}px"><div class="dk-box"><div class="dk-num">${d.day}</div>${body}</div></div>`;
+    const dow = side && row === 0 ? `<span class="dk-dow-in">${escapeHtml(dows[col])}</span>` : '';
+    html += `<div class="${cls}" data-date="${d.key}" style="left:${g.x + col * cw}px;top:${g.y + head + row * ch}px;width:${cw}px;height:${ch}px"><div class="dk-box"><div class="dk-num">${dow}${d.day}</div>${body}</div></div>`;
   });
   if(!signed) html += `<div class="dk-signin">${escapeHtml(t('deskSignIn'))}</div>`;
   root.innerHTML = html;

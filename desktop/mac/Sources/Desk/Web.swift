@@ -1,0 +1,104 @@
+import AppKit
+import WebKit
+
+/// The page's way to the app, on every page before its own scripts run. The
+/// page posts with `trackerDesk.post(type, data)`; the app calls the page's
+/// own functions (deskSetGrid, deskAdd, deskNoteSave ...) with
+/// callAsyncJavaScript, or sends `trackerDeskShell.receive({type, data})`.
+/// The iPhone app's bridge (`trackerNative`) is a different object, so
+/// nothing on the page that asks IN_APP changes on a Mac.
+enum Bridge {
+    static let handlerName = "desk"
+    static let version = 1
+    static var source: String {
+        """
+        (function () {
+          if (window.trackerDesk) return;
+          var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.\(handlerName);
+          if (!h) return;
+          function post(type, data) {
+            try { h.postMessage({ type: String(type), data: data == null ? {} : JSON.parse(JSON.stringify(data)) }); } catch (e) {}
+          }
+          Object.defineProperty(window, 'trackerDesk', {
+            value: Object.freeze({ platform: 'mac', version: \(version), post: post }),
+            configurable: false, writable: false
+          });
+        })();
+        """
+    }
+}
+
+/// A web view's messages, without the content controller holding the owner.
+final class BridgeProxy: NSObject, WKScriptMessageHandler {
+    let onMessage: (String, [String: Any]) -> Void
+    init(_ onMessage: @escaping (String, [String: Any]) -> Void) { self.onMessage = onMessage }
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+        onMessage(type, body["data"] as? [String: Any] ?? [:])
+    }
+}
+
+@MainActor
+enum Web {
+    /// Both web views share the default (persistent) store, so a sign-in in
+    /// the normal window is the calendar's sign-in too, and it stays after a quit.
+    static func make(onMessage: @escaping (String, [String: Any]) -> Void) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = .default()
+        let ucc = WKUserContentController()
+        ucc.addUserScript(WKUserScript(source: Bridge.source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.add(BridgeProxy(onMessage), name: Bridge.handlerName)
+        cfg.userContentController = ucc
+        cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
+        let web = WKWebView(frame: .zero, configuration: cfg)
+        // Sign-in pages (Google, Apple) refuse what looks like an embedded view.
+        web.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+        web.uiDelegate = WebUI.shared
+        return web
+    }
+}
+
+/// alert/confirm and pop-up windows (Apple's and Google's sign-in) for every web view.
+@MainActor
+final class WebUI: NSObject, WKUIDelegate, NSWindowDelegate {
+    static let shared = WebUI()
+    private var popups: [NSWindow] = []
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let pop = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 680), configuration: configuration)
+        pop.customUserAgent = webView.customUserAgent
+        pop.uiDelegate = self
+        let w = NSWindow(contentRect: pop.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = pop
+        w.delegate = self
+        w.center()
+        w.makeKeyAndOrderFront(nil)
+        popups.append(w)
+        return pop
+    }
+    func webViewDidClose(_ webView: WKWebView) {
+        webView.window?.close()
+    }
+    func windowWillClose(_ notification: Notification) {
+        if let w = notification.object as? NSWindow { popups.removeAll { $0 === w } }
+    }
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = NSAlert()
+        a.messageText = message
+        NSApp.activate()
+        a.runModal()
+        completionHandler()
+    }
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = NSAlert()
+        a.messageText = message
+        a.addButton(withTitle: L("OK"))
+        a.addButton(withTitle: L("Cancel"))
+        NSApp.activate()
+        completionHandler(a.runModal() == .alertFirstButtonReturn)
+    }
+}
