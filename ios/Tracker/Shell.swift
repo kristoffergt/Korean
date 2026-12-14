@@ -236,6 +236,8 @@ final class Shell: NSObject {
             printPage(name: data["name"] as? String)
         case "brand":
             applyBrandIcon(data["brand"] as? String)
+        case "lockPhoto":
+            lockPhoto(data["action"] as? String)
         default:
             break
         }
@@ -251,6 +253,25 @@ final class Shell: NSObject {
             let app = UIApplication.shared
             guard app.supportsAlternateIcons, app.alternateIconName != want else { return }
             app.setAlternateIconName(want) { _ in }
+        }
+    }
+
+    /// The lock screen picture's photo, chosen here from Photos (the
+    /// Shortcuts action's own Photo field opens Files). "pick" shows the
+    /// picker, "clear" forgets the photo, "state" only asks. The answer is
+    /// always `lockPhoto {has}`; after "pick" also `picked` (false when the
+    /// picker was closed or the photo could not be read).
+    private func lockPhoto(_ action: String?) {
+        switch action {
+        case "pick":
+            LockPhoto.pick { [weak self] kept in
+                self?.send("lockPhoto", ["has": LockPhoto.exists, "picked": kept])
+            }
+        case "clear":
+            LockPhoto.clear()
+            send("lockPhoto", ["has": LockPhoto.exists])
+        default:
+            send("lockPhoto", ["has": LockPhoto.exists])
         }
     }
 

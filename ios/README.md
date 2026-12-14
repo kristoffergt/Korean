@@ -112,10 +112,13 @@ address in Supabase > Authentication > URL Configuration > Redirect URLs.
 In Shortcuts, Automation > New Automation > Time of Day, pick a time and
 Repeat Daily, Run Immediately, then add:
 
-1. Find Photos (or Select Photos) for the photo underneath, if you want one;
-   without one the picture is drawn on the site's soft green.
-2. Make Lock Screen Picture: the photo, a layout, the lists.
-3. Set Wallpaper Photo: the picture, on the Lock Screen of the wallpaper you
+1. Make Lock Screen Picture: a layout, the lists. Leave Photo empty: the
+   action then uses the photo chosen in the app (the page sends
+   `lockPhoto {action: "pick"}`, and the app shows the Photos picker and keeps
+   a screen-sized JPEG in the app group). Shortcuts' own Photo field opens
+   Files; a Find Photos action before it can still hand one in. With no photo
+   the picture is drawn on the site's soft green.
+2. Set Wallpaper Photo: the picture, on the Lock Screen of the wallpaper you
    use, with Show Preview and Crop to Subject turned off.
 
 The wallpaper is only as fresh as the last run, so make several automations

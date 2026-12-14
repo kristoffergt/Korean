@@ -1,5 +1,6 @@
 import AppIntents
 import ImageIO
+import PhotosUI
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -127,7 +128,10 @@ struct MakeLockScreenPicture: AppIntent {
 
     init() {}
 
-    /// On the main thread: SwiftUI draws the picture there.
+    /// On the main thread: SwiftUI draws the picture there. The photo is
+    /// the one handed in, else the one chosen in the app (`LockPhoto`), else
+    /// none. A photo that cannot be read leaves the picture without one
+    /// rather than failing the automation.
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
         let drawn = layout == .rotate ? LockTurns.next(from: rotation) : layout
@@ -138,11 +142,12 @@ struct MakeLockScreenPicture: AppIntent {
         case .phone: scheme = UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light
         }
         let lists = [firstList.kind, secondList.kind].compactMap { $0 }
-        guard let png = LockPicture.png(layout: drawn, snapshot: SharedStore.load(), photo: photo?.data,
-                                        scheme: scheme, widgetRow: widgetRow, lists: lists) else {
+        let background = LockPicture.background(from: photo)
+        guard let jpeg = LockPicture.jpeg(layout: drawn, snapshot: SharedStore.load(), photo: background,
+                                          scheme: scheme, widgetRow: widgetRow, lists: lists) else {
             throw LockPictureError.notDrawn
         }
-        return .result(value: IntentFile(data: png, filename: "lock-screen.png", type: .png))
+        return .result(value: IntentFile(data: jpeg, filename: "lock-screen.jpg", type: .jpeg))
     }
 }
 
@@ -189,7 +194,7 @@ struct LockPicture: View {
             ZStack(alignment: .topLeading) {
                 ground(geo.size)
                 VStack(spacing: 10) {
-                    panels(height: bottom - top)
+                    panels(height: bottom - top, width: geo.size.width)
                 }
                 .padding(.horizontal, 16)
                 .frame(width: geo.size.width, height: bottom - top)
@@ -212,10 +217,14 @@ struct LockPicture: View {
         }
     }
 
-    @ViewBuilder private func panels(height: CGFloat) -> some View {
+    @ViewBuilder private func panels(height: CGFloat, width: CGFloat) -> some View {
         let entry = DayEntry(date: now, snapshot: snapshot)
         let today = DayKey.of(now)
         let room = height - 10
+        // Two panels with two columns each split at the same place: half of
+        // what is left inside the panel (16 a side outside it, 13 inside)
+        // after the 1 point line and the 12 on each side of it.
+        let column = ((width - 2 * 16 - 2 * 13 - 25) / 2).rounded(.down)
         switch layout {
         case .weekDay:
             let first = min(150, (room * 0.38).rounded())
@@ -246,40 +255,70 @@ struct LockPicture: View {
                     DayView(entry: entry, size: .systemLarge)
                 }
                 Panel(height: room - first) {
-                    ListPair(snapshot: snapshot, lists: lists, today: today, height: room - first - 26)
+                    ListPair(snapshot: snapshot, lists: lists, today: today, height: room - first - 26, column: column)
                 }
             }
         case .monthLists, .rotate:
             if lists.isEmpty {
                 Panel(height: height) {
-                    MonthAndNext(snapshot: snapshot, now: now, height: height - 26)
+                    MonthAndNext(snapshot: snapshot, now: now, height: height - 26, column: column)
                 }
             } else {
                 let first = min(172, (room * 0.46).rounded())
                 Panel(height: first) {
-                    MonthAndNext(snapshot: snapshot, now: now, height: first - 26)
+                    MonthAndNext(snapshot: snapshot, now: now, height: first - 26, column: column)
                 }
                 Panel(height: room - first) {
-                    ListPair(snapshot: snapshot, lists: lists, today: today, height: room - first - 26)
+                    ListPair(snapshot: snapshot, lists: lists, today: today, height: room - first - 26, column: column)
                 }
             }
         }
     }
 
-    /// The picture as a PNG at this phone's screen size and scale.
+    /// The screen in points (portrait) and its scale.
     @MainActor
-    static func png(layout: LockLayout, snapshot: Snapshot?, photo: Data?, scheme: ColorScheme,
-                    widgetRow: Bool, lists: [ListKind], now: Date = Date()) -> Data? {
+    static var screen: (size: CGSize, scale: CGFloat) {
         let screen = UIScreen.main
-        let size = CGSize(width: min(screen.bounds.width, screen.bounds.height),
-                          height: max(screen.bounds.width, screen.bounds.height))
-        let scale = screen.scale
-        let background = photo.flatMap { image(from: $0, longest: max(size.width, size.height) * scale) }
+        return (CGSize(width: min(screen.bounds.width, screen.bounds.height),
+                       height: max(screen.bounds.width, screen.bounds.height)), screen.scale)
+    }
+
+    /// The photo for an automation run, read small: the one handed in (from
+    /// its file when Shortcuts gives one, so the whole photo never sits in
+    /// memory), else the one chosen in the app.
+    @MainActor
+    static func background(from file: IntentFile?) -> CGImage? {
+        let (size, scale) = screen
+        let pixels = CGSize(width: size.width * scale, height: size.height * scale)
+        if let file {
+            if let url = file.fileURL {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+                   let image = image(from: source, covering: pixels) {
+                    return image
+                }
+            }
+            if let source = CGImageSourceCreateWithData(file.data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+               let image = image(from: source, covering: pixels) {
+                return image
+            }
+        }
+        return LockPhoto.image(covering: pixels)
+    }
+
+    /// The picture as a JPEG at this phone's screen size and scale. A JPEG,
+    /// not a PNG: a PNG of a photo at a phone's full resolution is around
+    /// 10 MB to hand back to Shortcuts, the JPEG about a tenth of that.
+    @MainActor
+    static func jpeg(layout: LockLayout, snapshot: Snapshot?, photo: CGImage?, scheme: ColorScheme,
+                     widgetRow: Bool, lists: [ListKind], now: Date = Date()) -> Data? {
+        let (size, scale) = screen
         let picture = LockPicture(
             layout: layout,
             snapshot: snapshot,
             now: now,
-            photo: background,
+            photo: photo.map { UIImage(cgImage: $0) },
             widgetRow: widgetRow,
             lists: lists.reduce(into: [ListKind]()) { if !$0.contains($1) { $0.append($1) } }
         )
@@ -288,20 +327,33 @@ struct LockPicture: View {
         let renderer = ImageRenderer(content: picture)
         renderer.scale = scale
         renderer.proposedSize = ProposedViewSize(size)
+        renderer.isOpaque = true
         // The first picture a newly started app draws can come back empty
         // (seen on the simulator: the first of the samples was missing), and
         // a Shortcuts run is exactly that first picture. Each read of
-        // `uiImage` draws again.
+        // `cgImage` draws again.
         for _ in 0..<3 {
-            if let png = renderer.uiImage?.pngData() { return png }
+            if let image = renderer.cgImage, let data = jpegData(image) { return data }
         }
         return nil
+    }
+
+    nonisolated static func jpegData(_ image: CGImage, quality: CGFloat = 0.9) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
     #if DEBUG
     /// `-TRDrawLockPictures YES` at launch writes every layout, dark and
     /// light, drawn from the widgets' sample day, into the app's
-    /// Documents/LockPictures, for looking at them without Shortcuts.
+    /// Documents/LockPictures, for looking at them without Shortcuts. With a
+    /// Documents/lock-test-photo.jpg it also runs the Shortcuts action itself
+    /// with that photo handed in, then keeps it as the app's chosen photo
+    /// and runs it again with none handed in, and writes the memory used to
+    /// LockPictures/memory.txt.
     @MainActor
     static func drawSamples() {
         guard UserDefaults.standard.bool(forKey: "TRDrawLockPictures"),
@@ -311,26 +363,85 @@ struct LockPicture: View {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for layout in LockLayout.drawn {
             for (name, scheme) in [("dark", ColorScheme.dark), ("light", ColorScheme.light)] {
-                if let png = png(layout: layout, snapshot: .sample, photo: nil, scheme: scheme,
-                                 widgetRow: true, lists: [.today, .week]) {
-                    try? png.write(to: folder.appendingPathComponent("\(layout.rawValue)-\(name).png"))
+                if let jpeg = jpeg(layout: layout, snapshot: .sample, photo: nil, scheme: scheme,
+                                   widgetRow: true, lists: [.today, .week]) {
+                    try? jpeg.write(to: folder.appendingPathComponent("\(layout.rawValue)-\(name).jpg"))
                 }
             }
         }
+        let test = documents.appendingPathComponent("lock-test-photo.jpg")
+        guard FileManager.default.fileExists(atPath: test.path) else { return }
+        Task { @MainActor in
+            var log = "start \(footprintMB()) MB\n"
+            var intent = MakeLockScreenPicture()
+            intent.layout = .monthLists
+            intent.rotation = nil
+            intent.panels = .dark
+            intent.widgetRow = true
+            intent.firstList = .today
+            intent.secondList = .week
+            intent.photo = IntentFile(fileURL: test, filename: "lock-test-photo.jpg", type: .jpeg)
+            if let picture = try? await intent.perform().value?.data {
+                try? picture.write(to: folder.appendingPathComponent("action-handed-photo.jpg"))
+                log += "handed in: \(picture.count / 1024) KB, now \(footprintMB()) MB, peak \(peakMB()) MB\n"
+            } else {
+                log += "handed in: FAILED\n"
+            }
+            let saved = await LockPhoto.save(from: test)
+            log += "kept as the app's photo: \(saved), \(LockPhoto.exists), \(LockPhoto.storedKB()) KB\n"
+            intent.photo = nil
+            intent.panels = .light
+            if let picture = try? await intent.perform().value?.data {
+                try? picture.write(to: folder.appendingPathComponent("action-kept-photo.jpg"))
+                log += "kept photo: \(picture.count / 1024) KB, now \(footprintMB()) MB, peak \(peakMB()) MB\n"
+            } else {
+                log += "kept photo: FAILED\n"
+            }
+            LockPhoto.clear()
+            log += "cleared: \(!LockPhoto.exists)\n"
+            try? log.write(to: folder.appendingPathComponent("memory.txt"), atomically: true, encoding: .utf8)
+        }
     }
+
+    private static func vmInfo() -> task_vm_info_data_t? {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? info : nil
+    }
+
+    static func footprintMB() -> UInt64 { (vmInfo()?.phys_footprint ?? 0) / 1_048_576 }
+    static func peakMB() -> Int64 { (vmInfo()?.ledger_phys_footprint_peak ?? 0) / 1_048_576 }
     #endif
 
-    /// Reads a photo at no more pixels than the screen has (a phone photo
-    /// read whole can be bigger than the memory allowed for this).
-    static func image(from data: Data, longest: CGFloat) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    /// Reads a photo at no more pixels than it takes to fill `pixels` (a
+    /// phone photo of 24 or 48 MP read whole is 100 to 200 MB). The size is
+    /// read from the file's header, and ImageIO decodes straight to the
+    /// smaller size.
+    nonisolated static func image(from source: CGImageSource, covering pixels: CGSize) -> CGImage? {
+        guard CGImageSourceGetCount(source) > 0 else { return nil }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
+        var width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue ?? 0
+        var height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue ?? 0
+        if let turn = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue, turn >= 5 {
+            swap(&width, &height)
+        }
+        var longest = max(pixels.width, pixels.height)
+        if width > 0, height > 0 {
+            let fill = max(pixels.width / width, pixels.height / height)
+            longest = min(max(width, height), (max(width, height) * fill).rounded(.up))
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: Int(longest),
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(min(longest, 4096)),
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return UIImage(cgImage: image)
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
 
@@ -357,14 +468,17 @@ private struct MonthAndNext: View {
     let snapshot: Snapshot?
     let now: Date
     let height: CGFloat
+    /// Each column's width, the same as the lists' under it.
+    let column: CGFloat
 
     var body: some View {
         Gate(snapshot: snapshot) { snapshot in
             HStack(alignment: .top, spacing: 12) {
                 MiniMonth(snapshot: snapshot, now: now)
-                    .frame(width: 150)
+                    .frame(width: column)
                 Rectangle().fill(Palette.line).frame(width: 1)
                 UpNextList(snapshot: snapshot, now: now, limit: max(1, Int((height - 22) / 19)))
+                    .frame(width: column, alignment: .leading)
             }
         }
     }
@@ -396,6 +510,9 @@ private struct ListPair: View {
     let lists: [ListKind]
     let today: String
     let height: CGFloat
+    /// Each column's width when there are two, the same as the month's
+    /// above them; one list takes the whole width.
+    let column: CGFloat
 
     var body: some View {
         Gate(snapshot: snapshot) { snapshot in
@@ -403,9 +520,131 @@ private struct ListPair: View {
                 ForEach(Array(lists.prefix(2).enumerated()), id: \.offset) { index, kind in
                     if index > 0 { Rectangle().fill(Palette.line).frame(width: 1) }
                     ListColumn(snapshot: snapshot, kind: kind, today: today, height: height)
+                        .frame(width: lists.count > 1 ? column : nil)
+                        .frame(maxWidth: lists.count > 1 ? nil : .infinity, alignment: .leading)
                 }
             }
             .frame(height: height, alignment: .top)
+        }
+    }
+}
+
+// MARK: - The photo chosen in the app
+
+/// One photo kept for the lock screen picture, chosen in the app from Photos
+/// (Shortcuts' own Photo field opens Files). It is read once, made just big
+/// enough to fill the screen, and kept as a JPEG in the App Group's folder,
+/// so an automation run reads a small file. The picker needs no permission
+/// to read the photo library: the person hands over only the one photo.
+enum LockPhoto {
+    private static var url: URL? {
+        let base = SharedStore.group.flatMap {
+            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0)
+        } ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        return base?.appendingPathComponent("LockScreen", isDirectory: true)
+            .appendingPathComponent("photo.jpg")
+    }
+
+    static var exists: Bool {
+        guard let url else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// The kept photo, read to cover `pixels` (it already is about that size).
+    static func image(covering pixels: CGSize) -> CGImage? {
+        guard let url, exists,
+              let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
+        else { return nil }
+        return LockPicture.image(from: source, covering: pixels)
+    }
+
+    static func clear() {
+        guard let url else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    #if DEBUG
+    static func storedKB() -> Int {
+        guard let url, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return 0 }
+        return size / 1024
+    }
+    #endif
+
+    /// Reads the photo at `source` small and keeps it. Off the main thread:
+    /// a 48 MP HEIC takes a moment to decode.
+    static func save(from source: URL) async -> Bool {
+        let (size, scale) = await MainActor.run { LockPicture.screen }
+        guard let target = url else { return false }
+        let pixels = CGSize(width: size.width * scale, height: size.height * scale)
+        return await Task.detached(priority: .userInitiated) {
+            guard let reader = CGImageSourceCreateWithURL(source as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+                  let image = LockPicture.image(from: reader, covering: pixels),
+                  let data = LockPicture.jpegData(image, quality: 0.9)
+            else { return false }
+            do {
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                // Readable while the phone is locked (after the first unlock),
+                // since the automation runs then.
+                try data.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                return true
+            } catch {
+                return false
+            }
+        }.value
+    }
+
+    private static var picking: PhotoPick?
+
+    /// Shows the Photos picker; `done` gets whether a photo was kept.
+    @MainActor
+    static func pick(_ done: @escaping (Bool) -> Void) {
+        var configuration = PHPickerConfiguration()
+        configuration.filter = .images
+        configuration.selectionLimit = 1
+        configuration.preferredAssetRepresentationMode = .current
+        let picker = PHPickerViewController(configuration: configuration)
+        let delegate = PhotoPick { kept in
+            picking = nil
+            done(kept)
+        }
+        picking = delegate
+        picker.delegate = delegate
+        Presenter.present(picker)
+    }
+}
+
+/// The picker's answer: the chosen photo's file, read and kept.
+private final class PhotoPick: NSObject, PHPickerViewControllerDelegate {
+    private let done: (Bool) -> Void
+
+    init(done: @escaping (Bool) -> Void) {
+        self.done = done
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider,
+              provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else {
+            done(false)
+            return
+        }
+        let finish = done
+        // The file is only there until this handler returns: read it here.
+        provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { file, _ in
+            guard let file else {
+                Task { @MainActor in finish(false) }
+                return
+            }
+            let copy = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension(file.pathExtension.isEmpty ? "img" : file.pathExtension)
+            let copied = (try? FileManager.default.copyItem(at: file, to: copy)) != nil
+            Task { @MainActor in
+                let kept = copied ? await LockPhoto.save(from: copy) : false
+                try? FileManager.default.removeItem(at: copy)
+                finish(kept)
+            }
         }
     }
 }
