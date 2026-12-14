@@ -19,17 +19,20 @@
 // off, and only this site may call it from a browser.
 //
 // DISH NAMES IN THE READER'S LANGUAGE (15 Dec, his decision with Welcome
-// Korea): ?lang=<site language> adds to each item { ko, en, t, tf, dish } and
-// to each line { t }. ko/en are the Korean part and Yonsei's own English; t is
-// the name in that language: Welcome Korea's menu dictionary first (our own
-// copy: menu-core.ts here, the dictionary as i18n/menu-dictionary.json on the
-// site, read once per start), then for what it does not read whole Welcome
-// Korea's endpoint (server to server, secret MENU_SHARE_KEY; answers counted
-// on the shared miss list), and Yonsei's English only where both say nothing.
-// tf says where t came from (dictionary | ai | machine | yonsei). Without
-// the key, or while the endpoint answers 503/401, only the dictionary and
-// Yonsei's English are used. Taking a new bundle: replace menu-core.ts and
-// i18n/menu-dictionary.json whole (never edit them), push, redeploy.
+// Korea): ?lang=<site language> adds to each item { ko, en, t, tf, dish }.
+// ko/en are the Korean part and Yonsei's own English; t is the name in that
+// language: Welcome Korea's menu dictionary first (our own copy: menu-core.ts
+// here, the dictionary as i18n/menu-dictionary.json on the site, read once
+// per start), then for what it does not read whole Welcome Korea's endpoint
+// (server to server, secret MENU_SHARE_KEY; answers counted on the shared
+// miss list), and Yonsei's English only where both say nothing. tf says
+// where t came from (dictionary | ai | machine | yonsei). Without the key,
+// or while the endpoint answers 503/401, only the dictionary and Yonsei's
+// English are used. Counter names (the lines: 탕맛기픈, 공통메뉴) are never
+// sent: they are few, fixed and mostly names, and the page names them from
+// its own table (Welcome Korea's ask, 15 Dec). Taking a new bundle: replace
+// menu-core.ts and i18n/menu-dictionary.json whole (never edit them), push,
+// redeploy.
 import { createMenuReader } from "./menu-core.ts";
 
 const SRC = "https://www.yonsei.ac.kr/ysdiet/ytop/list.do";
@@ -96,7 +99,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 type Item = { name?: string; price?: string; time?: string };
 type OutItem = { name: string; price: string; meals: string; ko: string; en: string; t?: string; tf?: string; dish?: string };
-type OutLine = { name: string; t?: string; items: OutItem[] };
+type OutLine = { name: string; items: OutItem[] };
 type OutDay = { date: string; places: { name: string; hours: string; info: string; lines: OutLine[] }[] };
 
 // "계란탕\nEgg Drop Soup", "라면  Ramen", "치즈사리 Add ( Cheese)": the
@@ -192,8 +195,6 @@ async function translate(days: OutDay[], lang: string): Promise<OutDay[]> {
   await getReader();
   const ask: string[] = [];
   for (const d of days) for (const p of d.places) for (const l of p.lines) {
-    const lk = readKey(l.name);
-    if (lk && HANGUL.test(lk) && !readLocal(lk).names) ask.push(lk);
     for (const it of l.items) {
       const k = readKey(it.ko);
       if (k && !readLocal(k).names) ask.push(k);
@@ -211,21 +212,16 @@ async function translate(days: OutDay[], lang: string): Promise<OutDay[]> {
     ...d,
     places: d.places.map((p) => ({
       ...p,
-      lines: p.lines.map((l) => {
-        const lk = readKey(l.name);
-        const lt = lang !== "ko" && lk && HANGUL.test(lk) ? said(lk) : null;
-        return {
-          ...l,
-          ...(lt ? { t: lt.t } : {}),
-          items: l.items.map((it) => {
-            const k = readKey(it.ko);
-            if (lang === "ko" || !k) return it;
-            const s = said(k);
-            if (s) return { ...it, t: s.t, tf: s.tf, ...(s.dish ? { dish: s.dish } : {}) };
-            return it.en ? { ...it, t: it.en, tf: "yonsei" } : it;
-          }),
-        };
-      }),
+      lines: p.lines.map((l) => ({
+        ...l,
+        items: l.items.map((it) => {
+          const k = readKey(it.ko);
+          if (lang === "ko" || !k) return it;
+          const s = said(k);
+          if (s) return { ...it, t: s.t, tf: s.tf, ...(s.dish ? { dish: s.dish } : {}) };
+          return it.en ? { ...it, t: it.en, tf: "yonsei" } : it;
+        }),
+      })),
     })),
   }));
 }
