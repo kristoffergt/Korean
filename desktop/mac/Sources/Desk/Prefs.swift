@@ -1,0 +1,47 @@
+import Foundation
+
+/// Words shown by the app. English is the key and the fallback; the other
+/// languages come from Localizable.xcstrings (compiled into the .app by
+/// make_app.sh).
+func L(_ key: String) -> String {
+    Bundle.main.localizedString(forKey: key, value: key, table: nil)
+}
+
+/// Everything the app remembers on this Mac.
+enum Prefs {
+    static let d = UserDefaults.standard
+
+    /// The site. `defaults write com.kristoffergt.desk baseURL http://127.0.0.1:8787/`
+    /// points the app at a local copy for testing.
+    static var baseURL: URL {
+        if let s = d.string(forKey: "baseURL"), let u = URL(string: s), u.scheme != nil { return u }
+        return URL(string: "https://kristoffergt.com/")!
+    }
+
+    static var calendarOn: Bool {
+        get { d.object(forKey: "calendarOn") as? Bool ?? true }
+        set { d.set(newValue, forKey: "calendarOn") }
+    }
+    static var filesOn: Bool {
+        get { d.bool(forKey: "filesOn") }
+        set { d.set(newValue, forKey: "filesOn") }
+    }
+    /// One id per Mac, so each Mac keeps its own place for every note.
+    static var deviceId: String {
+        if let s = d.string(forKey: "deviceId") { return s }
+        let s = UUID().uuidString.lowercased()
+        d.set(s, forKey: "deviceId")
+        return s
+    }
+    /// Which file sat on which date when the icons were last read: name -> yyyy-mm-dd.
+    static var fileDates: [String: String] {
+        get { d.dictionary(forKey: "fileDates") as? [String: String] ?? [:] }
+        set { d.set(newValue, forKey: "fileDates") }
+    }
+    /// A measured Finder grid (slot width/height, where the lattice starts),
+    /// learned from real icon positions; nil until the icons have been read.
+    static var gridCalibration: [String: Double]? {
+        get { d.dictionary(forKey: "gridCalibration") as? [String: Double] }
+        set { d.set(newValue, forKey: "gridCalibration") }
+    }
+}

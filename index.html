@@ -8112,9 +8112,58 @@ button.search-clear{position:absolute;z-index:2;width:22px;height:22px;padding:0
 button.search-clear.show{display:block;}
 button.search-clear:hover,button.search-clear:focus-visible{background:none;color:var(--ink);transform:scale(1.15);}
 button.search-clear:active{transform:scale(0.92);}
+/* ---------- THE DESKTOP CALENDAR (?desk=calendar, the Mac app) ----------
+   The page is a see-through window under Finder's icons, so nothing of the
+   site shows: only #deskCal, its month laid out on Finder's icon grid
+   (deskSetGrid). Light or dark follows the Mac, not the site's theme. */
+html.desk-cal, html.desk-cal body{background:transparent !important;overflow:hidden !important;}
+html.desk-cal body{padding:0 !important;margin:0 !important;}
+html.desk-cal body > *:not(#deskCal){display:none !important;}
+#deskCal{display:none;}
+html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;
+  --dk-panel:rgba(255,255,255,.62);--dk-panel-out:rgba(255,255,255,.34);--dk-ink:#1d2320;--dk-soft:rgba(29,35,32,.62);
+  --dk-line:rgba(0,0,0,.08);--dk-today:#4F7563;--dk-shadow:0 1px 2px rgba(255,255,255,.7);
+  font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;color:var(--dk-ink);}
+@media (prefers-color-scheme: dark){
+  html.desk-cal #deskCal{--dk-panel:rgba(22,24,26,.58);--dk-panel-out:rgba(22,24,26,.3);--dk-ink:#f2f4f3;--dk-soft:rgba(242,244,243,.66);
+    --dk-line:rgba(255,255,255,.1);--dk-today:#8fc4aa;--dk-shadow:0 1px 2px rgba(0,0,0,.7);}
+}
+.dk-head{position:absolute;display:flex;flex-direction:column;justify-content:flex-end;}
+.dk-month{font-size:26px;font-weight:700;letter-spacing:.2px;text-shadow:var(--dk-shadow);padding:0 6px 4px;}
+.dk-dows{display:grid;grid-template-columns:repeat(7,1fr);}
+.dk-side{align-items:flex-end;justify-content:flex-start;padding-top:10px;text-align:right;}
+.dk-dow-in{font-size:10px;font-weight:600;color:var(--dk-soft);margin-right:5px;}
+.dk-dow{font-size:11px;font-weight:600;color:var(--dk-soft);text-shadow:var(--dk-shadow);padding:0 8px 4px;}
+.dk-cell{position:absolute;box-sizing:border-box;padding:3px;}
+.dk-box{position:absolute;inset:3px;border-radius:10px;background:var(--dk-panel);border:1px solid var(--dk-line);
+  padding:5px 7px;overflow:hidden;display:flex;flex-direction:column;gap:2px;}
+.dk-cell.out .dk-box{background:var(--dk-panel-out);}
+.dk-cell.out .dk-num{opacity:.55;}
+.dk-num{font-size:13px;font-weight:700;line-height:18px;}
+.dk-cell.today .dk-num{color:#fff;background:var(--dk-today);border-radius:9px;padding:0 6px;align-self:flex-start;}
+.dk-item{font-size:11px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;}
+.dk-item .dk-dot{flex:none;width:7px;height:7px;border-radius:50%;}
+.dk-item .dk-box-mark{flex:none;width:7px;height:7px;border:1.4px solid currentColor;border-radius:2px;opacity:.8;}
+.dk-item .dk-time{color:var(--dk-soft);flex:none;}
+.dk-item.dk-file{color:var(--dk-soft);}
+.dk-item.dk-file .ui-icon{flex:none;}
+.dk-item span.dk-t{overflow:hidden;text-overflow:ellipsis;}
+.dk-more{font-size:10.5px;color:var(--dk-soft);}
+.dk-signin{position:absolute;right:24px;top:24px;max-width:340px;padding:12px 16px;border-radius:12px;background:var(--dk-panel);
+  border:1px solid var(--dk-line);font-size:13px;line-height:1.4;}
+.dk-cell.dk-skel .dk-item{height:9px;border-radius:5px;background:var(--dk-line);margin-top:4px;}
+/* Sticky notes on Home and in Settings (the Mac app writes them; a note
+   marked "Also show on the site and phone" shows on Home). */
+.home-stickies{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin:0 0 18px;}
+.home-sticky{border-radius:10px;padding:12px 14px;min-height:80px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+  font-size:13.5px;line-height:1.45;color:#26231a;box-shadow:0 1px 3px rgba(0,0,0,.12);}
+.sticky-set-row{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin-top:6px;}
+.sticky-swatch{flex:none;width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.15);}
+.sticky-set-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
 </style>
 </head>
 <body>
+<div id="deskCal" aria-hidden="true"></div>
 <!-- GUEST MODE BANNER (client-only, nothing saved -- see enterGuestMode()).
      Sits above the real #appScreen -- guest mode reuses the real app UI
      wholesale rather than a separate stripped-down page. -->
@@ -9440,6 +9489,8 @@ button.search-clear:active{transform:scale(0.92);}
       <div class="home-hero" id="homeHero"></div>
       <div class="home-sec-head" id="homeTodayHead"></div>
       <div class="home-today" id="homeToday"></div>
+      <div class="home-sec-head hidden" id="homeStickiesHead"></div>
+      <div class="home-stickies hidden" id="homeStickies"></div>
       <div class="home-sec-head" id="lblQuickNav"></div>
       <div id="calendarQuickNav" class="home-spaces"></div>
       <div class="card" id="recapOuterCard">
@@ -10385,6 +10436,11 @@ button.search-clear:active{transform:scale(0.92);}
       </label>
       <div class="hint" id="settingsSeasonHint" style="margin-top:4px;"></div>
     </div>
+    <div id="settingsStickyRow" class="hidden" style="margin-top:14px;">
+      <div style="font-size:13px;font-weight:600;" id="settingsStickyHead"></div>
+      <div id="settingsStickyLabel" style="margin-top:2px;font-size:12px;color:var(--ink-soft);"></div>
+      <div id="settingsStickyList"></div>
+    </div>
     <div id="settingsShowTopikRow" style="margin-top:14px;">
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
         <input type="checkbox" id="settingsShowTopikToggle" style="width:15px;height:15px;">
@@ -10843,6 +10899,13 @@ button.search-clear:active{transform:scale(0.92);}
 // window.trackerNative. Read once, here, so everything after can ask.
 var IN_APP = !!(window.trackerNative && window.trackerNative.platform === 'ios' && typeof window.trackerNative.post === 'function');
 if(IN_APP) document.documentElement.classList.add('in-app');
+// The Mac app (desktop/mac in this repository) shows this page too: once as
+// the calendar on the desktop (?desk=calendar) and once as a normal window
+// to sign in. It says so through window.trackerDesk, a separate bridge from
+// the iPhone app's, so nothing that asks IN_APP changes on a Mac.
+var IN_DESK = !!(window.trackerDesk && window.trackerDesk.platform === 'mac' && typeof window.trackerDesk.post === 'function');
+var DESK_VIEW = (function(){ try { return new URLSearchParams(location.search).get('desk') || ''; } catch(e){ return ''; } })();
+if(DESK_VIEW === 'calendar') document.documentElement.classList.add('desk-cal');
 // iOS has no navigator.vibrate, so the page's little buzzes (a row picked up,
 // a message held, a swipe ready to reply) were silent on an iPhone. In the
 // app they become the phone's own taps: the shortest a selection tick, the
@@ -18956,6 +19019,7 @@ const I18N = {
     tripBkNoFlightNos:'This booking has no flight numbers. Paste the e-ticket to fill in each flight.',
     lblYonseiBoardsSource:'Source', ySrcNotices:'GSIS notices', ySrcNews:'GSIS news and events', ySrcEvents:'GSIS external events', ySrcUevents:'Yonsei events', ySrcUnotices:'Yonsei notices', yonseiBoardsErrorOther:'Could not load this list right now.', yAddToCal:'Add to calendar', yOnCal:'On your calendar', yAddCalFailed:'Could not add it. Try again.', yEventPage:'Event page',
     tripAddDayHere:'Add a day here', tripDayAdded:'Added a new Day {n}', tripAddHere:'Add here', tripAltAdd:'Add another option', tripAddAltPlaceholder:'Another place for this slot', tripAltChoose:'Choose this', tripAltChooseTip:'Go to {name} instead', tripAlts:'{n} other options', tripPhotosTitle:'Pictures', tripPhotoAdd:'Add pictures', tripPhotoRemove:'Remove picture', tripPhotoOf:'Picture of {name}', tripPhoto:'Picture', tripDismiss:'Dismiss', tripPushHead:'Now ends after {name} starts.', tripPushAll:'Move everything after by {time}', tripPushNext:'Start {name} at {time}', tripUnitMin:'min', tripUnitH:'h', tripUnitToH:'Show in hours', tripUnitToMin:'Show in minutes', tripUnitLabel:'Minutes or hours', tripStopDurationH:'Hours there', tripDurInvalid:'Write how long as a number, like 90 or 1:30.', tripEntryWhat:'What it is', tripEntryPlace:'Place or stop', tripEntryActivity:'Activity', tripActKind:'Type of activity', tripKindAirport:'Airport', tripActTour:'Tour', tripActHike:'Hike', tripActShow:'Show or concert', tripActClass:'Class or workshop', tripActSport:'Sport', tripActSpa:'Spa', tripActWater:'Beach or water', tripActEvent:'Event or festival', tripActOther:'Other activity', tripLegFlight:'{dist}, about {time} by plane', tripModeFlight:'By plane', tripAltsOne:'{n} other option',
+    stickyNotesHead:'Sticky notes', stickyShowWeb:'Also show on the site and phone', stickyEmpty:'Empty note', deskSignIn:'Sign in from Desk in the menu bar to see your calendar here.',
     trRoleMoved:'Courses you TA or RA are left off the transcript. This one stays in Courses.',
     impLuStep4Touch:'Screenshot the whole table or save it as a PDF',
     impLuStep4:'Screenshot the whole table or save it as a PDF with {keys}',
@@ -19165,6 +19229,7 @@ const I18N = {
     tripBkNoFlightNos:'이 예약에는 항공편 번호가 없어요. 전자항공권을 붙여넣으면 항공편마다 채워져요.',
     lblYonseiBoardsSource:'출처', ySrcNotices:'GSIS 공지사항', ySrcNews:'GSIS 소식과 행사', ySrcEvents:'GSIS 외부 행사', ySrcUevents:'연세대 행사', ySrcUnotices:'연세대 공지사항', yonseiBoardsErrorOther:'지금은 이 목록을 불러올 수 없어요.', yAddToCal:'캘린더에 추가', yOnCal:'캘린더에 있어요', yAddCalFailed:'추가하지 못했어요. 다시 시도하세요.', yEventPage:'행사 페이지',
     tripAddDayHere:'여기에 하루 추가', tripDayAdded:'{n}일차를 새로 추가했어요', tripAddHere:'여기에 추가', tripAltAdd:'다른 후보 추가', tripAddAltPlaceholder:'이 시간에 갈 다른 장소', tripAltChoose:'이걸로 선택', tripAltChooseTip:'대신 {name}에 가기', tripAlts:'다른 후보 {n}곳', tripPhotosTitle:'사진', tripPhotoAdd:'사진 추가', tripPhotoRemove:'사진 삭제', tripPhotoOf:'{name} 사진', tripPhoto:'사진', tripDismiss:'닫기', tripPushHead:'이제 {name} 시작 시간보다 늦게 끝나요.', tripPushAll:'뒤 일정을 모두 {time} 미루기', tripPushNext:'{name}을(를) {time}에 시작', tripUnitMin:'분', tripUnitH:'시간', tripUnitToH:'시간으로 보기', tripUnitToMin:'분으로 보기', tripUnitLabel:'분 또는 시간', tripStopDurationH:'머무는 시간(시간)', tripDurInvalid:'머무는 시간을 90이나 1:30처럼 숫자로 써 주세요.', tripEntryWhat:'구분', tripEntryPlace:'장소', tripEntryActivity:'활동', tripActKind:'활동 종류', tripKindAirport:'공항', tripActTour:'투어', tripActHike:'하이킹', tripActShow:'공연', tripActClass:'클래스·체험', tripActSport:'스포츠', tripActSpa:'스파', tripActWater:'해변·물놀이', tripActEvent:'행사·축제', tripActOther:'기타 활동', tripLegFlight:'{dist}, 비행기 약 {time}', tripModeFlight:'비행기',
+    stickyNotesHead:'스티커 메모', stickyShowWeb:'사이트와 휴대폰에도 보이기', stickyEmpty:'빈 메모', deskSignIn:'메뉴 막대의 Desk에서 로그인하면 여기에 캘린더가 보여요.',
     trRoleMoved:'조교(TA)나 연구조교(RA)로 맡은 과목은 성적표에서 빠져요. 이 과목은 수업 탭에 그대로 있어요.',
     impLuStep4Touch:'표 전체를 스크린샷으로 찍거나 PDF로 저장',
     impLuStep4:'표 전체를 스크린샷으로 찍거나 {keys}로 PDF 저장',
@@ -19370,6 +19435,7 @@ const I18N = {
     tripBkNoFlightNos:'Đặt chỗ này không có số hiệu chuyến bay. Hãy dán vé điện tử để điền từng chuyến bay.',
     lblYonseiBoardsSource:'Nguồn', ySrcNotices:'Thông báo của GSIS', ySrcNews:'Tin tức và sự kiện của GSIS', ySrcEvents:'Sự kiện bên ngoài của GSIS', ySrcUevents:'Sự kiện của Yonsei', ySrcUnotices:'Thông báo của Yonsei', yonseiBoardsErrorOther:'Hiện không thể tải danh sách này.', yAddToCal:'Thêm vào lịch', yOnCal:'Đã có trong lịch', yAddCalFailed:'Không thêm được. Hãy thử lại.', yEventPage:'Trang sự kiện',
     tripAddDayHere:'Thêm một ngày ở đây', tripDayAdded:'Đã thêm Ngày {n} mới', tripAddHere:'Thêm vào đây', tripAltAdd:'Thêm lựa chọn khác', tripAddAltPlaceholder:'Một nơi khác cho khung giờ này', tripAltChoose:'Chọn nơi này', tripAltChooseTip:'Đi {name} thay vào đó', tripAlts:'{n} lựa chọn khác', tripPhotosTitle:'Ảnh', tripPhotoAdd:'Thêm ảnh', tripPhotoRemove:'Xóa ảnh', tripPhotoOf:'Ảnh {name}', tripPhoto:'Ảnh', tripDismiss:'Bỏ qua', tripPushHead:'Giờ kết thúc muộn hơn lúc {name} bắt đầu.', tripPushAll:'Lùi mọi thứ phía sau {time}', tripPushNext:'Bắt đầu {name} lúc {time}', tripUnitMin:'phút', tripUnitH:'giờ', tripUnitToH:'Xem theo giờ', tripUnitToMin:'Xem theo phút', tripUnitLabel:'Phút hoặc giờ', tripStopDurationH:'Số giờ ở đó', tripDurInvalid:'Hãy nhập thời gian bằng số, ví dụ 90 hoặc 1:30.', tripEntryWhat:'Loại mục', tripEntryPlace:'Địa điểm hoặc điểm dừng', tripEntryActivity:'Hoạt động', tripActKind:'Loại hoạt động', tripKindAirport:'Sân bay', tripActTour:'Tour', tripActHike:'Leo núi', tripActShow:'Biểu diễn hoặc hòa nhạc', tripActClass:'Lớp học hoặc workshop', tripActSport:'Thể thao', tripActSpa:'Spa', tripActWater:'Biển hoặc vui chơi dưới nước', tripActEvent:'Sự kiện hoặc lễ hội', tripActOther:'Hoạt động khác', tripLegFlight:'{dist}, máy bay khoảng {time}', tripModeFlight:'Máy bay',
+    stickyNotesHead:'Ghi chú dán', stickyShowWeb:'Hiện cả trên trang web và điện thoại', stickyEmpty:'Ghi chú trống', deskSignIn:'Đăng nhập từ Desk trên thanh menu để xem lịch của bạn ở đây.',
     trRoleMoved:'Các môn bạn làm TA hoặc RA không có trong Bảng điểm. Môn này vẫn nằm trong Môn học.',
     impLuStep4Touch:'Chụp màn hình cả bảng hoặc lưu thành PDF',
     impLuStep4:'Chụp màn hình cả bảng hoặc lưu thành PDF bằng {keys}',
@@ -19576,6 +19642,7 @@ const I18N = {
     tripBkNoFlightNos:'この予約には便名がありません。eチケットを貼り付けると、各便の情報が入ります。',
     lblYonseiBoardsSource:'掲載元', ySrcNotices:'GSISのお知らせ', ySrcNews:'GSISのニュースとイベント', ySrcEvents:'GSISの学外イベント', ySrcUevents:'延世大学のイベント', ySrcUnotices:'延世大学のお知らせ', yonseiBoardsErrorOther:'この一覧を読み込めませんでした。', yAddToCal:'カレンダーに追加', yOnCal:'カレンダーに追加済み', yAddCalFailed:'追加できませんでした。もう一度お試しください。', yEventPage:'イベントのページ',
     tripAddDayHere:'ここに1日追加', tripDayAdded:'{n}日目を新しく追加しました', tripAddHere:'ここに追加', tripAltAdd:'別の候補を追加', tripAddAltPlaceholder:'この時間に行く別の場所', tripAltChoose:'これにする', tripAltChooseTip:'代わりに{name}へ行く', tripAlts:'ほかの候補{n}件', tripPhotosTitle:'写真', tripPhotoAdd:'写真を追加', tripPhotoRemove:'写真を削除', tripPhotoOf:'{name}の写真', tripPhoto:'写真', tripDismiss:'閉じる', tripPushHead:'{name}が始まった後に終わる予定です。', tripPushAll:'後の予定をすべて{time}遅らせる', tripPushNext:'{name}を{time}に始める', tripUnitMin:'分', tripUnitH:'時間', tripUnitToH:'時間で表示', tripUnitToMin:'分で表示', tripUnitLabel:'分か時間', tripStopDurationH:'滞在時間(時間)', tripDurInvalid:'滞在時間は90や1:30のように数字で入力してください。', tripEntryWhat:'区分', tripEntryPlace:'スポット', tripEntryActivity:'アクティビティ', tripActKind:'アクティビティの種類', tripKindAirport:'空港', tripActTour:'ツアー', tripActHike:'ハイキング', tripActShow:'ショー・コンサート', tripActClass:'教室・体験', tripActSport:'スポーツ', tripActSpa:'スパ', tripActWater:'ビーチ・水遊び', tripActEvent:'イベント・祭り', tripActOther:'その他のアクティビティ', tripLegFlight:'{dist}、飛行機で約{time}', tripModeFlight:'飛行機',
+    stickyNotesHead:'付箋', stickyShowWeb:'サイトとスマホにも表示', stickyEmpty:'空の付箋', deskSignIn:'メニューバーの Desk からログインすると、ここにカレンダーが表示されます。',
     trRoleMoved:'TAやRAを務める授業は成績表に入りません。この授業は「授業」に残ります。',
     impLuStep4Touch:'表全体をスクリーンショットするか、PDFとして保存する',
     impLuStep4:'表全体をスクリーンショットするか、{keys}でPDFとして保存する',
@@ -20056,6 +20123,7 @@ const I18N = {
     tripBkNoFlightNos:'这份预订没有航班号。粘贴电子客票，即可填好每个航班。',
     lblYonseiBoardsSource:'来源', ySrcNotices:'GSIS 通知', ySrcNews:'GSIS 新闻与活动', ySrcEvents:'GSIS 校外活动', ySrcUevents:'延世大学活动', ySrcUnotices:'延世大学通知', yonseiBoardsErrorOther:'暂时无法加载这个列表。', yAddToCal:'添加到日历', yOnCal:'已在日历中', yAddCalFailed:'添加失败，请重试。', yEventPage:'活动页面',
     tripAddDayHere:'在这里加一天', tripDayAdded:'已新增第 {n} 天', tripAddHere:'加在这里', tripAltAdd:'添加其他备选', tripAddAltPlaceholder:'这个时段的另一个地点', tripAltChoose:'选这个', tripAltChooseTip:'改去{name}', tripAlts:'另有 {n} 个备选', tripPhotosTitle:'照片', tripPhotoAdd:'添加照片', tripPhotoRemove:'删除照片', tripPhotoOf:'{name}的照片', tripPhoto:'照片', tripDismiss:'忽略', tripPushHead:'现在会在{name}开始后才结束。', tripPushAll:'后面的行程都推迟 {time}', tripPushNext:'{name}改在 {time} 开始', tripUnitMin:'分钟', tripUnitH:'小时', tripUnitToH:'以小时显示', tripUnitToMin:'以分钟显示', tripUnitLabel:'分钟或小时', tripStopDurationH:'停留时长（小时）', tripDurInvalid:'停留时长请填数字，比如 90 或 1:30。', tripEntryWhat:'条目类型', tripEntryPlace:'地点', tripEntryActivity:'活动', tripActKind:'活动类型', tripKindAirport:'机场', tripActTour:'导览', tripActHike:'徒步', tripActShow:'演出', tripActClass:'课程体验', tripActSport:'运动', tripActSpa:'水疗', tripActWater:'海滩戏水', tripActEvent:'活动节庆', tripActOther:'其他活动', tripLegFlight:'{dist}，坐飞机约 {time}', tripModeFlight:'坐飞机',
+    stickyNotesHead:'便笺', stickyShowWeb:'也在网站和手机上显示', stickyEmpty:'空便笺', deskSignIn:'在菜单栏的 Desk 中登录后，日历会显示在这里。',
     trRoleMoved:'你担任助教或研究助理的课程不计入成绩单。这门课仍保留在课程里。',
     impLuStep4Touch:'截取整个表格，或存成 PDF',
     impLuStep4:'截取整个表格，或用 {keys} 存成 PDF',
@@ -20490,6 +20558,7 @@ const I18N = {
     tripBkNoFlightNos:'這筆預訂沒有航班編號。貼上電子機票，就能填好每個航班。',
     lblYonseiBoardsSource:'來源', ySrcNotices:'GSIS 公告', ySrcNews:'GSIS 新聞與活動', ySrcEvents:'GSIS 校外活動', ySrcUevents:'延世大學活動', ySrcUnotices:'延世大學公告', yonseiBoardsErrorOther:'暫時無法載入這個列表。', yAddToCal:'加入行事曆', yOnCal:'已在行事曆中', yAddCalFailed:'無法加入，請再試一次。', yEventPage:'活動頁面',
     tripAddDayHere:'在這裡加一天', tripDayAdded:'已新增第 {n} 天', tripAddHere:'加在這裡', tripAltAdd:'新增其他備選', tripAddAltPlaceholder:'這個時段的另一個地點', tripAltChoose:'選這個', tripAltChooseTip:'改去{name}', tripAlts:'另有 {n} 個備選', tripPhotosTitle:'照片', tripPhotoAdd:'新增照片', tripPhotoRemove:'刪除照片', tripPhotoOf:'{name}的照片', tripPhoto:'照片', tripDismiss:'略過', tripPushHead:'現在會在{name}開始後才結束。', tripPushAll:'後面的行程都延後 {time}', tripPushNext:'{name}改在 {time} 開始', tripUnitMin:'分鐘', tripUnitH:'小時', tripUnitToH:'以小時顯示', tripUnitToMin:'以分鐘顯示', tripUnitLabel:'分鐘或小時', tripStopDurationH:'停留時間（小時）', tripDurInvalid:'停留時間請填數字，例如 90 或 1:30。', tripEntryWhat:'項目類型', tripEntryPlace:'地點', tripEntryActivity:'活動', tripActKind:'活動類型', tripKindAirport:'機場', tripActTour:'導覽', tripActHike:'健行', tripActShow:'演出', tripActClass:'課程體驗', tripActSport:'運動', tripActSpa:'水療', tripActWater:'海灘戲水', tripActEvent:'活動節慶', tripActOther:'其他活動', tripLegFlight:'{dist}，搭飛機約 {time}', tripModeFlight:'搭飛機',
+    stickyNotesHead:'便條', stickyShowWeb:'也在網站和手機上顯示', stickyEmpty:'空白便條', deskSignIn:'在選單列的 Desk 登入後，行事曆會顯示在這裡。',
     trRoleMoved:'你擔任助教或研究助理的課程不列入成績單。這門課仍留在課程裡。',
     impLuStep4Touch:'擷取整個表格，或存成 PDF',
     impLuStep4:'擷取整個表格，或用 {keys} 存成 PDF',
@@ -20925,6 +20994,7 @@ const I18N = {
     tripBkNoFlightNos:'Cette réservation n\'a pas de numéros de vol. Collez le billet électronique pour remplir chaque vol.',
     lblYonseiBoardsSource:'Source', ySrcNotices:'Avis de la GSIS', ySrcNews:'Actualités et événements de la GSIS', ySrcEvents:'Événements extérieurs de la GSIS', ySrcUevents:'Événements de Yonsei', ySrcUnotices:'Avis de Yonsei', yonseiBoardsErrorOther:'Impossible de charger cette liste pour le moment.', yAddToCal:'Ajouter à l\'agenda', yOnCal:'Dans votre agenda', yAddCalFailed:'Impossible de l\'ajouter. Réessayez.', yEventPage:'Page de l\'événement',
     tripAddDayHere:'Ajouter un jour ici', tripDayAdded:'Nouveau jour {n} ajouté', tripAddHere:'Ajouter ici', tripAltAdd:'Ajouter une autre option', tripAddAltPlaceholder:'Un autre lieu pour ce créneau', tripAltChoose:'Choisir', tripAltChooseTip:'Aller plutôt à {name}', tripAlts:'{n} autres options', tripPhotosTitle:'Photos', tripPhotoAdd:'Ajouter des photos', tripPhotoRemove:'Retirer la photo', tripPhotoOf:'Photo de {name}', tripPhoto:'Photo', tripDismiss:'Masquer', tripPushHead:'Finit maintenant après le début de {name}.', tripPushAll:'Décaler tout ce qui suit de {time}', tripPushNext:'Commencer {name} à {time}', tripUnitMin:'min', tripUnitH:'h', tripUnitToH:'Afficher en heures', tripUnitToMin:'Afficher en minutes', tripUnitLabel:'Minutes ou heures', tripStopDurationH:'Heures sur place', tripDurInvalid:'Indiquez la durée en chiffres, par exemple 90 ou 1:30.', tripEntryWhat:'Type d\'étape', tripEntryPlace:'Lieu ou étape', tripEntryActivity:'Activité', tripActKind:'Type d\'activité', tripKindAirport:'Aéroport', tripActTour:'Visite guidée', tripActHike:'Randonnée', tripActShow:'Spectacle ou concert', tripActClass:'Cours ou atelier', tripActSport:'Sport', tripActSpa:'Spa', tripActWater:'Plage ou baignade', tripActEvent:'Événement ou festival', tripActOther:'Autre activité', tripLegFlight:'{dist}, environ {time} en avion', tripModeFlight:'En avion', tripAltsOne:'{n} autre option',
+    stickyNotesHead:'Notes adhésives', stickyShowWeb:'Afficher aussi sur le site et le téléphone', stickyEmpty:'Note vide', deskSignIn:'Connectez-vous depuis Desk dans la barre des menus pour voir votre calendrier ici.',
     trRoleMoved:'Les cours où vous êtes TA ou RA ne figurent pas dans le relevé de notes. Celui-ci reste dans Cours.',
     impLuStep4Touch:'Faites une capture de tout le tableau ou enregistrez-le en PDF',
     impLuStep4:'Faites une capture de tout le tableau ou enregistrez-le en PDF avec {keys}',
@@ -21347,6 +21417,7 @@ const I18N = {
     tripBkNoFlightNos:'Diese Buchung hat keine Flugnummern. Füg das E-Ticket ein, um jeden Flug auszufüllen.',
     lblYonseiBoardsSource:'Quelle', ySrcNotices:'GSIS-Mitteilungen', ySrcNews:'GSIS-Neuigkeiten und Veranstaltungen', ySrcEvents:'Externe Veranstaltungen der GSIS', ySrcUevents:'Veranstaltungen der Yonsei', ySrcUnotices:'Mitteilungen der Yonsei', yonseiBoardsErrorOther:'Diese Liste lässt sich gerade nicht laden.', yAddToCal:'Zum Kalender hinzufügen', yOnCal:'In deinem Kalender', yAddCalFailed:'Hinzufügen fehlgeschlagen. Versuch es noch einmal.', yEventPage:'Seite der Veranstaltung',
     tripAddDayHere:'Hier einen Tag einfügen', tripDayAdded:'Neuer Tag {n} eingefügt', tripAddHere:'Hier einfügen', tripAltAdd:'Weitere Option hinzufügen', tripAddAltPlaceholder:'Ein anderer Ort für diese Zeit', tripAltChoose:'Auswählen', tripAltChooseTip:'Stattdessen zu {name}', tripAlts:'{n} weitere Optionen', tripPhotosTitle:'Fotos', tripPhotoAdd:'Fotos hinzufügen', tripPhotoRemove:'Foto entfernen', tripPhotoOf:'Foto von {name}', tripPhoto:'Foto', tripDismiss:'Ausblenden', tripPushHead:'Endet jetzt nach dem Beginn von {name}.', tripPushAll:'Alles danach um {time} verschieben', tripPushNext:'{name} um {time} beginnen', tripUnitMin:'Min.', tripUnitH:'Std.', tripUnitToH:'In Stunden anzeigen', tripUnitToMin:'In Minuten anzeigen', tripUnitLabel:'Minuten oder Stunden', tripStopDurationH:'Stunden vor Ort', tripDurInvalid:'Gib die Dauer als Zahl ein, etwa 90 oder 1:30.', tripEntryWhat:'Art des Eintrags', tripEntryPlace:'Ort oder Stopp', tripEntryActivity:'Aktivität', tripActKind:'Art der Aktivität', tripKindAirport:'Flughafen', tripActTour:'Führung', tripActHike:'Wanderung', tripActShow:'Show oder Konzert', tripActClass:'Kurs oder Workshop', tripActSport:'Sport', tripActSpa:'Spa', tripActWater:'Strand oder Wasser', tripActEvent:'Event oder Festival', tripActOther:'Andere Aktivität', tripLegFlight:'{dist}, etwa {time} mit dem Flugzeug', tripModeFlight:'Mit dem Flugzeug', tripAltsOne:'{n} weitere Option',
+    stickyNotesHead:'Notizzettel', stickyShowWeb:'Auch auf der Website und dem Handy zeigen', stickyEmpty:'Leere Notiz', deskSignIn:'Melde dich über Desk in der Menüleiste an, dann erscheint dein Kalender hier.',
     trRoleMoved:'Kurse, in denen du TA oder RA bist, stehen nicht in der Notenübersicht. Dieser bleibt unter Kurse.',
     impLuStep4Touch:'Mach einen Screenshot der ganzen Tabelle oder speichere sie als PDF',
     impLuStep4:'Mach einen Screenshot der ganzen Tabelle oder speichere sie mit {keys} als PDF',
@@ -21769,6 +21840,7 @@ const I18N = {
     tripBkNoFlightNos:'Esta reserva no tiene números de vuelo. Pega el billete electrónico para rellenar cada vuelo.',
     lblYonseiBoardsSource:'Fuente', ySrcNotices:'Avisos de la GSIS', ySrcNews:'Noticias y eventos de la GSIS', ySrcEvents:'Eventos externos de la GSIS', ySrcUevents:'Eventos de Yonsei', ySrcUnotices:'Avisos de Yonsei', yonseiBoardsErrorOther:'No se puede cargar esta lista ahora.', yAddToCal:'Añadir al calendario', yOnCal:'En tu calendario', yAddCalFailed:'No se pudo añadir. Inténtalo de nuevo.', yEventPage:'Página del evento',
     tripAddDayHere:'Añadir un día aquí', tripDayAdded:'Nuevo día {n} añadido', tripAddHere:'Añadir aquí', tripAltAdd:'Añadir otra opción', tripAddAltPlaceholder:'Otro lugar para esta franja', tripAltChoose:'Elegir este', tripAltChooseTip:'Ir a {name} en su lugar', tripAlts:'{n} opciones más', tripPhotosTitle:'Fotos', tripPhotoAdd:'Añadir fotos', tripPhotoRemove:'Quitar foto', tripPhotoOf:'Foto de {name}', tripPhoto:'Foto', tripDismiss:'Descartar', tripPushHead:'Ahora termina después de que empiece {name}.', tripPushAll:'Retrasar todo lo siguiente {time}', tripPushNext:'Empezar {name} a las {time}', tripUnitMin:'min', tripUnitH:'h', tripUnitToH:'Ver en horas', tripUnitToMin:'Ver en minutos', tripUnitLabel:'Minutos u horas', tripStopDurationH:'Horas allí', tripDurInvalid:'Escribe la duración con números, como 90 o 1:30.', tripEntryWhat:'Tipo de entrada', tripEntryPlace:'Lugar o parada', tripEntryActivity:'Actividad', tripActKind:'Tipo de actividad', tripKindAirport:'Aeropuerto', tripActTour:'Visita guiada', tripActHike:'Senderismo', tripActShow:'Espectáculo o concierto', tripActClass:'Clase o taller', tripActSport:'Deporte', tripActSpa:'Spa', tripActWater:'Playa o agua', tripActEvent:'Evento o festival', tripActOther:'Otra actividad', tripLegFlight:'{dist}, unos {time} en avión', tripModeFlight:'En avión', tripAltsOne:'{n} opción más',
+    stickyNotesHead:'Notas adhesivas', stickyShowWeb:'Mostrar también en la web y el móvil', stickyEmpty:'Nota vacía', deskSignIn:'Inicia sesión desde Desk en la barra de menús para ver tu calendario aquí.',
     trRoleMoved:'Los cursos en los que eres TA o RA quedan fuera del expediente. Este sigue en Cursos.',
     impLuStep4Touch:'Haz una captura de toda la tabla o guárdala como PDF',
     impLuStep4:'Haz una captura de toda la tabla o guárdala como PDF con {keys}',
@@ -22191,6 +22263,7 @@ const I18N = {
     tripBkNoFlightNos:'Pemesanan ini tidak punya nomor penerbangan. Tempel e-tiketnya untuk mengisi setiap penerbangan.',
     lblYonseiBoardsSource:'Sumber', ySrcNotices:'Pengumuman GSIS', ySrcNews:'Berita dan acara GSIS', ySrcEvents:'Acara eksternal GSIS', ySrcUevents:'Acara Yonsei', ySrcUnotices:'Pengumuman Yonsei', yonseiBoardsErrorOther:'Daftar ini belum bisa dimuat sekarang.', yAddToCal:'Tambahkan ke kalender', yOnCal:'Sudah ada di kalender', yAddCalFailed:'Tidak bisa menambahkan. Coba lagi.', yEventPage:'Halaman acara',
     tripAddDayHere:'Tambah satu hari di sini', tripDayAdded:'Hari {n} baru ditambahkan', tripAddHere:'Tambah di sini', tripAltAdd:'Tambah pilihan lain', tripAddAltPlaceholder:'Tempat lain untuk waktu ini', tripAltChoose:'Pilih ini', tripAltChooseTip:'Pergi ke {name} saja', tripAlts:'{n} pilihan lain', tripPhotosTitle:'Foto', tripPhotoAdd:'Tambah foto', tripPhotoRemove:'Hapus foto', tripPhotoOf:'Foto {name}', tripPhoto:'Foto', tripDismiss:'Tutup', tripPushHead:'Sekarang selesai setelah {name} dimulai.', tripPushAll:'Mundurkan semua setelahnya {time}', tripPushNext:'Mulai {name} pukul {time}', tripUnitMin:'mnt', tripUnitH:'jam', tripUnitToH:'Tampilkan dalam jam', tripUnitToMin:'Tampilkan dalam menit', tripUnitLabel:'Menit atau jam', tripStopDurationH:'Jam di sana', tripDurInvalid:'Tulis lamanya dengan angka, misalnya 90 atau 1:30.', tripEntryWhat:'Jenis entri', tripEntryPlace:'Tempat atau persinggahan', tripEntryActivity:'Aktivitas', tripActKind:'Jenis aktivitas', tripKindAirport:'Bandara', tripActTour:'Tur', tripActHike:'Pendakian', tripActShow:'Pertunjukan atau konser', tripActClass:'Kelas atau lokakarya', tripActSport:'Olahraga', tripActSpa:'Spa', tripActWater:'Pantai atau air', tripActEvent:'Acara atau festival', tripActOther:'Aktivitas lain', tripLegFlight:'{dist}, sekitar {time} naik pesawat', tripModeFlight:'Dengan pesawat',
+    stickyNotesHead:'Catatan tempel', stickyShowWeb:'Tampilkan juga di situs dan ponsel', stickyEmpty:'Catatan kosong', deskSignIn:'Masuk lewat Desk di bilah menu untuk melihat kalender Anda di sini.',
     trRoleMoved:'Mata kuliah tempat Anda menjadi TA atau RA tidak masuk transkrip. Mata kuliah ini tetap ada di Mata kuliah.',
     impLuStep4Touch:'Ambil tangkapan layar seluruh tabel atau simpan sebagai PDF',
     impLuStep4:'Ambil tangkapan layar seluruh tabel atau simpan sebagai PDF dengan {keys}',
@@ -22603,6 +22676,7 @@ const I18N = {
     tripBkNoFlightNos:'Tempahan ini tiada nombor penerbangan. Tampal e-tiket untuk mengisi setiap penerbangan.',
     lblYonseiBoardsSource:'Sumber', ySrcNotices:'Notis GSIS', ySrcNews:'Berita dan acara GSIS', ySrcEvents:'Acara luar GSIS', ySrcUevents:'Acara Yonsei', ySrcUnotices:'Notis Yonsei', yonseiBoardsErrorOther:'Senarai ini tidak dapat dimuatkan sekarang.', yAddToCal:'Tambah ke kalendar', yOnCal:'Sudah ada dalam kalendar', yAddCalFailed:'Tidak dapat menambah. Cuba lagi.', yEventPage:'Halaman acara',
     tripAddDayHere:'Tambah satu hari di sini', tripDayAdded:'Hari {n} baharu ditambah', tripAddHere:'Tambah di sini', tripAltAdd:'Tambah pilihan lain', tripAddAltPlaceholder:'Tempat lain untuk waktu ini', tripAltChoose:'Pilih ini', tripAltChooseTip:'Pergi ke {name} sahaja', tripAlts:'{n} pilihan lain', tripPhotosTitle:'Gambar', tripPhotoAdd:'Tambah gambar', tripPhotoRemove:'Buang gambar', tripPhotoOf:'Gambar {name}', tripPhoto:'Gambar', tripDismiss:'Tutup', tripPushHead:'Kini tamat selepas {name} bermula.', tripPushAll:'Tangguhkan semua selepasnya {time}', tripPushNext:'Mulakan {name} pada {time}', tripUnitMin:'min', tripUnitH:'jam', tripUnitToH:'Tunjuk dalam jam', tripUnitToMin:'Tunjuk dalam minit', tripUnitLabel:'Minit atau jam', tripStopDurationH:'Jam di sana', tripDurInvalid:'Tulis tempohnya dengan nombor, contohnya 90 atau 1:30.', tripEntryWhat:'Jenis entri', tripEntryPlace:'Tempat atau persinggahan', tripEntryActivity:'Aktiviti', tripActKind:'Jenis aktiviti', tripKindAirport:'Lapangan terbang', tripActTour:'Lawatan', tripActHike:'Mendaki', tripActShow:'Persembahan atau konsert', tripActClass:'Kelas atau bengkel', tripActSport:'Sukan', tripActSpa:'Spa', tripActWater:'Pantai atau air', tripActEvent:'Acara atau festival', tripActOther:'Aktiviti lain', tripLegFlight:'{dist}, kira-kira {time} dengan kapal terbang', tripModeFlight:'Dengan kapal terbang',
+    stickyNotesHead:'Nota lekat', stickyShowWeb:'Tunjukkan juga di laman dan telefon', stickyEmpty:'Nota kosong', deskSignIn:'Log masuk melalui Desk di bar menu untuk melihat kalendar anda di sini.',
     trRoleMoved:'Kursus yang anda bantu sebagai TA atau RA tidak dimasukkan dalam transkrip. Kursus ini kekal dalam Kursus.',
     impLuStep4Touch:'Ambil tangkapan skrin seluruh jadual atau simpan sebagai PDF',
     impLuStep4:'Ambil tangkapan skrin seluruh jadual atau simpan sebagai PDF dengan {keys}',
@@ -26813,6 +26887,8 @@ async function signOutOrExitGuest(opts){
   todoOutbox = [];
   updateOfflineBanner();
   tabIcons = {};
+  stickyNotes = [];
+  renderStickyNotesSite();
   applyTabIcons();
   closeColorPop();
   document.getElementById('accountSettingsModal').classList.add('hidden');
@@ -26912,6 +26988,7 @@ async function onAuthed(user, known){
   // nothing, which would leave the spacer flat and the bar overlapping.
   syncTopBarMetrics(); updateTopBarStuck();
   await withLoadingGate(loadAllData);
+  loadStickyNotes();
   loadTipJar();
   renderNotesLinkHeaderBtn();
   await ensureProfileExists(user);
@@ -26948,6 +27025,7 @@ async function onAuthed(user, known){
   ensureOnlinePresence();
   ensureTypingChannel();
   loadCircleMessages().then(updateChatDockVisibility);
+  deskLoaded = true;
   renderAll();
   // The presence sync can land before profiles/coreMembers do, and
   // visibleCircleMembers() reads both -- so paint once more now they are in.
@@ -32376,6 +32454,8 @@ async function saveNoteLevelSetting(targetUid, cat, level){
 let onlinePresenceChannel = null;
 let onlineUserIds = new Set();
 function ensureOnlinePresence(){
+  // The desktop calendar is open all day: it must not show the person as online.
+  if(DESK_VIEW) return;
   if(onlinePresenceChannel || !currentUser || guestMode) return;
   // The whole thing is guarded because this runs inside onAuthed(): a
   // presence failure is a missing green dot, and must never be a failure to
@@ -44585,6 +44665,7 @@ function triggerJobBoardSync(){
 // block a later-that-day login from firing it.
 const JOB_BOARD_AUTO_SYNC_HOUR = 15;
 async function maybeAutoTriggerJobBoardSync(){
+  if(DESK_VIEW) return;
   if(!isJobBoardSyncAccount() || !tabsShown('jobs.jobboard')) return;
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -53625,6 +53706,263 @@ function renderAll(){
   rebuildRecapPersonFilter();
   applyTabVisibility(true);
   applyGuestUiRestrictions();
+  renderStickyNotesSite();
+  if(DESK_VIEW) deskRender();
+}
+/* ---------- STICKY NOTES (the Mac app's notes, sticky_notes table) ----------
+   Written in the Mac app (desktop/mac). The site only reads them: a note the
+   person marks "Also show on the site and phone" (show_web) shows on Home,
+   and Settings lists every note with that switch. Before the table exists
+   the read fails and there are no notes. */
+var stickyNotes = [];
+async function loadStickyNotes(){
+  if(!currentUser || guestMode) return;
+  try {
+    const { data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').select('*').order('created_at', { ascending: true }));
+    stickyNotes = (!error && Array.isArray(data)) ? data : [];
+  } catch(e){ stickyNotes = []; }
+  renderStickyNotesSite();
+}
+function stickySnippet(n){
+  const line = String(n.body || '').split('\n').map(x=> x.trim()).find(Boolean);
+  return line || t('stickyEmpty');
+}
+function stickyColor(n){ return safeColor(n.color, '#FFF2A8'); }
+function renderStickyNotesSite(){
+  const row = document.getElementById('settingsStickyRow');
+  const list = document.getElementById('settingsStickyList');
+  const notes = Array.isArray(stickyNotes) ? stickyNotes : [];
+  if(row && list){
+    row.classList.toggle('hidden', !notes.length);
+    document.getElementById('settingsStickyHead').textContent = t('stickyNotesHead');
+    document.getElementById('settingsStickyLabel').textContent = t('stickyShowWeb');
+    list.innerHTML = notes.map(n=> `<label class="sticky-set-row"><input type="checkbox" data-sticky="${escapeHtml(n.id)}" style="width:15px;height:15px;"${n.show_web ? ' checked' : ''} aria-label="${escapeHtml(t('stickyShowWeb'))}"><span class="sticky-swatch" style="background:${stickyColor(n)}"></span><span class="sticky-set-text">${escapeHtml(stickySnippet(n))}</span></label>`).join('');
+    list.querySelectorAll('input[data-sticky]').forEach(box=> box.addEventListener('change', async ()=>{
+      const n = stickyNotes.find(x=> x.id === box.dataset.sticky);
+      if(!n) return;
+      const was = !!n.show_web;
+      n.show_web = box.checked;
+      renderStickyHome();
+      const { error } = await Promise.resolve(supabaseClient.from('sticky_notes').update({ show_web: box.checked }).eq('id', n.id));
+      if(error){ n.show_web = was; renderStickyNotesSite(); alert(t('saveFailed')); }
+    }));
+  }
+  renderStickyHome();
+}
+function renderStickyHome(){
+  const head = document.getElementById('homeStickiesHead'), box = document.getElementById('homeStickies');
+  if(!head || !box) return;
+  const shown = (Array.isArray(stickyNotes) ? stickyNotes : []).filter(n=> n.show_web && String(n.body || '').trim());
+  head.classList.toggle('hidden', !shown.length);
+  box.classList.toggle('hidden', !shown.length);
+  head.textContent = t('stickyNotesHead');
+  box.innerHTML = shown.map(n=> `<div class="home-sticky" style="background:${stickyColor(n)}">${escapeHtml(n.body)}</div>`).join('');
+}
+
+/* ---------- THE DESKTOP CALENDAR (?desk=calendar) ----------
+   The Mac app lays this page under Finder's icons. It passes the icon grid
+   (deskSetGrid: one slot's size, how many slots a day takes each way, where
+   the grid starts) so every date is a whole number of Finder's slots and an
+   icon dropped on a date sits inside it. The window takes no clicks: the app
+   watches for a double-click on the empty desktop and asks deskDateAt which
+   date is there, then deskAdd saves what was typed. Files sitting on a date
+   come from the app (deskSetFiles). The app's sticky notes are written
+   through this page as well (deskNotesList/Save/Delete). */
+var deskGrid = null;
+var deskFiles = [];
+var deskLastKey = '';
+var deskStateSent = null;
+var deskNotesChannel = null;
+function deskPost(type, data){
+  if(!IN_DESK) return;
+  try { window.trackerDesk.post(type, data || {}); } catch(e){}
+}
+function deskReadGridFromQuery(){
+  try {
+    const q = new URLSearchParams(location.search);
+    const n = (k, d)=>{ const v = parseFloat(q.get(k)); return isFinite(v) ? v : d; };
+    if(!q.get('slot')) return null;
+    return { sw: n('sw', n('slot', 112)), sh: n('sh', n('slot', 126)), cols: n('cols', 1), rows: n('rows', 1), head: n('head', 126), slotsY: n('slotsY', 0), x: n('x', 0), y: n('y', 0) };
+  } catch(e){ return null; }
+}
+function deskSetGrid(g){
+  if(g && (g.sw > 0 || g.slot > 0)) deskGrid = g;
+  deskRender();
+  return true;
+}
+function deskSetFiles(list){
+  deskFiles = Array.isArray(list) ? list.filter(f=> f && f.date && f.name) : [];
+  deskRender();
+  return true;
+}
+function deskSignedIn(){ return !!(currentUser && !guestMode) || (guestMode && DESK_VIEW === 'calendar'); }
+function deskMonthDays(){
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  const first = new Date(y, m, 1);
+  const weeks = Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7);
+  const start = new Date(y, m, 1 - first.getDay());
+  const days = [];
+  for(let i = 0; i < weeks * 7; i++){
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    days.push({ key: todayStr(d), day: d.getDate(), out: d.getMonth() !== m });
+  }
+  return { y, m, weeks, days };
+}
+function deskRender(){
+  if(DESK_VIEW !== 'calendar') return;
+  const root = document.getElementById('deskCal');
+  if(!root) return;
+  if(!deskGrid) deskGrid = deskReadGridFromQuery() || { sw: 112, sh: 126, cols: 1, rows: 1, head: 126, x: 10, y: 0 };
+  const g = deskGrid, sw = g.sw || g.slot, sh = g.sh || g.slot, cw = sw * g.cols, ch = sh * g.rows;
+  const cal = deskMonthDays();
+  // With no slot row for the heading (a short screen), a month of fewer
+  // weeks still gives it one; otherwise the month's name goes beside the
+  // grid and the weekday letters into the first row of dates.
+  let head = g.head || 0;
+  if(!head && g.slotsY && (cal.weeks * g.rows + 1) <= g.slotsY) head = sh;
+  const side = !head;
+  deskLastKey = todayStr();
+  const signed = deskSignedIn();
+  const loading = signed && !deskDataReady();
+  const first = cal.days[0].key, last = cal.days[cal.days.length - 1].key;
+  let evs = {}, tds = {};
+  if(signed && !loading){
+    try { evs = eventsInRange(first, last); } catch(e){ evs = {}; }
+    try { tds = calendarTodosByDate(first, last); } catch(e){ tds = {}; }
+  }
+  const files = {};
+  deskFiles.forEach(f=> (files[f.date] = files[f.date] || []).push(f.name));
+  const lineH = 16, room = Math.max(1, Math.floor((ch - 6 - 10 - 20) / lineH));
+  const monthName = capFirst(new Date(cal.y, cal.m, 1).toLocaleDateString(appLocale(), { month: 'long', year: 'numeric' }));
+  let html = side
+    ? (g.x >= 150 ? `<div class="dk-head dk-side" style="left:0;top:${g.y}px;width:${g.x - 12}px;height:${ch}px"><div class="dk-month">${escapeHtml(monthName)}</div></div>` : '')
+    : `<div class="dk-head" style="left:${g.x}px;top:${g.y}px;width:${cw * 7}px;height:${head}px"><div class="dk-month">${escapeHtml(monthName)}</div><div class="dk-dows">${weekdayInitials().map(d=> `<div class="dk-dow">${escapeHtml(d)}</div>`).join('')}</div></div>`;
+  const dows = weekdayInitials();
+  const today = todayStr();
+  cal.days.forEach((d, i)=>{
+    const col = i % 7, row = Math.floor(i / 7);
+    const items = [];
+    (evs[d.key] || []).slice().sort((a, b)=> calDaySortKey(a).localeCompare(calDaySortKey(b))).forEach(ev=>{
+      const time = ev.event_time ? `<span class="dk-time">${escapeHtml(formatTime12h(ev.event_time))}</span>` : '';
+      items.push(`<div class="dk-item"><span class="dk-dot" style="background:${safeColor(ev.color, '#4F7563')}"></span>${time}<span class="dk-t">${escapeHtml(ev.title)}</span></div>`);
+    });
+    (tds[d.key] || []).forEach(td=>{
+      const time = td.due_time ? `<span class="dk-time">${escapeHtml(formatTime12h(td.due_time))}</span>` : '';
+      items.push(`<div class="dk-item"><span class="dk-box-mark"></span>${time}<span class="dk-t">${escapeHtml(td.title)}</span></div>`);
+    });
+    (files[d.key] || []).forEach(name=>{
+      items.push(`<div class="dk-item dk-file">${svgIcon(ICON_PATHS.doc, 11)}<span class="dk-t">${escapeHtml(name)}</span></div>`);
+    });
+    let body;
+    if(loading) body = '<div class="dk-item"></div><div class="dk-item" style="width:60%"></div>';
+    else if(items.length > room){
+      // "+3": a count with no noun after it, so no singular is needed.
+      body = items.slice(0, Math.max(0, room - 1)).join('') + `<div class="dk-more">+${items.length - Math.max(0, room - 1)}</div>`;
+    } else body = items.join('');
+    const cls = 'dk-cell' + (d.out ? ' out' : '') + (d.key === today ? ' today' : '') + (loading ? ' dk-skel' : '');
+    const dow = side && row === 0 ? `<span class="dk-dow-in">${escapeHtml(dows[col])}</span>` : '';
+    html += `<div class="${cls}" data-date="${d.key}" style="left:${g.x + col * cw}px;top:${g.y + head + row * ch}px;width:${cw}px;height:${ch}px"><div class="dk-box"><div class="dk-num">${dow}${d.day}</div>${body}</div></div>`;
+  });
+  if(!signed) html += `<div class="dk-signin">${escapeHtml(t('deskSignIn'))}</div>`;
+  root.innerHTML = html;
+  deskSendState();
+}
+function deskDataReady(){
+  if(guestMode) return true;
+  return !!(currentUser && typeof allTodos !== 'undefined' && document.getElementById('appScreen') && !document.getElementById('appScreen').classList.contains('hidden') && deskLoaded);
+}
+var deskLoaded = false;
+function deskSendState(){
+  const signed = !!(currentUser && !guestMode);
+  const key = signed ? currentUser.id : '';
+  if(deskStateSent === key) return;
+  deskStateSent = key;
+  deskPost('state', { signedIn: signed, view: DESK_VIEW || 'site' });
+  if(signed) deskWatchNotes();
+}
+// Which date is under a point of the window (the app's double-click), or null.
+function deskDateAt(x, y){
+  const cells = document.querySelectorAll('#deskCal .dk-cell');
+  for(const c of cells){
+    const l = parseFloat(c.style.left), tp = parseFloat(c.style.top), w = parseFloat(c.style.width), h = parseFloat(c.style.height);
+    if(x >= l && x < l + w && y >= tp && y < tp + h) return c.dataset.date;
+  }
+  return null;
+}
+function deskDatesAt(points){
+  return (Array.isArray(points) ? points : []).map(p=> ({ name: p.name, date: deskDateAt(p.x, p.y) }));
+}
+// What was typed in the app's small window over a date: a to-do on that day
+// or an event, written the way the site writes them.
+async function deskAdd(entry){
+  if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
+  const title = String(entry && entry.title || '').trim().slice(0, 500);
+  const date = String(entry && entry.date || '');
+  const time = /^\d\d:\d\d$/.test(entry && entry.time || '') ? entry.time : null;
+  if(!title || !/^\d{4}-\d\d-\d\d$/.test(date)) return { ok: false, reason: 'empty' };
+  if(entry.kind === 'event'){
+    const row = { user_id: currentUser.id, title, kind: 'event', event_date: date, event_time: time, color: '#4F7563', is_private: !amICore(),
+      recur_freq: null, recur_interval: 1, recur_end_type: 'never', recur_end_date: null };
+    const { data, error } = await supabaseClient.from('events').insert(row).select();
+    if(error || !data) return { ok: false, reason: String(error && error.message || 'error') };
+    (allEvents[currentUser.id] = allEvents[currentUser.id] || []).push(data[0]);
+  } else {
+    const last = allTodos.filter(td=> td.user_id === currentUser.id && td.due_date === date && td.sort_order != null).reduce((m, td)=> Math.max(m, td.sort_order), 0);
+    const row = { user_id: currentUser.id, title, due_date: date, due_time: time, scope: null, scope_start: null, repeat: null, reminders: [], done: false, sort_order: last + 10 };
+    if(!todoOnCal(row)) row.on_calendar = true;
+    const { data, error } = await todoTable().insert(row).select();
+    if(error) return { ok: false, reason: String(error.message || 'error') };
+    if(data && data[0]) allTodos.push(data[0]);
+  }
+  try { renderAll(); } catch(e){ deskRender(); }
+  return { ok: true };
+}
+// The app's sticky notes go through this page's signed-in client.
+async function deskNotesList(){
+  if(!currentUser || guestMode) return { signedIn: false, rows: [] };
+  const { data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').select('*').order('created_at', { ascending: true }));
+  if(error) return { signedIn: true, error: String(error.message || 'error'), rows: [] };
+  stickyNotes = data || [];
+  return { signedIn: true, rows: stickyNotes };
+}
+async function deskNoteSave(n){
+  if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
+  const row = { id: n.id, body: String(n.body || '').slice(0, 20000), color: String(n.color || '#FFF2A8').slice(0, 20), show_web: !!n.show_web, frames: n.frames || {}, updated_at: new Date().toISOString() };
+  const { data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').upsert(row).select());
+  if(error || !data || !data[0]) return { ok: false, reason: String(error && error.message || 'error') };
+  return { ok: true, row: data[0] };
+}
+async function deskNoteDelete(id){
+  if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
+  const { error } = await Promise.resolve(supabaseClient.from('sticky_notes').delete().eq('id', id));
+  return error ? { ok: false, reason: String(error.message || 'error') } : { ok: true };
+}
+function deskWatchNotes(){
+  if(!IN_DESK || DESK_VIEW !== 'calendar' || deskNotesChannel || !currentUser || guestMode) return;
+  try {
+    deskNotesChannel = supabaseClient.channel('desk-sticky-' + currentUser.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sticky_notes', filter: `user_id=eq.${currentUser.id}` }, (p)=>{
+        deskPost('notesChanged', { event: p.eventType, row: p.new && p.new.id ? p.new : null, id: (p.old && p.old.id) || (p.new && p.new.id) || null });
+      })
+      .subscribe();
+  } catch(e){}
+}
+window.trackerDeskShell = Object.freeze({ receive: (m)=>{
+  if(!m || typeof m !== 'object') return;
+  if(m.type === 'grid') deskSetGrid(m.data);
+  else if(m.type === 'files') deskSetFiles(m.data);
+}});
+if(DESK_VIEW === 'calendar'){
+  // A new day (the Mac stays on overnight) and a new month redraw the grid.
+  setInterval(()=>{ if(todayStr() !== deskLastKey) deskRender(); deskSendState(); }, 30 * 1000);
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=> deskRender()); } catch(e){}
+  document.addEventListener('DOMContentLoaded', ()=> deskRender());
+  setTimeout(deskRender, 0);
+}
+if(IN_DESK && DESK_VIEW !== 'calendar'){
+  // The sign-in window: the app reloads the desktop calendar when this changes.
+  setInterval(deskSendState, 2000);
 }
 let expandedGrammar = new Set();
 let gramGroupsOpen = { intermediate: false, advanced: false };
