@@ -26543,6 +26543,17 @@ document.getElementById('confirmPasswordInput').addEventListener('keydown', (e)=
 //     throw a fresh sign-in out.
 //   - And the screen has "Back to sign in" (leaveMfaChallenge) either way.
 const MFA_RESUME_MS = 2 * 60 * 1000;
+// The half session the code screen was judged on (whose, short of its
+// code), so leaving signs out only that one: another tab may have finished
+// the code, or signed in to another account, since (Welcome Korea's rule,
+// 13 Dec). A refreshed token of the same half session is still that one.
+let mfaJudgedToken = null;
+function storedSessionIsJudged(judged){
+  const now = storedAuthSession();
+  if(!now || !now.user) return true;
+  if(!judged) return true;
+  return now.user.id === judged && jwtClaims(now.access_token).aal !== 'aal2';
+}
 async function leaveMfaChallenge(){
   pendingMfaUser = null;
   pendingMfaFactorId = null;
@@ -26552,10 +26563,17 @@ async function leaveMfaChallenge(){
   passwordRecoveryPending = false;
   localStorage.removeItem('mfaPendingSince');
   document.getElementById('mfaScreen').classList.add('hidden');
-  await signOutOrExitGuest();
+  const judged = mfaJudgedToken;
+  mfaJudgedToken = null;
+  await signOutOrExitGuest({ auto: true, judged });
 }
 async function checkMfaAndProceed(user, resumed){
+  // A password reset shows the new-password screen first (11 Dec: "it makes
+  // more sense that you see the change password screen first"); on an account
+  // with two-step sign-in the sign-in's own code screen comes after it, and
+  // the password is saved once the code is right (pendingNewPassword).
   if(passwordRecoveryPending && !pendingNewPassword){ showPasswordReset(); return; }
+  const judgedUid = user && user.id || null;
   const { data: aal } = await supabaseClient.auth.mfa.getAuthenticatorAssuranceLevel();
   if(aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2'){
     const { data: factorsData } = await supabaseClient.auth.mfa.listFactors();
@@ -26563,12 +26581,13 @@ async function checkMfaAndProceed(user, resumed){
     if(factor){
       if(resumed){
         const since = Number(localStorage.getItem('mfaPendingSince')) || 0;
-        if(!since || Date.now() - since > MFA_RESUME_MS){ await leaveMfaChallenge(); return; }
+        if(!since || Date.now() - since > MFA_RESUME_MS){ mfaJudgedToken = judgedUid; await leaveMfaChallenge(); return; }
       } else {
         localStorage.setItem('mfaPendingSince', String(Date.now()));
       }
       pendingMfaUser = user;
       pendingMfaFactorId = factor.id;
+      mfaJudgedToken = judgedUid;
       document.getElementById('authScreen').classList.add('hidden');
       document.getElementById('resetScreen').classList.add('hidden');
       mfaBox.reset(true);
@@ -26669,6 +26688,34 @@ document.getElementById('mfaUseBackupBtn').addEventListener('click', ()=>{
   }
 });
 let mfaVerifying = false;
+// One code attempt = ONE challenge and its verify, from the page on screen
+// only. Supabase deadlocks when several challenges for one factor overlap
+// (Postgres 40P01, answered as a 500): that broke Welcome Korea's app sign-in
+// on 13 Dec. challengeAndVerify gave no say over that, so the two steps are
+// made here, and a 500 or a deadlock is tried once more, one after the other.
+function mfaRetryable(error){
+  if(!error) return false;
+  return error.status === 500 || error.code === '40P01' || /40P01|deadlock/i.test(String(error.message || ''));
+}
+let mfaAttemptBusy = false;
+async function mfaChallengeVerify(factorId, code){
+  if(document.visibilityState !== 'visible') return { error: { message: 'not on screen', hidden: true } };
+  if(mfaAttemptBusy) return { error: { message: 'busy', busy: true } };
+  mfaAttemptBusy = true;
+  try {
+    let last = null;
+    for(let tries = 0; tries < 2; tries++){
+      const ch = await supabaseClient.auth.mfa.challenge({ factorId });
+      if(ch.error){ last = ch.error; if(mfaRetryable(ch.error)) continue; return { error: ch.error }; }
+      const v = await supabaseClient.auth.mfa.verify({ factorId, challengeId: ch.data.id, code });
+      if(v.error){ last = v.error; if(mfaRetryable(v.error)) continue; return { error: v.error }; }
+      return { data: v.data, error: null };
+    }
+    return { error: last };
+  } finally {
+    mfaAttemptBusy = false;
+  }
+}
 const mfaBox = createDigitCodeRow('mfaDigitsWrap', 6, 'mfaProgressFill', 'mfaSuccessBadge', '#mfaScreen .auth-card', ()=> attemptMfaTotpVerify());
 function finishMfaChallenge(){
   const user = pendingMfaUser;
@@ -26686,9 +26733,10 @@ async function attemptMfaTotpVerify(){
   mfaVerifying = true;
   document.getElementById('mfaMsg').innerHTML = '';
   mfaBox.startVerifying();
-  const { error } = await supabaseClient.auth.mfa.challengeAndVerify({ factorId: pendingMfaFactorId, code });
+  const { error } = await mfaChallengeVerify(pendingMfaFactorId, code);
   mfaBox.stopVerifying();
   mfaVerifying = false;
+  if(error && (error.busy || error.hidden)) return;
   if(error){
     mfaBox.playFailure();
     document.getElementById('mfaMsg').innerHTML = `<div class="auth-msg-inner error">${t('mfaWrongCode')}</div>`;
@@ -26721,7 +26769,18 @@ document.getElementById('mfaVerifyBtn').addEventListener('click', async ()=>{
 // a guest session has no real Supabase session to sign out of, so this
 // resets guestMode/supabaseClient back to real FIRST, then calls the real
 // client's signOut() (a safe no-op with nothing to sign out of).
-async function signOutOrExitGuest(){
+// Only a press on Sign out signs out everywhere. An automatic one (a half
+// sign-in given up, its 2 minutes past) is { auto: true, judged: user id }:
+// this device only (scope local), and only while the stored session is
+// still the one judged. Another tab that signed in meanwhile is taken on
+// instead of being signed out.
+async function signOutOrExitGuest(opts){
+  const auto = !!(opts && opts.auto);
+  if(auto && !guestMode && !storedSessionIsJudged(opts.judged)){
+    const now = storedAuthSession();
+    await checkMfaAndProceed(now.user, true);
+    return;
+  }
   // Leave the room before the session goes, or the entry lingers until the
   // socket times out and you show as online after signing out.
   teardownOnlinePresence();
@@ -26735,7 +26794,7 @@ async function signOutOrExitGuest(){
   // Without a network supabase-js keeps the session when the server cannot be
   // told, so the next open was signed in again; offline, this device forgets
   // it on its own.
-  await supabaseClient.auth.signOut(offlineNow() ? { scope: 'local' } : undefined);
+  await supabaseClient.auth.signOut(auto || offlineNow() ? { scope: 'local' } : undefined);
   currentUser = null;
   todoLoadedOnline = false;
   todoNetDown = false;
@@ -37604,7 +37663,8 @@ let latest2faBackupCodes = [];
 document.getElementById('confirm2faBtn').addEventListener('click', async ()=>{
   const code = document.getElementById('settings2faCodeInput').value.trim();
   if(!mfaEnrollFactorId || !code) return;
-  const { error } = await supabaseClient.auth.mfa.challengeAndVerify({ factorId: mfaEnrollFactorId, code });
+  const { error } = await mfaChallengeVerify(mfaEnrollFactorId, code);
+  if(error && (error.busy || error.hidden)) return;
   if(error){ showSettingsMsg('settings2faMsg', t('settings2faInvalidCode'), true); return; }
   mfaEnrollFactorId = null;
   document.getElementById('settings2faEnrollPanel').classList.add('hidden');
@@ -38222,23 +38282,26 @@ document.getElementById('updatePasswordBtn').addEventListener('click', async ()=
 });
 
 // A reset link signs the account in only halfway when it has two-step
-// sign-in. The new-password screen comes first, the code after it, and the
-// password is saved once the code is right (see pendingNewPassword). Before
-// 11 Dec the code came first and a right code went straight into the app
-// with the old password. The reset is remembered (passwordRecoveryPending)
-// until the new password is saved: checkMfaAndProceed shows the reset screen
-// instead of the code screen until a password is waiting, and proceedToApp
-// saves the waiting password instead of opening the app.
+// sign-in. The new-password screen comes first, then the code on the
+// sign-in's own code screen, and the password is saved once the code is
+// right (see pendingNewPassword). Before 11 Dec the code came first and a
+// right code went straight into the app with the old password. The reset is
+// remembered (passwordRecoveryPending) until the new password is saved:
+// checkMfaAndProceed shows the reset screen instead of the code screen until
+// a password is waiting, and proceedToApp saves the waiting password instead
+// of opening the app.
 var passwordRecoveryPending = false;
 function showPasswordReset(){
   document.getElementById('authScreen').classList.add('hidden');
   document.getElementById('appScreen').classList.add('hidden');
   document.getElementById('resetScreen').classList.remove('hidden');
 }
+// supabase-js says PASSWORD_RECOVERY when a reset link is redeemed (and
+// tells the other tabs too). Only the page on screen, before the app has
+// opened, takes it; the start-up then shows the new-password screen.
 supabaseClient.auth.onAuthStateChange((event, session)=>{
-  if(event === 'PASSWORD_RECOVERY'){
+  if(event === 'PASSWORD_RECOVERY' && !currentUser && document.visibilityState === 'visible'){
     passwordRecoveryPending = true;
-    showPasswordReset();
   }
 });
 /* ---------- THE ACTIVE TAB SLIDES ----------

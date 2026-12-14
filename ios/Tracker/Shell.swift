@@ -514,9 +514,15 @@ final class Shell: NSObject {
         if AppConfig.isAppDocument(url) {
             // An email's link to the site (a universal link, ?go=... or
             // ?notif=...): the page takes the query as a widget's press does,
-            // queued until it says hello, instead of loading again.
-            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
-            if query.contains("go=") || query.contains("notif=") { go(query) } else { load(url) }
+            // queued until it says hello, instead of loading again. A sign-in
+            // email's link (?token_hash=...&type=recovery|email|email_change)
+            // is loaded as a new page instead: the page redeems it as it
+            // starts (redeemEmailLink), as it does in Safari.
+            let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let query = parts?.percentEncodedQuery ?? ""
+            let names = Set((parts?.queryItems ?? []).map(\.name))
+            if names.contains("token_hash") { load(url) }
+            else if names.contains("go") || names.contains("notif") { go(query) } else { load(url) }
         } else if AppConfig.isOwn(url) {
             ExternalLinks.showInApp(url)
         }
