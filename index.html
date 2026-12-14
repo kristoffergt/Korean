@@ -26064,9 +26064,11 @@ async function leaveMfaChallenge(){
   await signOutOrExitGuest({ auto: true, judged });
 }
 async function checkMfaAndProceed(user, resumed){
-  // A password reset on an account with two-step sign-in asks for the code
-  // first, on the same code screen as any sign-in, and the new password
-  // after it (proceedToApp shows the reset screen once the code is right).
+  // A password reset shows the new-password screen first (11 Dec: "it makes
+  // more sense that you see the change password screen first"); on an account
+  // with two-step sign-in the sign-in's own code screen comes after it, and
+  // the password is saved once the code is right (pendingNewPassword).
+  if(passwordRecoveryPending && !pendingNewPassword){ showPasswordReset(); return; }
   const judgedUid = user && user.id || null;
   const { data: aal } = await supabaseClient.auth.mfa.getAuthenticatorAssuranceLevel();
   if(aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2'){
@@ -37703,11 +37705,12 @@ document.getElementById('forgotPasswordBtn').addEventListener('click', async ()=
 function showResetMsg(text, type){
   document.getElementById('resetMsg').innerHTML = `<div class="auth-msg-inner ${type}">${text}</div>`;
 }
-// Supabase refuses a password change on an account with two-step sign-in
-// until the code has been given. The code screen now comes before this one,
-// so the session is already there; if it is not, the password waits in
-// memory (pendingNewPassword) while the code screen shows, and is saved only
-// after the code: a reset link alone still changes nothing.
+// The new password is chosen first, then the code (11 Dec: "it makes more
+// sense that you see the change password screen first"). Supabase refuses a
+// password change on an account with two-step sign-in until the code has
+// been given, so the password waits in memory (pendingNewPassword) while the
+// code screen shows, and is saved only after the code: a reset link alone
+// still changes nothing.
 var pendingNewPassword = null;
 async function savePasswordNow(newPassword){
   showPasswordReset();
@@ -37737,13 +37740,14 @@ document.getElementById('updatePasswordBtn').addEventListener('click', async ()=
 });
 
 // A reset link signs the account in only halfway when it has two-step
-// sign-in. Since 15 Dec (Welcome Korea's rule, which he asked to have here)
-// the code comes first, on the sign-in's own code screen, and the
-// new-password screen after it. The reset is remembered
-// (passwordRecoveryPending) until the new password is saved: proceedToApp
-// shows the reset screen instead of opening the app. A password typed before
-// the code (pendingNewPassword, the order before 15 Dec) is still saved
-// right after it.
+// sign-in. The new-password screen comes first, then the code on the
+// sign-in's own code screen, and the password is saved once the code is
+// right (see pendingNewPassword). Before 11 Dec the code came first and a
+// right code went straight into the app with the old password. The reset is
+// remembered (passwordRecoveryPending) until the new password is saved:
+// checkMfaAndProceed shows the reset screen instead of the code screen until
+// a password is waiting, and proceedToApp saves the waiting password instead
+// of opening the app.
 var passwordRecoveryPending = false;
 function showPasswordReset(){
   document.getElementById('authScreen').classList.add('hidden');
@@ -37752,7 +37756,7 @@ function showPasswordReset(){
 }
 // supabase-js says PASSWORD_RECOVERY when a reset link is redeemed (and
 // tells the other tabs too). Only the page on screen, before the app has
-// opened, takes it; the start-up then routes it through the code screen.
+// opened, takes it; the start-up then shows the new-password screen.
 supabaseClient.auth.onAuthStateChange((event, session)=>{
   if(event === 'PASSWORD_RECOVERY' && !currentUser && document.visibilityState === 'visible'){
     passwordRecoveryPending = true;
