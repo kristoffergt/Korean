@@ -29,10 +29,20 @@ enum Bridge {
 }
 
 /// A web view's messages, without the content controller holding the owner.
+/// Only the site's own pages are heard: the sign-in window also shows
+/// Google's and Apple's pages (and any link the person follows), and those
+/// get the bridge script too, so a message from any other origin or from a
+/// frame inside the page is dropped.
 final class BridgeProxy: NSObject, WKScriptMessageHandler {
     let onMessage: (String, [String: Any]) -> Void
-    init(_ onMessage: @escaping (String, [String: Any]) -> Void) { self.onMessage = onMessage }
+    let origin: (scheme: String, host: String, port: Int)
+    init(origin: (scheme: String, host: String, port: Int), _ onMessage: @escaping (String, [String: Any]) -> Void) {
+        self.origin = origin
+        self.onMessage = onMessage
+    }
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        let from = message.frameInfo.securityOrigin
+        guard message.frameInfo.isMainFrame, from.protocol == origin.scheme, from.host == origin.host, from.port == origin.port else { return }
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         onMessage(type, body["data"] as? [String: Any] ?? [:])
     }
@@ -47,7 +57,11 @@ enum Web {
         cfg.websiteDataStore = .default()
         let ucc = WKUserContentController()
         ucc.addUserScript(WKUserScript(source: Bridge.source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        ucc.add(BridgeProxy(onMessage), name: Bridge.handlerName)
+        let site = Prefs.baseURL
+        let scheme = site.scheme ?? "https"
+        // WebKit gives 0 for a scheme's default port.
+        let port = site.port ?? 0
+        ucc.add(BridgeProxy(origin: (scheme, site.host ?? "", port == 443 && scheme == "https" ? 0 : port), onMessage), name: Bridge.handlerName)
         cfg.userContentController = ucc
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
         let web = WKWebView(frame: .zero, configuration: cfg)
