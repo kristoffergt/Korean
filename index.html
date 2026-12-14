@@ -2717,13 +2717,16 @@ body.trip-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing;}
    words; a finger sees our words with the time field laid over them at
    opacity 0 (iOS opens its wheel from a press on the field itself). */
 .trip-inl{position:relative;display:inline-flex;align-items:center;gap:3px;font-family:'Space Grotesk',monospace;font-weight:600;color:var(--ink);}
-.trip-inl-in{font:inherit;color:inherit;background:none;border:none;border-bottom:1px dashed color-mix(in srgb, var(--ink-soft) 55%, transparent);border-radius:0;padding:0 1px;margin:0;min-width:0;box-sizing:content-box;}
-.trip-inl-in:hover{border-bottom-color:var(--edit);}
-.trip-inl-in:focus{outline:none;border-bottom:1px solid var(--edit);}
-.trip-inl-time .trip-inl-in{width:auto;}
+.trip-stop-meta input.trip-inl-in{font:inherit;color:inherit;background:none;border:none;height:auto;min-height:0;max-width:none;box-shadow:none;border-bottom:1px dashed color-mix(in srgb, var(--ink-soft) 55%, transparent);border-radius:0;padding:0 1px;margin:0;min-width:0;box-sizing:content-box;}
+.trip-stop-meta input.trip-inl-in:hover{border-bottom-color:var(--edit);}
+.trip-stop-meta input.trip-inl-in:focus{outline:none;border-bottom:1px solid var(--edit);}
+.trip-inl-time .trip-inl-in{width:5.4em;height:1.4em;line-height:1.4em;}
+.trip-inl-time.trip-inl-none .trip-inl-in{width:6.6em;}
+.trip-inl-time .trip-inl-in::-webkit-datetime-edit{white-space:nowrap;padding:0;}
+.trip-stop-meta:has(.trip-inl){align-items:center;}
 .trip-inl-time .trip-inl-in::-webkit-calendar-picker-indicator{display:none;}
 .trip-inl-time .trip-inl-face{display:none;}
-.trip-inl-time.empty .trip-inl-in{color:var(--ink-soft);}
+.trip-inl-time.trip-inl-none .trip-inl-in{color:var(--ink-soft);}
 .trip-inl-dur .trip-inl-in{width:3.2ch;text-align:right;}
 .trip-inl-dur .trip-inl-in::placeholder{color:var(--ink-soft);opacity:1;}
 .trip-unit-btn{margin:0;padding:0 2px;border:none;background:none;color:var(--ink-soft);font:inherit;font-weight:500;cursor:pointer;border-radius:4px;}
@@ -2731,14 +2734,14 @@ body.trip-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing;}
 .trip-unit-btn:focus:not(:hover){background:none;}
 @media (pointer: coarse){
   .trip-inl-time .trip-inl-face{display:inline;border-bottom:1px dashed color-mix(in srgb, var(--ink-soft) 55%, transparent);}
-  .trip-inl-time.empty .trip-inl-face{color:var(--ink-soft);}
+  .trip-inl-time.trip-inl-none .trip-inl-face{color:var(--ink-soft);}
   .trip-inl-time .trip-inl-in{position:absolute;inset:-6px -4px;width:auto;height:auto;opacity:0;font-size:16px;}
   /* 16px keeps iOS from zooming into the field. */
   .trip-inl-dur .trip-inl-in{font-size:16px;width:3ch;}
   .trip-unit-btn{padding:4px 4px;}
 }
 .trip-dur-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
-.trip-unit-seg{display:inline-flex;gap:2px;padding:1px;border:1px solid var(--line);border-radius:999px;margin-bottom:4px;}
+.trip-unit-seg{display:inline-flex;gap:2px;padding:1px;border:1px solid var(--line);border-radius:999px;margin:-4px 0 0;}
 .trip-unit-opt{margin:0;padding:1px 9px;border:none;border-radius:999px;background:none;color:var(--ink-soft);font-size:11.5px;font-weight:600;cursor:pointer;}
 .trip-unit-opt:hover{background:rgba(127,127,127,.16);color:var(--ink);}
 .trip-unit-opt:focus:not(:hover){background:none;}
@@ -2766,7 +2769,7 @@ body.trip-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing;}
 .trip-push{display:flex;align-items:flex-start;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px 34px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--paper-dim);font-size:12.5px;color:var(--ink);}
 .trip-daystops:has(.trip-grip) .trip-push{margin-left:58px;}
 @media (pointer: coarse){ .trip-push, .trip-daystops:has(.trip-grip) .trip-push{margin-left:38px;} }
-.trip-push-text{flex:1 1 auto;font-weight:600;}
+.trip-push-text{flex:1 1 0;min-width:0;font-weight:600;}
 .trip-push-x{order:2;}
 .trip-push-acts{order:3;flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 14px;}
 .trip-push-acts .linkbtn{font-size:12.5px;}
@@ -85219,8 +85222,13 @@ function tripAltsOf(id){
 // minimum, 0. It is a text field now, read here, in minutes or in hours (a
 // switch per device, tripDurUnit_v1).
 var TRIP_DUR_UNIT_KEY = 'tripDurUnit_v1';
-function tripDurUnit(){ try { return localStorage.getItem(TRIP_DUR_UNIT_KEY) === 'h' ? 'h' : 'min'; } catch(e){ return 'min'; } }
-function tripSetDurUnit(u){ try { localStorage.setItem(TRIP_DUR_UNIT_KEY, u === 'h' ? 'h' : 'min'); } catch(e){} }
+// (Also kept in memory, for a device that keeps no storage, and the guide.)
+var tripDurUnitNow = null;
+function tripDurUnit(){
+  if(tripDurUnitNow) return tripDurUnitNow;
+  try { return localStorage.getItem(TRIP_DUR_UNIT_KEY) === 'h' ? 'h' : 'min'; } catch(e){ return 'min'; }
+}
+function tripSetDurUnit(u){ tripDurUnitNow = u === 'h' ? 'h' : 'min'; try { localStorage.setItem(TRIP_DUR_UNIT_KEY, tripDurUnitNow); } catch(e){} }
 function tripDurShow(min, unit){
   if(min == null || min === '' || !isFinite(Number(min))) return '';
   if((unit || tripDurUnit()) !== 'h') return String(Math.round(Number(min)));
@@ -85948,7 +85956,7 @@ function tripInlineTimingHtml(s, info){
   const uLab = t(unit === 'h' ? 'tripUnitH' : 'tripUnitMin');
   const uTip = escapeHtml(t(unit === 'h' ? 'tripUnitToMin' : 'tripUnitToH'));
   const durLab = escapeHtml(t(unit === 'h' ? 'tripStopDurationH' : 'tripStopDuration') + ': ' + s.title);
-  return `<span class="trip-inl trip-inl-time${hm ? '' : ' empty'}"><span class="trip-inl-face" aria-hidden="true">${escapeHtml(face)}</span><input type="time" class="trip-inl-in" data-inl="start_time" data-id="${id}" value="${escapeHtml(hm)}" aria-label="${escapeHtml(t('tripStopTime') + ': ' + s.title)}"></span>${guess}`
+  return `<span class="trip-inl trip-inl-time${hm ? '' : ' trip-inl-none'}"><span class="trip-inl-face" aria-hidden="true">${escapeHtml(face)}</span><input type="time" class="trip-inl-in" data-inl="start_time" data-id="${id}" value="${escapeHtml(hm)}" aria-label="${escapeHtml(t('tripStopTime') + ': ' + s.title)}"></span>${guess}`
     + `<span class="trip-inl trip-inl-dur"><input type="text" class="trip-inl-in" data-inl="duration_min" data-id="${id}" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="--" value="${escapeHtml(tripDurShow(s.duration_min, unit))}" aria-label="${durLab}"><button type="button" class="trip-unit-btn" data-unit="${unit === 'h' ? 'min' : 'h'}" title="${uTip}" aria-label="${uTip}">${escapeHtml(uLab)}</button></span>`;
 }
 // What an entry is, as the mark and words on its row: its kind of activity,
