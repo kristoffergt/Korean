@@ -1,0 +1,1 @@
+../../../../../ios/Shared/L10n.swift
