@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var siteWeb: WKWebView?
     private var siteSignedIn: Bool?
     private var widgets: DeskWidgetStore!
+    private let updates = Updates()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = Self.editMenu()
@@ -55,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         calendar.start()
         widgets.start()
+        updates.start()
         macCals.start()
         if Prefs.calendarShown { clicks.start() }
         if Prefs.notesShown { notes.showVisible() }
@@ -406,6 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         _ = item(calendar.signedIn ? L("Open the site") : L("Sign in"), #selector(openSite))
         _ = item(L("Setup..."), #selector(openSetup))
         _ = item(L("Open at login"), #selector(toggleLogin), on: LoginItem.isOn)
+        _ = item(L("Check for updates..."), #selector(checkUpdates))
         menu.addItem(.separator())
         _ = item(L("Quit Desk"), #selector(quit))
     }
@@ -525,6 +528,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         Log.write("menu: sticky notes \(Prefs.notesOn ? "on" : "off")")
         notes.setShown(Prefs.notesOn)
     }
+
+    @objc private func checkUpdates() { updates.checkNow() }
 
     @objc private func quit() { NSApp.terminate(nil) }
 

@@ -133,6 +133,14 @@ internal static class Strings
             ["List"] = "목록",
             ["Hide this widget"] = "이 위젯 숨기기",
             ["Sign in from the taskbar."] = "작업 표시줄에서 로그인해 주세요.",
+            ["Check for updates..."] = "업데이트 확인...",
+            ["A new version of Desk is ready"] = "Desk 새 버전이 준비됐어요",
+            ["Desk {0} is ready to install."] = "Desk {0} 버전을 설치할 수 있어요.",
+            ["Restart to update"] = "다시 시작해서 업데이트",
+            ["Later"] = "나중에",
+            ["Download"] = "다운로드",
+            ["Desk is up to date"] = "Desk가 최신 버전이에요",
+            ["Desk could not check for updates. Try again later."] = "Desk가 업데이트를 확인하지 못했어요. 나중에 다시 해 보세요.",
         },
         ["ja"] = new()
         {
@@ -227,6 +235,14 @@ internal static class Strings
             ["List"] = "リスト",
             ["Hide this widget"] = "このウィジェットを隠す",
             ["Sign in from the taskbar."] = "タスクバーからサインインしてください。",
+            ["Check for updates..."] = "アップデートを確認...",
+            ["A new version of Desk is ready"] = "Deskの新しいバージョンの準備ができました",
+            ["Desk {0} is ready to install."] = "Desk {0}をインストールできます。",
+            ["Restart to update"] = "再起動してアップデート",
+            ["Later"] = "後で",
+            ["Download"] = "ダウンロード",
+            ["Desk is up to date"] = "Deskは最新です",
+            ["Desk could not check for updates. Try again later."] = "アップデートを確認できませんでした。しばらくしてからもう一度お試しください。",
         },
         ["vi"] = new()
         {
@@ -321,6 +337,14 @@ internal static class Strings
             ["List"] = "Danh sách",
             ["Hide this widget"] = "Ẩn tiện ích này",
             ["Sign in from the taskbar."] = "Hãy đăng nhập từ thanh tác vụ.",
+            ["Check for updates..."] = "Kiểm tra cập nhật...",
+            ["A new version of Desk is ready"] = "Đã có phiên bản Desk mới",
+            ["Desk {0} is ready to install."] = "Desk {0} đã sẵn sàng để cài đặt.",
+            ["Restart to update"] = "Khởi động lại để cập nhật",
+            ["Later"] = "Để sau",
+            ["Download"] = "Tải xuống",
+            ["Desk is up to date"] = "Desk đã là bản mới nhất",
+            ["Desk could not check for updates. Try again later."] = "Desk không kiểm tra được bản cập nhật. Hãy thử lại sau.",
         },
         ["zh-Hans"] = new()
         {
@@ -415,6 +439,14 @@ internal static class Strings
             ["List"] = "列表",
             ["Hide this widget"] = "隐藏此小组件",
             ["Sign in from the taskbar."] = "请从任务栏登录。",
+            ["Check for updates..."] = "检查更新...",
+            ["A new version of Desk is ready"] = "Desk 新版本已准备好",
+            ["Desk {0} is ready to install."] = "Desk {0} 可以安装了。",
+            ["Restart to update"] = "重新启动以更新",
+            ["Later"] = "稍后",
+            ["Download"] = "下载",
+            ["Desk is up to date"] = "Desk 已是最新版本",
+            ["Desk could not check for updates. Try again later."] = "Desk 无法检查更新，请稍后再试。",
         },
         ["zh-Hant"] = new()
         {
@@ -509,6 +541,14 @@ internal static class Strings
             ["List"] = "列表",
             ["Hide this widget"] = "隱藏此小工具",
             ["Sign in from the taskbar."] = "請從工作列登入。",
+            ["Check for updates..."] = "檢查更新...",
+            ["A new version of Desk is ready"] = "Desk 新版本已準備好",
+            ["Desk {0} is ready to install."] = "Desk {0} 可以安裝了。",
+            ["Restart to update"] = "重新啟動以更新",
+            ["Later"] = "稍後",
+            ["Download"] = "下載",
+            ["Desk is up to date"] = "Desk 已是最新版本",
+            ["Desk could not check for updates. Try again later."] = "Desk 無法檢查更新，請稍後再試。",
         },
         ["fr"] = new()
         {
@@ -603,6 +643,14 @@ internal static class Strings
             ["List"] = "Liste",
             ["Hide this widget"] = "Masquer ce widget",
             ["Sign in from the taskbar."] = "Connectez-vous depuis la barre des tâches.",
+            ["Check for updates..."] = "Rechercher des mises à jour...",
+            ["A new version of Desk is ready"] = "Une nouvelle version de Desk est prête",
+            ["Desk {0} is ready to install."] = "Desk {0} est prêt à être installé.",
+            ["Restart to update"] = "Redémarrer pour mettre à jour",
+            ["Later"] = "Plus tard",
+            ["Download"] = "Télécharger",
+            ["Desk is up to date"] = "Desk est à jour",
+            ["Desk could not check for updates. Try again later."] = "Desk n'a pas pu rechercher les mises à jour. Réessayez plus tard.",
         },
         ["de"] = new()
         {
@@ -697,6 +745,14 @@ internal static class Strings
             ["List"] = "Liste",
             ["Hide this widget"] = "Dieses Widget ausblenden",
             ["Sign in from the taskbar."] = "Melde dich über die Taskleiste an.",
+            ["Check for updates..."] = "Nach Updates suchen ...",
+            ["A new version of Desk is ready"] = "Eine neue Version von Desk ist bereit",
+            ["Desk {0} is ready to install."] = "Desk {0} kann installiert werden.",
+            ["Restart to update"] = "Neu starten und aktualisieren",
+            ["Later"] = "Später",
+            ["Download"] = "Herunterladen",
+            ["Desk is up to date"] = "Desk ist auf dem neuesten Stand",
+            ["Desk could not check for updates. Try again later."] = "Desk konnte nicht nach Updates suchen. Versuch es später noch einmal.",
         },
         ["es"] = new()
         {
@@ -791,6 +847,14 @@ internal static class Strings
             ["List"] = "Lista",
             ["Hide this widget"] = "Ocultar este widget",
             ["Sign in from the taskbar."] = "Inicia sesión desde la barra de tareas.",
+            ["Check for updates..."] = "Buscar actualizaciones...",
+            ["A new version of Desk is ready"] = "Hay una nueva versión de Desk lista",
+            ["Desk {0} is ready to install."] = "Desk {0} está listo para instalarse.",
+            ["Restart to update"] = "Reiniciar para actualizar",
+            ["Later"] = "Más tarde",
+            ["Download"] = "Descargar",
+            ["Desk is up to date"] = "Desk está actualizado",
+            ["Desk could not check for updates. Try again later."] = "Desk no ha podido buscar actualizaciones. Inténtalo más tarde.",
         },
         ["id"] = new()
         {
@@ -885,6 +949,14 @@ internal static class Strings
             ["List"] = "Daftar",
             ["Hide this widget"] = "Sembunyikan widget ini",
             ["Sign in from the taskbar."] = "Masuk lewat bilah tugas.",
+            ["Check for updates..."] = "Periksa pembaruan...",
+            ["A new version of Desk is ready"] = "Versi baru Desk sudah siap",
+            ["Desk {0} is ready to install."] = "Desk {0} siap dipasang.",
+            ["Restart to update"] = "Mulai ulang untuk memperbarui",
+            ["Later"] = "Nanti",
+            ["Download"] = "Unduh",
+            ["Desk is up to date"] = "Desk sudah versi terbaru",
+            ["Desk could not check for updates. Try again later."] = "Desk tidak dapat memeriksa pembaruan. Coba lagi nanti.",
         },
         ["ms"] = new()
         {
@@ -979,6 +1051,14 @@ internal static class Strings
             ["List"] = "Senarai",
             ["Hide this widget"] = "Sembunyikan widget ini",
             ["Sign in from the taskbar."] = "Log masuk melalui bar tugas.",
+            ["Check for updates..."] = "Semak kemas kini...",
+            ["A new version of Desk is ready"] = "Versi baharu Desk sudah sedia",
+            ["Desk {0} is ready to install."] = "Desk {0} sedia untuk dipasang.",
+            ["Restart to update"] = "Mula semula untuk kemas kini",
+            ["Later"] = "Kemudian",
+            ["Download"] = "Muat turun",
+            ["Desk is up to date"] = "Desk sudah versi terkini",
+            ["Desk could not check for updates. Try again later."] = "Desk tidak dapat menyemak kemas kini. Cuba lagi nanti.",
         },
     };
 

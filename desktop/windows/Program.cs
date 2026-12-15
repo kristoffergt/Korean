@@ -30,6 +30,9 @@ internal static class Program
             }
         }
 
+        // Started by an update: the old Desk ends first, then this one takes over.
+        Updater.WaitForOld(args);
+
         // One Desk at a time: a second start makes the first one say it is
         // running, then leaves.
         using var mutex = new Mutex(true, MutexName, out var first);

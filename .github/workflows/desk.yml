@@ -3,6 +3,10 @@
 # site's download links stay the same:
 #   https://github.com/kristoffergt/Korean/releases/download/desk-latest/Desk-Windows.exe
 #   https://github.com/kristoffergt/Korean/releases/download/desk-latest/Desk-Mac.zip
+# Beside the exe goes desk-windows.json ({ version, sha256, url }), which Desk
+# for Windows reads to update itself (desktop/windows/Updater.cs). The Mac
+# app updates through Sparkle from kristoffergt.com/desk/appcast.xml instead,
+# written on the Mac by the release tool, not here.
 # The Mac build is signed with the Developer ID and notarized here only when
 # the repository has the five secrets below; without them the Mac app is still
 # built (as a check) but the release's Desk-Mac.zip is left as it is, since
@@ -56,10 +60,22 @@ jobs:
       - name: Name the download
         shell: pwsh
         run: Copy-Item desktop/windows/build/Desk.exe Desk-Windows.exe
+      - name: Write desk-windows.json (the updater's feed)
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content desktop/windows/Desk.csproj
+          $version = ($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1).Trim()
+          if (-not $version) { throw 'no Version in Desk.csproj' }
+          $sha = (Get-FileHash Desk-Windows.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $feed = [ordered]@{ version = $version; sha256 = $sha; url = 'https://github.com/kristoffergt/Korean/releases/download/desk-latest/Desk-Windows.exe' }
+          $feed | ConvertTo-Json | Set-Content -Path desk-windows.json -Encoding utf8NoBOM
+          Get-Content desk-windows.json
       - uses: actions/upload-artifact@v4
         with:
           name: Desk-Windows
-          path: Desk-Windows.exe
+          path: |
+            Desk-Windows.exe
+            desk-windows.json
           if-no-files-found: error
 
   mac:
@@ -130,3 +146,5 @@ jobs:
           files="Desk-Windows.exe"
           if [ -f Desk-Mac.zip ]; then files="$files Desk-Mac.zip"; fi
           gh release upload desk-latest $files --clobber
+          # The feed last: an updater never reads a new feed before its exe is up.
+          gh release upload desk-latest desk-windows.json --clobber
