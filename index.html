@@ -995,6 +995,11 @@ body.dark .guest-banner:hover{background:#452a27;}
    reader's own colour, which is picked to read on either ground. */
 .brand-lightbox-title .tl-meter{background:rgba(255,255,255,0.26);}
 .brand-lightbox-img{width:min(60vw,320px);height:min(60vw,320px);border-radius:22%;background-size:cover;background-position:center;box-shadow:0 20px 60px rgba(0,0,0,0.5);}
+/* The graduate Y's cap as its own layer over the Y (BRAND_SPLIT), turning
+   about the same point as the bar's, so the toss can throw it. */
+.brand-lightbox-img.bl-split{position:relative;}
+.brand-lightbox-img.bl-split::after{content:'';position:absolute;inset:0;background:var(--bl-cap) center/cover no-repeat;transform-origin:50% 26%;pointer-events:none;}
+.tl-go.tl-a-toss .brand-lightbox-img.bl-split::after{animation:tl-toss 1s cubic-bezier(.3,.7,.4,1) both;}
 #brandLightbox{background:rgba(0,0,0,0.8);}
 #brandLightbox .brand-lightbox-close{position:absolute;top:16px;right:16px;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:0;cursor:pointer;}
 /* The tab mark for Yonsei. It used to carry the university's own crest as an
@@ -24547,8 +24552,10 @@ function buildTitleMorph(host, brand){
   h1.appendChild(track);
 }
 // GSIS plays one of three short animations, picked at random each time, and
-// never the same one twice running. The lightbox has no separate cap to
-// throw, so it picks from the other two. One run finishes before another.
+// never the same one twice running. The lightbox throws its own cap too (his
+// ask, 15 Dec: "this display is missing the hat throw animation"): its Y and
+// cap are two pictures there as well (BRAND_SPLIT). One run finishes before
+// another.
 var TL_GSIS_KINDS = ['toss', 'flap', 'pen'], tlGsisLast = '';
 // How long each one runs, its "?" included (the toss's pops at 1.1 s and
 // takes 2.4 s). A single 2.9 s for all three cut the toss's "?" off mid-pop.
@@ -24556,9 +24563,10 @@ var TL_GSIS_MS = { toss: 3600, flap: 3000, pen: 2850 };
 // Ends a run at once. The lightbox stops its own when it closes, so the next
 // open starts fresh (12 Dec, his recording: a reopen inside the old run's
 // time played nothing, or replayed the old run and cut its "?" off).
+function tlGsisHost(h1){ return h1.closest('.brand-mark, .brand-lightbox-content') || h1; }
 function stopGsisTitle(h1){
   if(!h1) return;
-  const host = h1.closest('.brand-mark') || h1;
+  const host = tlGsisHost(h1);
   clearTimeout(h1._tlTimer);
   host.classList.remove('tl-go', 'tl-a-toss', 'tl-a-flap', 'tl-a-pen');
   h1._tlGoing = false;
@@ -24568,7 +24576,7 @@ function playGsisTitle(h1, opts){
   if(opts && opts.restart) stopGsisTitle(h1);
   if(h1._tlGoing) return;
   if(document.body.classList.contains('no-anim-title') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const host = h1.closest('.brand-mark') || h1;
+  const host = tlGsisHost(h1);
   const kinds = TL_GSIS_KINDS.filter(k=> k !== tlGsisLast && !(k === 'toss' && (opts && opts.noCap || host === h1)));
   const k = kinds[Math.floor(Math.random() * kinds.length)];
   tlGsisLast = k;
@@ -32450,6 +32458,19 @@ const BRAND_HIRES = {
   default: { 'brand-icon-dark': 'icon-512.png', 'brand-icon-light': 'icon-light-512.png' },
   ygsis: { 'brand-icon-dark': 'img/ygsis-512.png?v=3', 'brand-icon-light': 'img/ygsis-light-512.png?v=3' },
 };
+// The graduate Y again as two pictures, the Y on its square and the cap alone,
+// so the lightbox's cap can be thrown like the bar's (ygsis_split.py draws
+// them at 1024 from logos/y-graduate-*.svg; put together they are the 512s).
+const BRAND_SPLIT = {
+  ygsis: { 'brand-icon-dark': ['img/ygsis-y-1024.png?v=1', 'img/ygsis-cap-1024.png?v=1'],
+    'brand-icon-light': ['img/ygsis-light-y-1024.png?v=1', 'img/ygsis-light-cap-1024.png?v=1'] },
+};
+function brandSplitFor(icon){
+  const set = BRAND_SPLIT[currentBrand];
+  if(!set) return null;
+  for(const cls in set) if(icon.classList.contains(cls)) return set[cls];
+  return null;
+}
 function brandHiresFor(icon){
   const set = BRAND_HIRES[currentBrand] || BRAND_HIRES.default;
   for(const cls in set) if(icon.classList.contains(cls)) return set[cls];
@@ -32459,8 +32480,12 @@ function openBrandLightbox(icon){
   const box = document.getElementById('brandLightbox');
   const title = document.getElementById('brandLightboxTitle');
   const hires = brandHiresFor(icon);
-  document.getElementById('brandLightboxImg').style.backgroundImage =
-    hires ? "url('" + hires + "')" : getComputedStyle(icon).backgroundImage;
+  const split = brandSplitFor(icon);
+  const img = document.getElementById('brandLightboxImg');
+  img.classList.toggle('bl-split', !!split);
+  img.style.setProperty('--bl-cap', split ? "url('" + split[1] + "')" : 'none');
+  img.style.backgroundImage = split ? "url('" + split[0] + "')"
+    : hires ? "url('" + hires + "')" : getComputedStyle(icon).backgroundImage;
   box.classList.remove('hidden');
   // Off first, so reopening plays it again rather than showing it already
   // finished -- and then on TWO frames later. A transition needs its start
@@ -32470,7 +32495,7 @@ function openBrandLightbox(icon){
   title.classList.remove('tl-play');
   stopGsisTitle(title);
   requestAnimationFrame(()=> requestAnimationFrame(()=>{
-    if(!box.classList.contains('hidden')){ title.classList.add('tl-play'); playGsisTitle(title, { noCap: true, restart: true }); }
+    if(!box.classList.contains('hidden')){ title.classList.add('tl-play'); playGsisTitle(title, { noCap: !img.classList.contains('bl-split'), restart: true }); }
   }));
 }
 function closeBrandLightbox(){
