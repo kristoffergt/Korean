@@ -157,7 +157,7 @@ internal sealed class EntryForm : Form
 
     static string DateTitle(string key) =>
         DateTime.TryParseExact(key, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
-            ? d.ToString(CultureInfo.CurrentCulture.TwoLetterISOLanguageName == "ko" ? "M월 d일 dddd" : "dddd d MMMM", CultureInfo.CurrentCulture)
+            ? Strings.DateTitle(d)
             : key;
 
     void Present(Point p)

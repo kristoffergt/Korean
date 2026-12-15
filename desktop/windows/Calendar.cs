@@ -251,7 +251,7 @@ internal sealed class CalendarController
     public void Load()
     {
         PageReady = false;
-        var q = new StringBuilder("desk=calendar");
+        var q = new StringBuilder("desk=calendar&lang=").Append(Uri.EscapeDataString(Strings.Lang));
         if (!Prefs.CalendarOn) q.Append("&off=1");
         foreach (var kv in Grid.Json().OrderBy(k => k.Key, StringComparer.Ordinal))
             q.Append('&').Append(kv.Key).Append('=').Append(kv.Value!.GetValue<double>().ToString(CultureInfo.InvariantCulture));
