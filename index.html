@@ -28770,7 +28770,7 @@ async function appPushUnregister(){
 // studying. Both are rebuilt a moment after anything changes and sent only
 // when they differ from what was sent last.
 function appSyncSoon(delay){
-  if(!IN_APP) return;
+  if(!IN_APP){ deskWidgetsSoon(delay); return; }
   if(tourDemo){ tourDemoAppHeld = true; return; }
   clearTimeout(appSyncTimer);
   appSyncTimer = setTimeout(appSyncNow, delay == null ? 1500 : delay);
@@ -28793,6 +28793,37 @@ function appSyncNow(){
     }
   }catch(e){ console.error('App sync failed:', e); }
 }
+// Desk's desktop widgets (desktop/mac DeskWidgets.swift, desktop/windows
+// Widgets.cs): the desk calendar page sends the same snapshot the iPhone's
+// widgets get, a moment after anything changes and only when it differs.
+// Desk draws every widget itself, so no page runs per widget.
+var deskWidgetsTimer = null, deskWidgetsSent = '';
+function deskWidgetsSoon(delay){
+  if(!IN_DESK || DESK_VIEW !== 'calendar') return;
+  clearTimeout(deskWidgetsTimer);
+  deskWidgetsTimer = setTimeout(deskWidgetsNow, delay == null ? 1200 : delay);
+}
+function deskWidgetsNow(){
+  try{
+    if(!deskDataReady()) return;
+    const snap = appTodaySnapshot();
+    const ts = JSON.stringify(Object.assign({}, snap, { made: 0 }));
+    if(ts === deskWidgetsSent) return;
+    deskWidgetsSent = ts;
+    deskPost('snapshot', snap);
+  }catch(e){ console.error('Desk widgets failed:', e); }
+}
+// A box ticked in Desk's To-do widget: the page's own toggle, then a fresh
+// snapshot. True once the to-do is as asked.
+async function deskTodoTick(id, done){
+  const td = (allTodos || []).find(x=> String(x.id) === String(id));
+  if(!td || !currentUser || td.user_id !== currentUser.id) return false;
+  if(!!td.done !== !!done) await toggleTodoDone(td.id);
+  deskWidgetsSoon(0);
+  return !!td.done === !!done;
+}
+// Desk asks again (a widget was opened): send even if nothing changed.
+function deskWidgetsResend(){ deskWidgetsSent = ''; deskWidgetsSoon(0); return true; }
 function appEventById(id){
   for(const uid of Object.keys(allEvents)){
     const ev = (allEvents[uid] || []).find(x=> x.id === id);
@@ -28846,8 +28877,11 @@ function appReminderItems(){
 function appTodaySnapshot(){
   const today = todayStr();
   const from = dateKeyAddDays(today, -14), to = dateKeyAddDays(today, 42);
+  // Desk's desktop widgets (desk calendar page only) draw a guest's made-up
+  // data too, as Desk's calendar does; the iPhone's widgets never do.
+  const deskGuest = guestMode && IN_DESK && DESK_VIEW === 'calendar';
   const snap = { v: 1, lang: currentLang, made: Date.now(), from, to, weekStart: 0,
-                 signedIn: !!currentUser && !guestMode, events: [], todos: [], study: {}, goal: 0 };
+                 signedIn: !!currentUser && (!guestMode || deskGuest), events: [], todos: [], study: {}, goal: 0 };
   if(!snap.signedIn) return snap;
   const hm = (v)=> v ? String(v).slice(0, 5) : undefined;
   const seen = new Set();
@@ -54303,6 +54337,7 @@ function deskRender(){
   }
   root.innerHTML = html;
   deskSendState();
+  deskWidgetsSoon();
 }
 function deskDataReady(){
   if(guestMode) return true;
@@ -54577,7 +54612,7 @@ window.trackerDeskShell = Object.freeze({ receive: (m)=>{
 }});
 if(DESK_VIEW === 'calendar'){
   // A new day (the Mac stays on overnight) and a new month redraw the grid.
-  setInterval(()=>{ if(todayStr() !== deskLastKey) deskRender(); deskSendState(); }, 30 * 1000);
+  setInterval(()=>{ if(todayStr() !== deskLastKey) deskRender(); deskSendState(); deskWidgetsSoon(); }, 30 * 1000);
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=> deskRender()); } catch(e){}
   document.addEventListener('DOMContentLoaded', ()=> deskRender());
   setTimeout(deskRender, 0);
