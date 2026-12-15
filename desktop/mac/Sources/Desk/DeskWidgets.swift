@@ -194,6 +194,10 @@ final class DeskWidgetStore: ObservableObject {
     private var clock: Timer?
     /// A test copy fed `Snapshot.sample` keeps it (the page's are ignored).
     private var fixed = false
+    /// Hide everything: the panels are put away, the list stays as it is.
+    private(set) var suspended = Prefs.allHidden
+    /// A widget turned on while everything is hidden: the app ends the hidden state.
+    var onWantShown: (() -> Void)?
     static var isTestCopy: Bool { Bundle.main.bundleIdentifier?.hasSuffix(".test") == true }
 
     init(calendar: CalendarController, open: @escaping (URL) -> Void) {
@@ -262,9 +266,19 @@ final class DeskWidgetStore: ObservableObject {
             show(c)
             Log.write("widgets: \(kind.rawValue) shown")
             calendar.call("return typeof deskWidgetsResend === 'function' ? deskWidgetsResend() : false") { _ in }
+            if suspended { onWantShown?() }
         }
         save()
     }
+
+    /// Hide everything / Show everything.
+    func setSuspended(_ on: Bool) {
+        suspended = on
+        for p in panels.values { if on { p.orderOut(nil) } else { p.orderFront(nil) } }
+    }
+
+    /// Testing: the open panels (for the hidden-state check).
+    var visiblePanels: Int { panels.values.filter(\.isVisible).count }
 
     func change(_ kind: DeskWidgetKind, _ edit: (inout DeskWidgetConfig) -> Void) {
         guard let i = configs.firstIndex(where: { $0.kind == kind }) else { return }
@@ -281,7 +295,7 @@ final class DeskWidgetStore: ObservableObject {
         let p = DeskWidgetPanel(kind: c.kind, store: self)
         panels[c.kind] = p
         p.apply(c)
-        p.orderFront(nil)
+        if !suspended { p.orderFront(nil) }
     }
 
     /// The panel was dragged: its corner is kept for the screen it is on.
@@ -405,6 +419,29 @@ final class DeskWidgetStore: ObservableObject {
 
     // MARK: pictures (testing)
 
+    /// The open panels as on screen over a plain desktop colour, the ✕
+    /// showing when `hover` (desk-panel-<kind>-hover.png).
+    func drawPanels(to dir: String, hover: Bool) {
+        for (kind, panel) in panels {
+            panel.forceControls = hover
+            guard let v = panel.contentView else { continue }
+            v.layoutSubtreeIfNeeded(); v.displayIfNeeded()
+            guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            let size = NSSize(width: v.bounds.width + 40, height: v.bounds.height + 40)
+            let img = NSImage(size: size)
+            img.lockFocus()
+            NSColor(srgbRed: 0.42, green: 0.55, blue: 0.66, alpha: 1).setFill()
+            NSRect(origin: .zero, size: size).fill()
+            rep.draw(in: NSRect(x: 20, y: 20, width: v.bounds.width, height: v.bounds.height))
+            img.unlockFocus()
+            if let tiff = img.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-panel-\(kind.rawValue)\(hover ? "-hover" : "").png"))
+            }
+            panel.forceControls = false
+        }
+    }
+
     /// `-snapshotDir`: every open widget as it is, then each look and the
     /// 70% see-through over a stand-in wallpaper (glass drawn as a blur of
     /// it: a material cannot be drawn off screen).
@@ -485,6 +522,12 @@ final class DeskWidgetPanel: NSPanel, NSMenuDelegate {
     private var host: DeskHostingView<DeskWidgetRoot>?
     private var config: DeskWidgetConfig?
     private var dragFrom: (mouse: NSPoint, origin: NSPoint)?
+    /// The ✕ at the top-left, shown while the pointer is over the widget
+    /// (as a sticky note's): it hides this widget, as its menu's Hide this widget.
+    private let closeButton = WidgetCloseButton()
+    private var hovering = false
+    /// Testing: the ✕ shown as under the pointer.
+    var forceControls = false { didSet { syncClose(animated: false) } }
 
     init(kind: DeskWidgetKind, store: DeskWidgetStore) {
         self.kind = kind
@@ -510,6 +553,38 @@ final class DeskWidgetPanel: NSPanel, NSMenuDelegate {
         menu.delegate = self
         container.menu = menu
         contentView = container
+        closeButton.target = self
+        closeButton.action = #selector(hideWidget)
+        closeButton.alphaValue = 0
+        closeButton.isHidden = true
+        container.onHover = { [weak self] inside in self?.hovering = inside; self?.syncClose(animated: true) }
+    }
+
+    @objc private func hideWidget() {
+        // After the button's own click is done: the panel closes with it.
+        let kind = kind
+        DispatchQueue.main.async { [weak store] in store?.toggle(kind) }
+    }
+
+    private func syncClose(animated: Bool) {
+        let on = forceControls || (hovering && config?.layer != .behindIcons)
+        let target: CGFloat = on ? 1 : 0
+        if on { closeButton.isHidden = false }
+        guard closeButton.alphaValue != target else { return }
+        if animated {
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = on ? 0.15 : 0.25
+                closeButton.animator().alphaValue = target
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if self.closeButton.alphaValue == 0 { self.closeButton.isHidden = true }
+                }
+            })
+        } else {
+            closeButton.alphaValue = target
+            closeButton.isHidden = !on
+        }
     }
 
     override var canBecomeKey: Bool { false }
@@ -545,6 +620,13 @@ final class DeskWidgetPanel: NSPanel, NSMenuDelegate {
             host = h
         }
         host?.frame = container.bounds
+        // Over the widget's own view, in its top-left corner.
+        closeButton.minimal = c.look == .minimal
+        closeButton.frame = NSRect(x: 7, y: container.bounds.height - 7 - WidgetCloseButton.side, width: WidgetCloseButton.side, height: WidgetCloseButton.side)
+        closeButton.autoresizingMask = [.maxXMargin, .minYMargin]
+        container.addSubview(closeButton, positioned: .above, relativeTo: nil)
+        if c.layer == .behindIcons { hovering = false }
+        syncClose(animated: false)
         invalidateShadow()
     }
 
@@ -570,11 +652,62 @@ final class DeskWidgetPanel: NSPanel, NSMenuDelegate {
     }
 }
 
-/// The panel's content: a right click shows the widget's own menu.
+/// The panel's content: a right click shows the widget's own menu; the
+/// pointer coming in and going out shows and hides the ✕.
 final class DeskWidgetContainer: NSView {
+    var onHover: ((Bool) -> Void)?
+    private var area: NSTrackingArea?
+
     override func rightMouseDown(with event: NSEvent) {
         if let menu { NSMenu.popUpContextMenu(menu, with: event, for: self) }
     }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let area { removeTrackingArea(area) }
+        let a = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(a)
+        area = a
+    }
+    override func mouseEntered(with event: NSEvent) { onHover?(true) }
+    override func mouseExited(with event: NSEvent) { onHover?(false) }
+}
+
+/// A widget's ✕: the sticky note's (xmark, 9 pt semibold, ink at 60%) on a
+/// small round of the widget's own background, so it reads over the title.
+@MainActor
+final class WidgetCloseButton: NSButton {
+    static let side: CGFloat = 18
+    var minimal = false { didSet { tint() } }
+
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
+        let label = L("Hide this widget")
+        let cfg = NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold)
+        image = NSImage(systemSymbolName: "xmark", accessibilityDescription: label)?.withSymbolConfiguration(cfg)
+        imagePosition = .imageOnly
+        isBordered = false
+        toolTip = label
+        setAccessibilityLabel(label)
+        wantsLayer = true
+        layer?.cornerRadius = Self.side / 2
+        tint()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func tint() {
+        contentTintColor = minimal ? NSColor.white.withAlphaComponent(0.85) : NSColor.labelColor.withAlphaComponent(0.6)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = (minimal ? NSColor.black.withAlphaComponent(0.35) : NSColor.windowBackgroundColor.withAlphaComponent(0.85)).cgColor
+        }
+        needsDisplay = true
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        tint()
+    }
+    // Desk is never the active app: the first click is the press.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
 }
 
 /// Takes the first click (Desk is never the active app), passes right

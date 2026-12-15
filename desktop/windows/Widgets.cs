@@ -75,6 +75,10 @@ internal sealed class WidgetStore
     readonly Dictionary<WKind, WidgetForm> forms = new();
     readonly System.Windows.Forms.Timer clock = new() { Interval = 60_000 };
     public JsonObject? Snapshot { get; private set; }
+    /// Hide everything: no widget window, the list kept as it is.
+    public bool Suspended { get; private set; } = Prefs.AllHidden;
+    /// A widget turned on while everything is hidden: the app ends the hidden state.
+    public Action? WantShown;
     public string Lang => Snapshot?["lang"]?.ToString() ?? "en";
 
     public WidgetStore(CalendarController calendar, Action<string> open)
@@ -149,8 +153,21 @@ internal sealed class WidgetStore
             Show(n);
             Log.Write($"widgets: {k} shown");
             _ = calendar.Call("return typeof deskWidgetsResend === 'function' ? deskWidgetsResend() : false");
+            if (Suspended) WantShown?.Invoke();
         }
         Save();
+    }
+
+    /// Hide everything (the windows go) / Show everything (made again in place).
+    public void SetSuspended(bool on)
+    {
+        Suspended = on;
+        if (on)
+        {
+            foreach (var f in forms.Values) f.Close();
+            forms.Clear();
+        }
+        else foreach (var c in configs) if (!forms.ContainsKey(c.Kind)) Show(c);
     }
 
     void Change(WKind k, Action<WidgetConfig> edit)
@@ -166,6 +183,7 @@ internal sealed class WidgetStore
 
     void Show(WidgetConfig c)
     {
+        if (Suspended) return;
         var f = new WidgetForm(this, c);
         forms[c.Kind] = f;
         f.Place(Origin(c));
@@ -458,6 +476,8 @@ internal sealed class WidgetStore
             using var f = new WidgetForm(store, new WidgetConfig { Kind = WKind.Todo, Look = look, Layer = WLayer.Above });
             _ = f.Handle;
             f.Redraw();
+            f.ForceClose = true;
+            f.Redraw();
         }
     }
 }
@@ -473,6 +493,13 @@ internal sealed class WidgetForm : Form
     Point downAt;
     bool down;
     IntPtr worker;
+    /// The ✕ at the top-left while the pointer is over the widget (as a
+    /// sticky note's): it hides this widget, as the menu's Hide this widget.
+    readonly System.Windows.Forms.Timer hover = new() { Interval = 150 };
+    bool hovering, pressClose;
+    RectangleF closeBox;
+    /// --selftest: the ✕ drawn without a pointer.
+    public bool ForceClose;
 
     public static Size PixelSize(WSize s)
     {
@@ -496,6 +523,19 @@ internal sealed class WidgetForm : Form
             store.Options(config.Kind, menu.Items);
             e.Cancel = menu.Items.Count == 0;
         };
+        AccessibleName = store.Name(config.Kind);
+        // Under the icons the clicks are the icons': no ✕ there.
+        if (config.Layer != WLayer.BehindIcons)
+        {
+            hover.Tick += (_, _) =>
+            {
+                var on = Visible && ScreenBounds.Contains(Cursor.Position);
+                if (on == hovering) return;
+                hovering = on;
+                Redraw();
+            };
+            hover.Start();
+        }
     }
 
     protected override CreateParams CreateParams
@@ -570,7 +610,10 @@ internal sealed class WidgetForm : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button == MouseButtons.Left) { down = true; downAt = e.Location; }
+        if (e.Button != MouseButtons.Left) return;
+        if (hovering && closeBox.Contains(e.Location)) { pressClose = true; return; }
+        down = true;
+        downAt = e.Location;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -588,6 +631,13 @@ internal sealed class WidgetForm : Form
     {
         base.OnMouseUp(e);
         if (e.Button == MouseButtons.Right) { menu.Show(this, e.Location); return; }
+        if (pressClose)
+        {
+            pressClose = false;
+            // After this click is done: the window closes with it.
+            if (closeBox.Contains(e.Location)) BeginInvoke(() => store.Toggle(config.Kind));
+            return;
+        }
         if (!down) return;
         down = false;
         foreach (var (box, id, done) in boxes)
@@ -715,6 +765,19 @@ internal sealed class WidgetForm : Form
                 if (card.Rows.Count > shown.Count)
                     Draw(WidgetWords.T("more", store.Lang).Replace("{n}", (card.Rows.Count - shown.Count).ToString(CultureInfo.InvariantCulture)), small, soft, new RectangleF(pad + 20 * k, y, w, rowH));
             }
+            // The ✕: the note's cross (1.5 px, ink at 60%) on a small round of
+            // the widget's own background, so it reads over the title.
+            closeBox = new RectangleF(7 * k, 7 * k, 18 * k, 18 * k);
+            if (hovering || ForceClose)
+            {
+                var back = config.Look == WLook.Minimal ? Color.FromArgb(90, 0, 0, 0)
+                    : Color.FromArgb(217, dark ? Color.FromArgb(0x26, 0x27, 0x2B) : Color.FromArgb(0xF7, 0xF7, 0xF8));
+                using (var bb = new SolidBrush(back)) g.FillEllipse(bb, closeBox);
+                using var xp = new Pen(Color.FromArgb(config.Look == WLook.Minimal ? 217 : 150, ink), 1.5f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                float cx = closeBox.X + closeBox.Width / 2, cy = closeBox.Y + closeBox.Height / 2, r = 3.5f * k;
+                g.DrawLine(xp, cx - r, cy - r, cx + r, cy + r);
+                g.DrawLine(xp, cx + r, cy - r, cx - r, cy + r);
+            }
         }
         Push(bmp);
     }
@@ -767,7 +830,7 @@ internal sealed class WidgetForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) menu.Dispose();
+        if (disposing) { menu.Dispose(); hover.Dispose(); }
         base.Dispose(disposing);
     }
 }

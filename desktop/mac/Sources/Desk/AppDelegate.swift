@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         calendar.onNotesChanged = { [weak self] data in self?.notes.remoteChange(data) }
         // Desktop widgets: drawn here from the calendar page's snapshot.
         widgets = DeskWidgetStore(calendar: calendar) { [weak self] url in self?.openWidgetLink(url) }
+        widgets.onWantShown = { [weak self] in self?.setAllHidden(false, reason: "widget switch") }
         calendar.onSnapshot = { [weak self] data in self?.widgets.receive(data) }
         clicks = DoubleClickWatcher(calendar: calendar, icons: { [weak self] in self?.files.iconRects ?? [] }) { [weak self] date, entry, p in
             guard let self else { return }
@@ -55,10 +56,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         calendar.start()
         widgets.start()
         macCals.start()
-        if Prefs.calendarOn { clicks.start() }
-        if Prefs.notesOn { notes.showVisible() }
+        if Prefs.calendarShown { clicks.start() }
+        if Prefs.notesShown { notes.showVisible() }
+        syncStatusIcon()
         HotKeys.register(1, keyCode: kVK_ANSI_C) { [weak self] in self?.toggleCalendar() }
         HotKeys.register(2, keyCode: kVK_ANSI_N) { [weak self] in self?.toggleNotes() }
+        HotKeys.register(3, keyCode: kVK_ANSI_D) { [weak self] in self?.toggleAll() }
         // The two switches stand alone: the calendar's web view carries the
         // sign-in and the notes' sync whether the calendar shows or not.
         let access: String
@@ -71,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         @unknown default: access = "unknown"
         }
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        Log.write("launch: Desk \(version), login item \(LoginItem.isTestCopy ? "test copy" : LoginItem.statusName), site \(Prefs.baseURL.host ?? "?"), calendar \(Prefs.calendarOn ? "on" : "off"), sticky notes \(Prefs.notesOn ? "on" : "off") (\(notes.notes.count) on this Mac), snap files \(Prefs.filesOn ? "on" : "off"), Mac calendars \(Prefs.macCalendarIds.count) chosen, calendar access \(access), Finder space \(FinderSpace.name)")
+        Log.write("launch: Desk \(version), login item \(LoginItem.isTestCopy ? "test copy" : LoginItem.statusName), site \(Prefs.baseURL.host ?? "?"), everything \(Prefs.allHidden ? "hidden" : "shown"), calendar \(Prefs.calendarOn ? "on" : "off"), sticky notes \(Prefs.notesOn ? "on" : "off") (\(notes.notes.count) on this Mac), snap files \(Prefs.filesOn ? "on" : "off"), Mac calendars \(Prefs.macCalendarIds.count) chosen, calendar access \(access), Finder space \(FinderSpace.name)")
         // Testing: `open Desk.app --args -snapshotDir /some/dir` writes pictures
         // of the app's own windows there after 12 seconds (no screen recording
         // permission needed: each window draws itself).
@@ -79,6 +82,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in self?.snapshot(to: dir) }
             // The notes once more with their controls showing, as under the pointer.
             DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in self?.snapshotNotes(to: dir, hover: true) }
+            // -snapshotHide YES: the menu, the icon and a widget's ✕, then
+            // Hide everything and Show everything, each drawn and counted.
+            if Prefs.d.bool(forKey: "snapshotHide") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotHide(to: dir) }
+            }
         }
         // Desk has no window and no Dock icon, so a start showed nothing
         // (his first try, 15 Dec: "it should actually display something").
@@ -106,12 +114,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func applySetup(_ c: SetupPanel.Choice) {
         if c.calendar != Prefs.calendarOn {
             Prefs.calendarOn = c.calendar
-            calendar.setShown(c.calendar)
-            if c.calendar { clicks.start() } else { clicks.stop() }
+            calendar.setShown(Prefs.calendarShown)
+            if Prefs.calendarShown { clicks.start() } else { clicks.stop() }
         }
         if c.notes != Prefs.notesOn {
             Prefs.notesOn = c.notes
-            notes.setShown(c.notes)
+            notes.setShown(Prefs.notesShown)
         }
         if c.files != Prefs.filesOn {
             Prefs.filesOn = c.files
@@ -119,6 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         files.sync()
         if c.macCalendars && Prefs.macCalendarIds.isEmpty { chooseCalendars() }
+        // The person just chose what shows.
+        setAllHidden(false, reason: "setup")
         if c.login != Prefs.openAtLogin {
             Prefs.openAtLogin = c.login
             LoginItem.apply(c.login, reason: "setup")
@@ -238,6 +248,102 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if hover { for w in wins { w.forceControls = false } }
     }
 
+    /// Testing (-snapshotHide YES): the menu and the menu bar icon drawn
+    /// before and after Hide everything, a widget with its ✕, and what was
+    /// on screen in each state (desk-hide.json).
+    private func snapshotHide(to dir: String) {
+        let folder = URL(fileURLWithPath: dir)
+        func count() -> [String: Any] {
+            ["allHidden": Prefs.allHidden, "calendarShown": Prefs.calendarShown, "calendarOn": Prefs.calendarOn,
+             "notesOn": Prefs.notesOn, "notesVisible": notes.allWindows.filter(\.isVisible).count,
+             "widgetsVisible": widgets.visiblePanels, "iconDimmed": status.button?.appearsDisabled ?? false]
+        }
+        var report: [String: Any] = ["before": count()]
+        drawMenu(to: folder.appendingPathComponent("desk-menu.png"))
+        drawStatusIcon(to: folder.appendingPathComponent("desk-icon.png"))
+        widgets.drawPanels(to: dir, hover: true)
+        toggleAll()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            report["hidden"] = count()
+            self.drawMenu(to: folder.appendingPathComponent("desk-menu-hidden.png"))
+            self.drawStatusIcon(to: folder.appendingPathComponent("desk-icon-hidden.png"))
+            self.toggleAll()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self else { return }
+                report["shownAgain"] = count()
+                if let j = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
+                    try? j.write(to: folder.appendingPathComponent("desk-hide.json"))
+                }
+                Log.write("snapshot: hide everything drawn")
+            }
+        }
+    }
+
+    /// The menu bar menu as rows of text (a menu cannot draw itself off screen).
+    private func drawMenu(to url: URL) {
+        let menu = NSMenu()
+        fillMenu(menu)
+        let font = NSFont.menuFont(ofSize: 13)
+        let rowH: CGFloat = 22, width: CGFloat = 330, pad: CGFloat = 6
+        let height = menu.items.reduce(pad * 2) { $0 + ($1.isSeparatorItem ? 11 : rowH) }
+        let scale: CGFloat = 2
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width * scale), pixelsHigh: Int(height * scale),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        rep.size = NSSize(width: width, height: height)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor(white: 0.96, alpha: 1).setFill()
+        NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: width, height: height), xRadius: 10, yRadius: 10).fill()
+        var y = height - pad
+        for i in menu.items {
+            if i.isSeparatorItem {
+                y -= 11
+                NSColor(white: 0.8, alpha: 1).setFill()
+                NSRect(x: 14, y: y + 5, width: width - 28, height: 1).fill()
+                continue
+            }
+            y -= rowH
+            let ink: NSColor = i.isEnabled ? .black : NSColor(white: 0.6, alpha: 1)
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]
+            let mark = i.state == .on ? "\u{2713}" : i.state == .mixed ? "\u{2013}" : ""
+            (mark as NSString).draw(at: NSPoint(x: 10, y: y + 3), withAttributes: attrs)
+            (i.title as NSString).draw(at: NSPoint(x: 26, y: y + 3), withAttributes: attrs)
+            var keys = ""
+            if !i.keyEquivalent.isEmpty {
+                let m = i.keyEquivalentModifierMask
+                if m.contains(.control) { keys += "\u{2303}" }
+                if m.contains(.option) { keys += "\u{2325}" }
+                if m.contains(.shift) { keys += "\u{21E7}" }
+                if m.contains(.command) { keys += "\u{2318}" }
+                keys += i.keyEquivalent.uppercased()
+            } else if i.hasSubmenu { keys = "\u{203A}" }
+            let k = keys as NSString
+            let kw = k.size(withAttributes: [.font: font]).width
+            k.draw(at: NSPoint(x: width - 14 - kw, y: y + 3), withAttributes: [.font: font, .foregroundColor: NSColor(white: 0.45, alpha: 1)])
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// The menu bar icon as it draws, on a light menu bar colour.
+    private func drawStatusIcon(to url: URL) {
+        guard let b = status.button else { return }
+        b.displayIfNeeded()
+        let size = NSSize(width: max(b.bounds.width, 22), height: max(b.bounds.height, 22))
+        let img = NSImage(size: size)
+        img.lockFocus()
+        NSColor(white: 0.92, alpha: 1).setFill()
+        NSRect(origin: .zero, size: size).fill()
+        if let rep = b.bitmapImageRepForCachingDisplay(in: b.bounds) {
+            b.cacheDisplay(in: b.bounds, to: rep)
+            rep.draw(in: NSRect(origin: .zero, size: b.bounds.size))
+        }
+        img.unlockFocus()
+        if let tiff = img.tiffRepresentation { try? NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])?.write(to: url) }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         notes.finishUndo()
     }
@@ -257,22 +363,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        func item(_ title: String, _ action: Selector, on: Bool? = nil, key: String = "") -> NSMenuItem {
+        fillMenu(menu)
+    }
+
+    private func fillMenu(_ menu: NSMenu) {
+        func item(_ title: String, _ action: Selector, on: Bool? = nil, key: String = "", shows: Bool = false) -> NSMenuItem {
             let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
             i.target = self
-            if !key.isEmpty { i.keyEquivalentModifierMask = [.control, .option] }
-            if let on { i.state = on ? .on : .off }
+            if !key.isEmpty { i.keyEquivalentModifierMask = HotKeys.menuModifiers }
+            // A show switch that is on but put away by Hide everything: a dash, not a tick.
+            if let on { i.state = on ? (shows && Prefs.allHidden ? .mixed : .on) : .off }
             menu.addItem(i)
             return i
         }
-        // The two switches first, with their shortcuts (HotKeys: from anywhere).
-        _ = item(L("Show calendar on desktop"), #selector(toggleCalendar), on: Prefs.calendarOn, key: "c")
-        _ = item(L("Show sticky notes"), #selector(toggleNotes), on: Prefs.notesOn, key: "n")
+        // Hide everything first, then the two switches, with their shortcuts (HotKeys: from anywhere).
+        _ = item(Prefs.allHidden ? L("Show everything") : L("Hide everything"), #selector(toggleAll), key: "d")
+        menu.addItem(.separator())
+        _ = item(L("Show calendar on desktop"), #selector(toggleCalendar), on: Prefs.calendarOn, key: "c", shows: true)
+        _ = item(L("Show sticky notes"), #selector(toggleNotes), on: Prefs.notesOn, key: "n", shows: true)
         _ = item(L("New sticky note"), #selector(newNote))
-        if Prefs.notesOn && notes.anyBehind { _ = item(L("Bring notes to front"), #selector(bringNotesFront)) }
+        if Prefs.notesShown && notes.anyBehind { _ = item(L("Bring notes to front"), #selector(bringNotesFront)) }
         menu.addItem(.separator())
         let f = item(L("Snap files to dates"), #selector(toggleFiles), on: Prefs.filesOn)
-        f.isEnabled = Prefs.calendarOn
+        f.isEnabled = Prefs.calendarShown
         menu.addItem(.separator())
         let mc = item(L("Mac calendars..."), #selector(chooseCalendars))
         mc.toolTip = L("Google calendars show here once your Google account is in System Settings > Internet Accounts.")
@@ -297,7 +410,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         _ = item(L("Quit Desk"), #selector(quit))
     }
 
+    // MARK: Hide everything
+
+    @objc private func toggleAll() { setAllHidden(!Prefs.allHidden, reason: "menu") }
+
+    /// Puts the calendar, every note and every widget away at once (or
+    /// brings back what was showing). Their own switches stay as they are.
+    private func setAllHidden(_ on: Bool, reason: String) {
+        guard on != Prefs.allHidden else { return }
+        Prefs.allHidden = on
+        Log.write("\(reason): everything \(on ? "hidden" : "shown")")
+        calendar.setShown(Prefs.calendarShown)
+        if Prefs.calendarShown { clicks.start() } else { clicks.stop() }
+        if on { notes.setShown(false) } else if Prefs.notesOn { notes.showVisible() }
+        widgets.setSuspended(on)
+        files.sync()
+        syncStatusIcon()
+    }
+
+    /// The menu bar icon dims while everything is hidden (Desk still runs).
+    private func syncStatusIcon() {
+        guard let b = status.button else { return }
+        b.appearsDisabled = Prefs.allHidden
+        b.toolTip = Prefs.allHidden ? "Desk\n" + L("Everything is hidden") : "Desk"
+        b.setAccessibilityLabel(Prefs.allHidden ? "Desk, " + L("Everything is hidden") : "Desk")
+    }
+
     @objc private func toggleCalendar() {
+        // While everything is hidden the switch brings everything back,
+        // the calendar with it (turned on if it was off).
+        if Prefs.allHidden {
+            Prefs.calendarOn = true
+            setAllHidden(false, reason: "calendar switch")
+            return
+        }
         Prefs.calendarOn.toggle()
         Log.write("menu: calendar \(Prefs.calendarOn ? "on" : "off")")
         calendar.setShown(Prefs.calendarOn)
@@ -360,6 +506,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc private func newNote() {
+        if Prefs.allHidden { Prefs.notesOn = true; setAllHidden(false, reason: "new note") }
         if !Prefs.notesOn { Prefs.notesOn = true; notes.setShown(true) }
         notes.create()
     }
@@ -367,6 +514,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc private func bringNotesFront() { notes.bringAllToFront() }
 
     @objc private func toggleNotes() {
+        if Prefs.allHidden {
+            let was = Prefs.notesOn
+            Prefs.notesOn = true
+            setAllHidden(false, reason: "sticky notes switch")
+            if !was { notes.setShown(true) }
+            return
+        }
         Prefs.notesOn.toggle()
         Log.write("menu: sticky notes \(Prefs.notesOn ? "on" : "off")")
         notes.setShown(Prefs.notesOn)

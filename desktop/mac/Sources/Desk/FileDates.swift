@@ -79,7 +79,7 @@ final class FileDates {
     init(calendar: CalendarController) { self.calendar = calendar }
 
     func sync() {
-        let on = Prefs.filesOn && Prefs.calendarOn
+        let on = Prefs.filesOn && Prefs.calendarShown
         if on && timer == nil {
             timer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.read() }

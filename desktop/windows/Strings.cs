@@ -42,6 +42,9 @@ internal static class Strings
     {
         ["ko"] = new()
         {
+            ["Hide everything"] = "모두 숨기기",
+            ["Show everything"] = "모두 보이기",
+            ["Everything is hidden"] = "모두 숨겨져 있어요",
             ["Show calendar on desktop"] = "바탕화면에 캘린더 보이기",
             ["Show sticky notes"] = "스티커 메모 보기",
             ["New sticky note"] = "새 스티커 메모",
@@ -133,6 +136,9 @@ internal static class Strings
         },
         ["ja"] = new()
         {
+            ["Hide everything"] = "すべて隠す",
+            ["Show everything"] = "すべて表示",
+            ["Everything is hidden"] = "すべて隠れています",
             ["Show calendar on desktop"] = "デスクトップにカレンダーを表示",
             ["Show sticky notes"] = "付箋を表示",
             ["New sticky note"] = "新しい付箋",
@@ -224,6 +230,9 @@ internal static class Strings
         },
         ["vi"] = new()
         {
+            ["Hide everything"] = "Ẩn tất cả",
+            ["Show everything"] = "Hiện tất cả",
+            ["Everything is hidden"] = "Mọi thứ đang được ẩn",
             ["Show calendar on desktop"] = "Hiện lịch trên màn hình nền",
             ["Show sticky notes"] = "Hiện ghi chú dán",
             ["New sticky note"] = "Ghi chú dán mới",
@@ -315,6 +324,9 @@ internal static class Strings
         },
         ["zh-Hans"] = new()
         {
+            ["Hide everything"] = "全部隐藏",
+            ["Show everything"] = "全部显示",
+            ["Everything is hidden"] = "已全部隐藏",
             ["Show calendar on desktop"] = "在桌面上显示日历",
             ["Show sticky notes"] = "显示便笺",
             ["New sticky note"] = "新建便笺",
@@ -406,6 +418,9 @@ internal static class Strings
         },
         ["zh-Hant"] = new()
         {
+            ["Hide everything"] = "全部隱藏",
+            ["Show everything"] = "全部顯示",
+            ["Everything is hidden"] = "已全部隱藏",
             ["Show calendar on desktop"] = "在桌面上顯示行事曆",
             ["Show sticky notes"] = "顯示便條",
             ["New sticky note"] = "新增便條",
@@ -497,6 +512,9 @@ internal static class Strings
         },
         ["fr"] = new()
         {
+            ["Hide everything"] = "Tout masquer",
+            ["Show everything"] = "Tout afficher",
+            ["Everything is hidden"] = "Tout est masqué",
             ["Show calendar on desktop"] = "Afficher le calendrier sur le bureau",
             ["Show sticky notes"] = "Afficher les notes adhésives",
             ["New sticky note"] = "Nouvelle note adhésive",
@@ -588,6 +606,9 @@ internal static class Strings
         },
         ["de"] = new()
         {
+            ["Hide everything"] = "Alles ausblenden",
+            ["Show everything"] = "Alles einblenden",
+            ["Everything is hidden"] = "Alles ist ausgeblendet",
             ["Show calendar on desktop"] = "Kalender auf dem Desktop zeigen",
             ["Show sticky notes"] = "Notizzettel zeigen",
             ["New sticky note"] = "Neuer Notizzettel",
@@ -679,6 +700,9 @@ internal static class Strings
         },
         ["es"] = new()
         {
+            ["Hide everything"] = "Ocultar todo",
+            ["Show everything"] = "Mostrar todo",
+            ["Everything is hidden"] = "Todo está oculto",
             ["Show calendar on desktop"] = "Mostrar el calendario en el escritorio",
             ["Show sticky notes"] = "Mostrar notas adhesivas",
             ["New sticky note"] = "Nueva nota adhesiva",
@@ -770,6 +794,9 @@ internal static class Strings
         },
         ["id"] = new()
         {
+            ["Hide everything"] = "Sembunyikan semua",
+            ["Show everything"] = "Tampilkan semua",
+            ["Everything is hidden"] = "Semua sedang disembunyikan",
             ["Show calendar on desktop"] = "Tampilkan kalender di desktop",
             ["Show sticky notes"] = "Tampilkan catatan tempel",
             ["New sticky note"] = "Catatan tempel baru",
@@ -861,6 +888,9 @@ internal static class Strings
         },
         ["ms"] = new()
         {
+            ["Hide everything"] = "Sembunyikan semua",
+            ["Show everything"] = "Tunjukkan semua",
+            ["Everything is hidden"] = "Semua sedang disembunyikan",
             ["Show calendar on desktop"] = "Tunjukkan kalendar pada desktop",
             ["Show sticky notes"] = "Tunjukkan nota lekat",
             ["New sticky note"] = "Nota lekat baharu",

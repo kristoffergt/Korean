@@ -2,8 +2,10 @@ using System.Runtime.InteropServices;
 
 namespace Desk;
 
-/// Desk's two shortcuts from anywhere: Ctrl+Alt+C shows or hides the
-/// calendar, Ctrl+Alt+N the sticky notes (RegisterHotKey on a hidden window).
+/// Desk's shortcuts from anywhere: Ctrl+Alt+D hides or shows everything,
+/// Ctrl+Alt+C the calendar, Ctrl+Alt+N the sticky notes (RegisterHotKey on
+/// a hidden window). The Mac uses Control-Shift-Command (Control-Option is
+/// VoiceOver's); Narrator's keys are Caps Lock and Insert, so Ctrl+Alt stays.
 internal sealed class HotKeys : NativeWindow, IDisposable
 {
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);

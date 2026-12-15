@@ -67,6 +67,15 @@ enum Prefs {
         get { d.object(forKey: "notesAllHidden") as? Bool != true }
         set { d.set(!newValue, forKey: "notesAllHidden") }
     }
+    /// "Hide everything": the calendar, every note and every widget put
+    /// away at once, their own switches untouched (kept across restarts).
+    static var allHidden: Bool {
+        get { d.bool(forKey: "allHidden") }
+        set { d.set(newValue, forKey: "allHidden") }
+    }
+    /// What shows: a switch that is on, while everything is not hidden.
+    static var calendarShown: Bool { calendarOn && !allHidden }
+    static var notesShown: Bool { notesOn && !allHidden }
     /// One id per Mac, so each Mac keeps its own place for every note.
     static var deviceId: String {
         if let s = d.string(forKey: "deviceId") { return s }
