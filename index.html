@@ -1820,7 +1820,8 @@ h1{font-family:'Noto Serif KR',serif;font-weight:700;font-size:clamp(15px,2vw + 
 .vp-ko{font-weight:400;color:var(--ink-soft);}
 .vp-sub{font-size:12px;color:var(--ink-soft);display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;overflow-wrap:anywhere;}
 .vp-sub-skel{width:46%;height:9px;margin-top:2px;}
-.vp-ok{color:var(--on);display:inline-flex;}
+.vp-addr{min-width:0;}
+.vp-ok{color:var(--on);display:inline-flex;vertical-align:-2px;margin-right:3px;}
 .vp-warn{color:var(--seal);font-weight:600;}
 .vp-cand{min-width:0;}
 .vp-find{flex:1 1 100%;position:relative;}
@@ -1831,7 +1832,7 @@ h1{font-family:'Noto Serif KR',serif;font-weight:700;font-size:clamp(15px,2vw + 
 .vp-pick{margin-top:6px;}
 .vp-new-start{grid-column:2;display:none;align-items:center;gap:8px;font-size:12px;margin-top:4px;}
 .vp-new-on .vp-new-start{display:flex;}
-.vp-new-start input{font-size:13px;padding:3px 6px;}
+.wk-pick-row .vp-new-start input{width:auto;height:auto;grid-row:auto;font-size:13px;padding:3px 6px;}
 #vpMsg{margin-top:8px;}
 #vpActions{margin-top:12px;}
 /* Scoped to .tab-flyout .tab-flyout-item (not just .tab-flyout-item) on
@@ -86702,17 +86703,17 @@ function vpFixtureRecap(id){
 }
 function vpFixturePlaces(q){
   const P = [
-    ['Lotte Hotel', 'Lotte Hotel Seoul', '30 Eulji-ro, Jung District, Seoul', 37.5652, 126.9811, ['lodging', 'hotel']],
-    ['Gyeongbokgung', 'Gyeongbokgung Palace', '161 Sajik-ro, Jongno District, Seoul', 37.5796, 126.9770, ['tourist_attraction', 'historical_landmark']],
-    ['Bukchon', 'Bukchon Hanok Village', '37 Gyedong-gil, Jongno District, Seoul', 37.5826, 126.9831, ['tourist_attraction']],
+    ['Lotte Hotel|롯데호텔', 'Lotte Hotel Seoul', '30 Eulji-ro, Jung District, Seoul', 37.5652, 126.9811, ['lodging', 'hotel']],
+    ['Gyeongbokgung|경복궁', 'Gyeongbokgung Palace', '161 Sajik-ro, Jongno District, Seoul', 37.5796, 126.9770, ['tourist_attraction', 'historical_landmark']],
+    ['Bukchon|북촌', 'Bukchon Hanok Village', '37 Gyedong-gil, Jongno District, Seoul', 37.5826, 126.9831, ['tourist_attraction']],
     ['Stall 14', 'Gwangjang Market Stall 14', '88 Changgyeonggung-ro, Jongno District, Seoul', 37.5700, 126.9996, ['restaurant']],
-    ['Seoul Tower', 'N Seoul Tower', '105 Namsangongwon-gil, Yongsan District, Seoul', 37.5512, 126.9882, ['tourist_attraction', 'observation_deck']],
-    ['Kimchi', 'Kimchi Stew House', '12 Haeundae-ro, Haeundae District, Busan', 35.1631, 129.1635, ['restaurant']],
-    ['Ihwa', 'Ihwa Mural Village', 'Ihwajang-gil, Jongno District, Seoul', 37.5786, 127.0068, ['tourist_attraction']],
-    ['Starfield', 'Starfield Library', '513 Yeongdong-daero, Gangnam District, Seoul', 37.5100, 127.0600, ['library']],
+    ['Seoul Tower|서울타워', 'N Seoul Tower', '105 Namsangongwon-gil, Yongsan District, Seoul', 37.5512, 126.9882, ['tourist_attraction', 'observation_deck']],
+    ['Kimchi|김치', 'Kimchi Stew House', '12 Haeundae-ro, Haeundae District, Busan', 35.1631, 129.1635, ['restaurant']],
+    ['Ihwa|이화', 'Ihwa Mural Village', 'Ihwajang-gil, Jongno District, Seoul', 37.5786, 127.0068, ['tourist_attraction']],
+    ['Starfield|별마당', 'Starfield Library', '513 Yeongdong-daero, Gangnam District, Seoul', 37.5100, 127.0600, ['library']],
   ];
-  const hit = P.find(p=> q.toLowerCase().includes(p[0].toLowerCase()));
-  return hit ? [{ place_id: 'fx-' + hit[0].replace(/\s/g, ''), name: hit[1], address: hit[2], lat: hit[3], lng: hit[4], types: hit[5] }] : [];
+  const hit = P.find(p=> p[0].split('|').some(k=> q.toLowerCase().includes(k.toLowerCase())));
+  return hit ? [{ place_id: 'fx-' + hit[1].replace(/\s/g, ''), name: hit[1], address: hit[2], lat: hit[3], lng: hit[4], types: hit[5] }] : [];
 }
 
 async function vpCall(url){
@@ -86809,7 +86810,7 @@ function vpRowSubHtml(e){
   if(e.it.type === 'activity') return escapeHtml(t(TRIP_ACTS[vpActKind(e.it.name)].key));
   const m = e.m || { status: 'wait' };
   if(m.status === 'wait') return '<span class="skel-bar vp-sub-skel" aria-hidden="true"></span>';
-  if(m.status === 'sure') return `<span class="vp-ok">${ICON.check(12)}</span> ${escapeHtml(m.pick.address || m.pick.name)}`;
+  if(m.status === 'sure') return `<span class="vp-addr"><span class="vp-ok">${ICON.check(12)}</span>${escapeHtml(m.pick.address || m.pick.name)}</span>`;
   const find = vpMapsOk ? `<span class="trip-dest-field vp-find"><input type="text" class="vp-find-in" id="vpFind${e.n}" maxlength="200" autocomplete="off" placeholder="${escapeHtml(t('vpOtherPlace'))}"><span class="trip-suggest hidden" id="vpFind${e.n}Box" role="listbox"></span></span>` : '';
   if(m.status === 'check') return `<span class="vp-warn">${escapeHtml(t('vpCheck'))}</span> <span class="vp-cand">${escapeHtml(m.cand.name)}${m.cand.address ? ' | ' + escapeHtml(m.cand.address) : ''}</span>`
     + ` <button type="button" class="linkbtn vp-use" data-n="${e.n}">${escapeHtml(t('vpUseIt'))}</button>${find}`;
