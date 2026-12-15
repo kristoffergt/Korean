@@ -366,7 +366,9 @@ extension Snapshot {
         s.from = DayKey.add(today, days: -14)
         s.to = DayKey.add(today, days: 42)
         s.goal = 3
-        s.study = [today: 1.4]
+        s.study = [today: 1.4, DayKey.add(today, days: -1): 2.5, DayKey.add(today, days: -2): 3.2,
+                   DayKey.add(today, days: -3): 0.8]
+        s.topik = Topik(n: 110, d: DayKey.add(today, days: 40))
         s.events = [
             Event(id: "1", t: "Korean class", d: today, n: 0, s: "09:00", f: "10:30", c: "#6E8FB0"),
             Event(id: "2", t: "Lunch", d: today, n: 0, s: "12:00", f: "13:00", c: "#7FA694"),

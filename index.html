@@ -28814,6 +28814,12 @@ function appTodaySnapshot(){
   const board = appBoardSnapshot(today);
   if(board) snap.board = board;
   if(tabsShown('reading')) snap.books = appBooksSnapshot(today);
+  // The next TOPIK test day while TOPIK is on, for the lock screen
+  // picture's countdown (ios/Shared/Snapshot.swift, Topik).
+  if(showTopik && tabsShown('study')){
+    const next = topikNext().test;
+    if(next) snap.topik = Number.isFinite(next.n) ? { n: next.n, d: next.test } : { d: next.test };
+  }
   return snap;
 }
 // Your classes this semester (signed up or locked in, running now or
@@ -50438,6 +50444,7 @@ async function topikSchedRefresh(force){
     await ensureTopikEvents();
     renderTopikCountdown();
     renderCalendarTab();
+    appSyncSoon();
   } catch(e){ console.warn('TOPIK dates not read:', e); }
 }
 function topikCountdownOn(){ try { return localStorage.getItem(TOPIK_COUNTDOWN_OFF) !== '1'; } catch(_){ return true; } }
@@ -50643,6 +50650,7 @@ document.getElementById('settingsShowTopikToggle').addEventListener('change', as
   renderTopikCountdown();
   if(showTopik) topikSchedRefresh();
   renderCalendarTab();
+  appSyncSoon();
 });
 setInterval(()=>{ if(currentUser && activeTab === 'calendar') renderDeadlineList(); }, 30000);
 let addEventInFlight = false;

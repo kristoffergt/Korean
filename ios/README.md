@@ -54,10 +54,21 @@ only a native app can:
   Picture**). The lock screen only takes small widgets, so a bigger calendar
   goes on as the wallpaper: the action draws the calendar and to-dos over a
   photo at the phone's own size, below the clock. Layouts: Month and to-do
-  lists, Week and today, Year and five weeks, Today and to-do lists, or A
-  different one each time (each run shows the next of the layouts picked).
-  It also takes the panels' colours, the two lists, and whether to leave
-  room for the lock screen's own widgets under the clock.
+  lists, Week and today, Year and five weeks, Today and to-do lists, Next
+  class and today, Trip countdown and today's plan, Study week and to-do
+  lists, Countdowns and upcoming events, Build your own, or A different one
+  each time (each run shows the next of the layouts picked; one with nothing
+  of its own to show, the trip one between trips, passes its turn; with
+  none picked, the first four take turns). Build your own takes a top piece
+  (Month and up next, Five weeks, Week, Year, Today or None), the two lists
+  in one panel, an extra piece (Next class, Countdowns, Trip countdown,
+  TOPIK countdown, Next deadline, Upcoming events, Study time this week,
+  Today's trip plan) and their order. Every layout also takes the panels'
+  colours, how see-through they are, the text size, an accent colour in the
+  green's place, where the panels sit (filling the space, or high, in the
+  middle or low), and whether to leave room for the lock screen's own
+  widgets under the clock. The TOPIK countdown needs TOPIK switched on on
+  the site (the page then sends the next test day as `topik`).
 - **Face ID lock** (Settings > Appearance > iPhone App), asking again after
   two minutes away.
 - The **badge** on the icon (unread notifications and messages), **haptics**
@@ -96,7 +107,8 @@ another address with `-TRBaseURL` needs that address in the list as well, or
 the bridge does not run on it.
 
 In a Debug build, the argument `-TRDrawLockPictures YES` draws every layout
-of the lock screen picture from the widgets' sample day, dark and light, into
+of the lock screen picture from the widgets' sample day (with some Build your
+own mixes and the look options on a made-up photo), dark and light, into
 the app's `Documents/LockPictures` folder (on a simulator:
 `xcrun simctl get_app_container booted com.kristoffergt.tracker data`).
 
