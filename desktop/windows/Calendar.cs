@@ -254,7 +254,7 @@ internal sealed class CalendarController
     {
         PageReady = false;
         var q = new StringBuilder("desk=calendar&lang=").Append(Uri.EscapeDataString(Strings.Lang));
-        if (!Prefs.CalendarOn) q.Append("&off=1");
+        if (!Prefs.CalendarShown) q.Append("&off=1");
         foreach (var kv in Grid.Json().OrderBy(k => k.Key, StringComparer.Ordinal))
             q.Append('&').Append(kv.Key).Append('=').Append(kv.Value!.GetValue<double>().ToString(CultureInfo.InvariantCulture));
         Form.Web.Navigate(new Uri(Prefs.BaseUrl, "index.html?" + q));
@@ -287,7 +287,7 @@ internal sealed class CalendarController
                 PageReady = true;
                 SignedIn = data["signedIn"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
                 Form.Web.Send("grid", Grid.Json());
-                Form.Web.Send("shown", new JsonObject { ["on"] = Prefs.CalendarOn });
+                Form.Web.Send("shown", new JsonObject { ["on"] = Prefs.CalendarShown });
                 StateChanged?.Invoke(SignedIn);
                 break;
             case "notesChanged":

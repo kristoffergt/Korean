@@ -58,6 +58,12 @@ internal static class Prefs
     /// "Snap files to dates": off until switched on.
     public static bool FilesOn { get => Bool("filesOn", false); set => Set("filesOn", value); }
     public static bool NotesOn { get => Bool("notesOn", true); set => Set("notesOn", value); }
+    /// "Hide everything": the calendar, every note and every widget put away
+    /// at once, their own switches untouched (kept across restarts).
+    public static bool AllHidden { get => Bool("allHidden", false); set => Set("allHidden", value); }
+    /// What shows: a switch that is on, while everything is not hidden.
+    public static bool CalendarShown => CalendarOn && !AllHidden;
+    public static bool NotesShown => NotesOn && !AllHidden;
     public static bool SetupDone { get => Bool("setupDone", false); set => Set("setupDone", value); }
     /// Snapping can be stopped by hand ("snapOff": true) while files still show on their dates.
     public static bool SnapOff => Bool("snapOff", false);

@@ -74,7 +74,7 @@ internal sealed class DoubleClickWatcher
 
     async void Pressed(Point p)
     {
-        if (!Prefs.CalendarOn) { Refuse("the calendar is switched off", p); return; }
+        if (!Prefs.CalendarShown) { Refuse(Prefs.AllHidden ? "everything is hidden" : "the calendar is switched off", p); return; }
         var work = Screen.PrimaryScreen!.WorkingArea;
         if (!work.Contains(p)) { Refuse("outside the calendar (taskbar or another screen)", p); return; }
         var under = WindowFromPoint(new POINT(p.X, p.Y));

@@ -247,7 +247,8 @@ final class NotesStore {
         undo = nil
         notes[u.note.id] = u.note
         storeLocal()
-        window(for: u.note.id).orderFront(nil)
+        let w = window(for: u.note.id)
+        if Prefs.notesShown { w.orderFront(nil) }
         Toast.hide()
     }
 
@@ -361,7 +362,7 @@ final class NotesStore {
         let isNew = notes[id] == nil
         notes[id] = n
         if let w = windows[id] { w.update(from: n) }
-        else if isNew && n.frames[device]?.hidden != true && Prefs.d.object(forKey: "notesAllHidden") as? Bool != true {
+        else if isNew && n.frames[device]?.hidden != true && Prefs.notesShown {
             window(for: id).orderFront(nil)
         }
     }

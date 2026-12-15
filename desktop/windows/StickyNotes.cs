@@ -268,7 +268,8 @@ internal sealed class NotesStore
         undo = null;
         notes[u.note.id] = u.note;
         StoreLocal();
-        WindowFor(u.note.id).Show();
+        var w = WindowFor(u.note.id);
+        if (Prefs.NotesShown) w.Show();
     }
 
     public void FinishUndo()
@@ -421,7 +422,7 @@ internal sealed class NotesStore
         var isNew = cur == null;
         notes[id] = n;
         if (windows.TryGetValue(id, out var w) && !w.IsDisposed) w.UpdateFrom(n);
-        else if (isNew && !(n.frames.GetValueOrDefault(Device)?.hidden ?? false) && Prefs.NotesOn) WindowFor(id).Show();
+        else if (isNew && !(n.frames.GetValueOrDefault(Device)?.hidden ?? false) && Prefs.NotesShown) WindowFor(id).Show();
     }
 
     void Drop(string id)

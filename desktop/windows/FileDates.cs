@@ -38,7 +38,7 @@ internal sealed class FileDates
 
     public void Sync()
     {
-        var on = Prefs.FilesOn && Prefs.CalendarOn;
+        var on = Prefs.FilesOn && Prefs.CalendarShown;
         if (on && !timer.Enabled)
         {
             haveBaseline = false;
