@@ -36,8 +36,8 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
     private var controller: ASAuthorizationController?
     private var completion: (([String: Any]) -> Void)?
 
-    /// `completion` gets `token` (and `name` the first time someone chooses
-    /// this app; Apple never sends it again), or `error`: "canceled" when the
+    /// `completion` gets `token` and `code` (and `name` the first time someone
+    /// chooses this app; Apple never sends it again), or `error`: "canceled" when the
     /// reader closed the sheet.
     func start(nonce: String, completion: @escaping ([String: Any]) -> Void) {
         finish(["error": "canceled"])   // an earlier sheet that never answered
@@ -60,6 +60,12 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
             return
         }
         var answer: [String: Any] = ["token": token]
+        // The one-time code: the page hands it to the apple-token function,
+        // which keeps what it needs to revoke this sign-in if the account is
+        // deleted (App Review 5.1.1(v)).
+        if let codeData = credential.authorizationCode, let code = String(data: codeData, encoding: .utf8) {
+            answer["code"] = code
+        }
         if let parts = credential.fullName {
             let name = PersonNameComponentsFormatter.localizedString(from: parts, style: .default)
             if !name.isEmpty { answer["name"] = name }

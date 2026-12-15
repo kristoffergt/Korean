@@ -26090,7 +26090,7 @@ function appleWebSignIn(btn){
     const a = res && res.authorization;
     if(!a || !a.id_token || a.state !== ask.state){ showAuthMsg(escapeHtml(t('authRedirectFailed')), 'error'); return; }
     const n = res.user && res.user.name;
-    return appleFinish(a.id_token, ask.raw, n ? [n.firstName, n.lastName].filter(Boolean).join(' ') : '');
+    return appleFinish(a.id_token, ask.raw, n ? [n.firstName, n.lastName].filter(Boolean).join(' ') : '', a.code, 'web');
   }, err=>{
     // Closing Apple's window is not an error to report.
     const code = err && err.error;
@@ -26102,11 +26102,12 @@ function appleWebSignIn(btn){
 }
 // Website and app alike: Supabase takes the token, then the road every
 // sign-in takes (the second factor, then the app).
-async function appleFinish(token, raw, name){
+async function appleFinish(token, raw, name, code, client){
   if(!token || (currentUser && !guestMode)) return;
   const { data, error } = await supabaseClient.auth.signInWithIdToken({ provider: 'apple', token, nonce: raw });
   if(error){ showAuthMsg(escapeHtml(authErrorText(error)), 'error'); return; }
   noteSignInMethod('apple');
+  if(code) appleKeepToken(String(code), client);
   let user = data.user;
   const m = (user && user.user_metadata) || {};
   name = String(name || '').trim().slice(0, 80);
@@ -26115,6 +26116,23 @@ async function appleFinish(token, raw, name){
     user = (up.data && up.data.user) || Object.assign({}, user, { user_metadata: Object.assign({}, m, { full_name: name }) });
   }
   checkMfaAndProceed(user);
+}
+// Apple's one-time code (good for 5 minutes) goes to apple-token, which keeps
+// a refresh token so the account's Apple access can be revoked when the
+// account is deleted (appleRevokeTokens). Sign-in never waits on it.
+function appleKeepToken(code, client){
+  supabaseClient.functions.invoke('apple-token', { body: { action: 'store', code, client } })
+    .then(({ error })=>{ if(error) console.warn('apple-token store', error); }, e=> console.warn('apple-token store', e));
+}
+async function appleRevokeTokens(){
+  const p = (currentUser && currentUser.app_metadata && currentUser.app_metadata.providers) || [];
+  if(guestMode || !p.includes('apple')) return;
+  // At most 8 seconds: the deletion is done already and the sign-out follows.
+  await Promise.race([
+    supabaseClient.functions.invoke('apple-token', { body: { action: 'revoke' } })
+      .then(({ data, error })=>{ if(error || !(data && data.ok)) console.warn('apple-token revoke', error || data); }, e=> console.warn('apple-token revoke', e)),
+    new Promise(r=> setTimeout(r, 8000)),
+  ]);
 }
 // Show the sign-in screen's Google button as soon as that screen appears,
 // wherever it is shown from.
@@ -28925,7 +28943,7 @@ async function appAppleResult(d){
     if(d.error && d.error !== 'canceled') showAuthMsg(escapeHtml(t('authRedirectFailed')), 'error');
     return;
   }
-  await appleFinish(String(d.token), ask.raw, d.name ? String(d.name) : '');
+  await appleFinish(String(d.token), ask.raw, d.name ? String(d.name) : '', d.code ? String(d.code) : '', 'app');
 }
 
 // ---- Push through Apple. Once notifications are allowed the app hands over
@@ -38553,6 +38571,7 @@ document.getElementById('deleteAccountBtn').addEventListener('click', async ()=>
     return;
   }
   const uid = currentUser && currentUser.id;
+  await appleRevokeTokens();
   await signOutOrExitGuest();
   if(uid) clearTodoOfflineCopy(uid);
   if(data) showAuthMsg(escapeHtml(t('deleteScheduledSignedOut').replace('{date}', deletionDateLabel(data))), 'info');
