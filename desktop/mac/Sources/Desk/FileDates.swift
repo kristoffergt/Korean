@@ -1,12 +1,60 @@
 import AppKit
 @preconcurrency import UserNotifications
 
-/// "This document should be done on this date": with the switch on (off at
-/// first: it needs the person's OK for Desk to ask Finder, and macOS shows
-/// that question only then), every few seconds while the calendar shows,
-/// Finder is asked where each desktop icon sits. Each icon is matched to the
-/// date under it, the date shows the file's name, and on the morning of a
-/// date with files a notification says so. Files are never moved or opened.
+/// How Finder's `desktop position` numbers relate to the calendar page (the
+/// page's (0, 0) is the top left of the calendar window, which covers the
+/// main screen's visible frame: the screen minus the menu bar and the Dock).
+///
+/// NOT YET SEEN ON A REAL DESKTOP. Assumed: the point is the centre of the
+/// icon's picture, measured from the top left of the visible frame, so with
+/// the Dock on the left Finder's x = 0 is the Dock's right edge. The other
+/// reading Finder could have is the whole screen (top left, menu bar and
+/// Dock included). Desk.log prints each read's lattice and the extremes of
+/// the positions, so the next look can tell. To switch without a build:
+///   defaults write com.kristoffergt.desk finderSpace screen    (whole screen)
+///   defaults write com.kristoffergt.desk finderOriginX -float 50  (by hand)
+///   defaults write com.kristoffergt.desk finderOriginY -float 30
+/// and `defaults delete com.kristoffergt.desk gridCalibration` after a change.
+enum FinderSpace {
+    /// Where Finder's (0, 0) sits in the page's coordinates, negated: a page
+    /// point is the Finder point minus this.
+    static var origin: CGPoint {
+        let d = Prefs.d
+        if d.object(forKey: "finderOriginX") != nil || d.object(forKey: "finderOriginY") != nil {
+            return CGPoint(x: d.double(forKey: "finderOriginX"), y: d.double(forKey: "finderOriginY"))
+        }
+        if d.string(forKey: "finderSpace") == "screen", let s = NSScreen.main {
+            return CGPoint(x: s.visibleFrame.minX - s.frame.minX, y: s.frame.maxY - s.visibleFrame.maxY)
+        }
+        return .zero
+    }
+    static var name: String {
+        let d = Prefs.d
+        if d.object(forKey: "finderOriginX") != nil || d.object(forKey: "finderOriginY") != nil { return "manual" }
+        return d.string(forKey: "finderSpace") == "screen" ? "screen" : "visible"
+    }
+    static func toPage(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - origin.x, y: p.y - origin.y) }
+    static func toFinder(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + origin.x, y: p.y + origin.y) }
+    /// From the top of a grid slot down to the icon picture's top edge.
+    /// Read from ~/Desktop/.DS_Store on his Mac (first row centre 46 with
+    /// 64-point icons): 46 - 32 = 14.
+    static var iconTopPad: Double { Prefs.d.object(forKey: "iconTopPad") as? Double ?? 14 }
+    /// The icon's centre inside a slot whose top left is (x, y).
+    static func slotCentre(x: Double, y: Double, slot: CGSize, icon: Double) -> CGPoint {
+        CGPoint(x: x + Double(slot.width) / 2, y: y + iconTopPad + icon / 2)
+    }
+}
+
+/// "Snap files to dates". With the switch on (off at first: it needs the
+/// person's OK for Desk to ask Finder, and macOS shows that question only
+/// then), every few seconds while the calendar shows, Finder is asked where
+/// each desktop icon sits. Each icon is matched to the date under it, the
+/// date shows the file's name, and on the morning of a date with files a
+/// notification says so. An icon that was just moved (or is new) and landed
+/// on a date, or close to one, is put into the nearest free slot of that
+/// date, so files dropped on a date line up in it. Icons outside every date
+/// are never moved, and the files themselves are never touched or opened.
+/// Every move is written to Desk.log.
 @MainActor
 final class FileDates {
     private let calendar: CalendarController
@@ -14,20 +62,34 @@ final class FileDates {
     private var running = false
     /// The icons last read, in the page's coordinates (for the double-click check).
     private(set) var iconRects: [CGRect] = []
+    /// Where each icon was at the last read (page coordinates). Empty until
+    /// the first read after the switch goes on: that read moves nothing.
+    private var last: [String: CGPoint] = [:]
+    private var haveBaseline = false
+    /// Icons Desk just moved, and where to: a read that finds them there
+    /// does not count as the person moving them.
+    private var placed: [String: CGPoint] = [:]
+    private var loggedLattice = ""
     var onDenied: (() -> Void)?
+
+    /// How far outside a date an icon may land and still be taken into it.
+    static let reach = 28.0
 
     init(calendar: CalendarController) { self.calendar = calendar }
 
     func sync() {
         let on = Prefs.filesOn && Prefs.calendarOn
         if on && timer == nil {
-            timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            timer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.read() }
             }
+            haveBaseline = false
+            last = [:]
             read()
         } else if !on, let t = timer {
             t.invalidate(); timer = nil
             iconRects = []
+            last = [:]; placed = [:]; haveBaseline = false
             calendar.send("files", [Any]())
         }
     }
@@ -37,7 +99,7 @@ final class FileDates {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    nonisolated private static let script = """
+    nonisolated private static let readScript = """
     tell application "Finder"
       set out to ""
       repeat with i in (every item of desktop)
@@ -48,90 +110,219 @@ final class FileDates {
     end tell
     """
 
+    nonisolated private static func osascript(_ source: String) -> (out: String, err: String, ok: Bool) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", source]
+        let out = Pipe(), err = Pipe()
+        p.standardOutput = out; p.standardError = err
+        var text = "", error = ""
+        do {
+            try p.run()
+            text = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            error = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            p.waitUntilExit()
+        } catch { return ("", "\(error)", false) }
+        return (text, error, p.terminationStatus == 0)
+    }
+
     private func read() {
         guard !running, calendar.window.isVisible else { return }
         running = true
         DispatchQueue.global(qos: .utility).async {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            p.arguments = ["-e", Self.script]
-            let out = Pipe(), err = Pipe()
-            p.standardOutput = out; p.standardError = err
-            var text = "", error = ""
-            do {
-                try p.run()
-                text = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                error = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                p.waitUntilExit()
-            } catch { }
-            let status = p.isRunning ? 0 : p.terminationStatus
+            let r = Self.osascript(Self.readScript)
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self.got(text, ok: status == 0, error: error) }
+                MainActor.assumeIsolated { self.got(r.out, ok: r.ok, error: r.err) }
             }
         }
     }
 
+    private struct Icon { let name: String; let finder: CGPoint; let page: CGPoint }
+
     private func got(_ text: String, ok: Bool, error: String) {
-        running = false
         guard ok else {
+            running = false
             // -1743: the person said no to Desk controlling Finder.
             if error.contains("-1743") {
+                Log.write("files: Finder refused (-1743), switch off")
                 Prefs.filesOn = false
                 sync()
                 onDenied?()
             }
             return
         }
-        var points: [[String: Any]] = []
-        var rects: [CGRect] = []
+        var icons: [Icon] = []
         let finder = FinderGrid.read()
         for line in text.split(separator: "\n") {
             let f = line.split(separator: "\t", omittingEmptySubsequences: false)
             guard f.count >= 3, let x = Double(f[1].trimmingCharacters(in: .whitespaces)),
                   let y = Double(f[2].trimmingCharacters(in: .whitespaces)) else { continue }
-            // Finder gives the icon's centre, measured from the top left of the
-            // space under the menu bar, the page's own coordinates.
-            points.append(["name": String(f[0]), "x": x, "y": y])
-            let s = finder.iconSize
-            rects.append(CGRect(x: x - s / 2 - 4, y: y - s / 2 - 4, width: s + 8, height: s + 8 + finder.textSize * 2.6))
+            let fp = CGPoint(x: x, y: y)
+            icons.append(Icon(name: String(f[0]), finder: fp, page: FinderSpace.toPage(fp)))
         }
-        iconRects = rects
-        calibrate(points.map { CGPoint(x: $0["x"] as! Double, y: $0["y"] as! Double) }, finder: finder)
-        calendar.call("""
-            if (typeof deskDatesAt !== 'function') return null;
-            const list = deskDatesAt(points).filter(p => p.date);
-            deskSetFiles(list);
-            return list;
-            """, ["points": points]) { [weak self] v in
-            guard let list = v as? [[String: Any]] else { return }
-            var map: [String: String] = [:]
-            for f in list { if let n = f["name"] as? String, let d = f["date"] as? String { map[n] = d } }
-            if map != Prefs.fileDates {
-                Prefs.fileDates = map
-                self?.scheduleMornings(map)
+        let s = finder.iconSize
+        iconRects = icons.map { CGRect(x: $0.page.x - s / 2 - 4, y: $0.page.y - s / 2 - 4, width: s + 8, height: s + 8 + finder.textSize * 2.6) }
+        logLattice(icons, finder: finder)
+        calibrate(icons.map(\.page), finder: finder)
+
+        // Which icons the person just moved (or are new on the desktop).
+        var moved: [Icon] = []
+        for i in icons {
+            if let p = placed[i.name], dist(p, i.page) < 3 { placed[i.name] = nil; continue }
+            if let was = last[i.name] {
+                if dist(was, i.page) > 3 { moved.append(i) }
+            } else if haveBaseline {
+                moved.append(i)
+            }
+        }
+        last = Dictionary(icons.map { ($0.name, $0.page) }, uniquingKeysWith: { a, _ in a })
+        let first = !haveBaseline
+        haveBaseline = true
+        if first { Log.write("files: first read, \(icons.count) icons, nothing moved (\(FinderSpace.name) space, origin \(FinderSpace.origin))") }
+
+        calendar.call("return typeof deskCells === 'function' ? deskCells() : null") { [weak self] v in
+            guard let self else { return }
+            let cells = (v as? [[String: Any]] ?? []).compactMap(Cell.init)
+            var final = Dictionary(icons.map { ($0.name, $0.page) }, uniquingKeysWith: { a, _ in a })
+            var moves: [(Icon, CGPoint, String)] = []
+            if Prefs.d.object(forKey: "snapOff") as? Bool != true {
+                for i in moved {
+                    guard let (to, date) = self.target(for: i, cells: cells, icons: final, finder: finder) else { continue }
+                    final[i.name] = to
+                    moves.append((i, to, date))
+                }
+            }
+            self.move(moves)
+            let points: [[String: Any]] = final.map { ["name": $0.key, "x": $0.value.x, "y": $0.value.y] }
+            self.calendar.call("""
+                if (typeof deskDatesAt !== 'function') return null;
+                const list = deskDatesAt(points).filter(p => p.date);
+                deskSetFiles(list);
+                return list;
+                """, ["points": points]) { [weak self] v in
+                self?.running = false
+                guard let list = v as? [[String: Any]] else { return }
+                var map: [String: String] = [:]
+                for f in list { if let n = f["name"] as? String, let d = f["date"] as? String { map[n] = d } }
+                if map != Prefs.fileDates {
+                    Prefs.fileDates = map
+                    self?.scheduleMornings(map)
+                }
             }
         }
     }
 
+    /// One date on the page: its rectangle in page coordinates.
+    struct Cell {
+        let date: String, rect: CGRect
+        init?(_ d: [String: Any]) {
+            guard let date = d["date"] as? String, let l = d["l"] as? Double, let t = d["t"] as? Double,
+                  let w = d["w"] as? Double, let h = d["h"] as? Double else { return nil }
+            self.date = date
+            rect = CGRect(x: l, y: t, width: w, height: h)
+        }
+    }
+
+    private func dist(_ a: CGPoint, _ b: CGPoint) -> Double { hypot(Double(a.x - b.x), Double(a.y - b.y)) }
+
+    /// The slot an icon that landed at `i.page` should go to, or nil to
+    /// leave it: outside every date (by more than `reach`), already alone in
+    /// a slot of its date, or its date full.
+    private func target(for i: Icon, cells: [Cell], icons: [String: CGPoint], finder: FinderGrid) -> (CGPoint, String)? {
+        let p = i.page
+        let hit = cells.first(where: { $0.rect.contains(p) })
+            ?? cells.filter({ $0.rect.insetBy(dx: -Self.reach, dy: -Self.reach).contains(p) })
+                    .min(by: { dist(center($0.rect), p) < dist(center($1.rect), p) })
+        guard let cell = hit else { return nil }
+        let g = calendar.grid
+        let slot = CGSize(width: g.sw, height: g.sh)
+        let cols = max(1, Int((Double(cell.rect.width) / g.sw).rounded()))
+        let rows = max(1, Int((Double(cell.rect.height) / g.sh).rounded()))
+        var slots: [CGRect] = []
+        for r in 0..<rows { for c in 0..<cols {
+            slots.append(CGRect(x: Double(cell.rect.minX) + Double(c) * g.sw, y: Double(cell.rect.minY) + Double(r) * g.sh, width: g.sw, height: g.sh))
+        } }
+        let others = icons.filter { $0.key != i.name }.map(\.value)
+        let free = slots.filter { s in !others.contains(where: { s.contains($0) }) }
+        guard let best = free.min(by: { dist(center($0), p) < dist(center($1), p) }) else {
+            Log.write("snap: \(i.name) landed on \(cell.date), no free slot there, left at \(fmt(i.finder))")
+            return nil
+        }
+        let to = FinderSpace.slotCentre(x: Double(best.minX), y: Double(best.minY), slot: slot, icon: finder.iconSize)
+        if dist(to, p) < 3 { return nil }
+        return (to, cell.date)
+    }
+
+    private func center(_ r: CGRect) -> CGPoint { CGPoint(x: r.midX, y: r.midY) }
+    private func fmt(_ p: CGPoint) -> String { "{\(Int(p.x.rounded())), \(Int(p.y.rounded()))}" }
+
+    /// Tells Finder where the icons go, in one script, and logs each move.
+    private func move(_ moves: [(Icon, CGPoint, String)]) {
+        guard !moves.isEmpty else { return }
+        func quoted(_ s: String) -> String {
+            "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        }
+        var lines = ["tell application \"Finder\""]
+        for (i, to, date) in moves {
+            let f = FinderSpace.toFinder(to)
+            let x = Int(f.x.rounded()), y = Int(f.y.rounded())
+            placed[i.name] = CGPoint(x: Double(x) - Double(FinderSpace.origin.x), y: Double(y) - Double(FinderSpace.origin.y))
+            last[i.name] = placed[i.name]
+            lines.append("  try")
+            lines.append("    set desktop position of item \(quoted(i.name)) of desktop to {\(x), \(y)}")
+            lines.append("  end try")
+            Log.write("snap: \(i.name) on \(date): from \(fmt(i.finder)) to {\(x), \(y)} (Finder coordinates, \(FinderSpace.name) space)")
+        }
+        lines.append("end tell")
+        let source = lines.joined(separator: "\n")
+        DispatchQueue.global(qos: .utility).async {
+            let r = Self.osascript(source)
+            if !r.ok { Log.write("snap: Finder said \(r.err.trimmingCharacters(in: .whitespacesAndNewlines))") }
+        }
+    }
+
+    /// Once per change: the lattice the icons sit on and their extremes, in
+    /// Finder's own numbers, beside the screen's frames. This is what tells
+    /// whether FinderSpace's reading is right.
+    private func logLattice(_ icons: [Icon], finder: FinderGrid) {
+        guard !icons.isEmpty, let s = NSScreen.main else { return }
+        let xs = icons.map { Double($0.finder.x) }, ys = icons.map { Double($0.finder.y) }
+        let line = "lattice: \(icons.count) icons, x \(Int(xs.min()!))...\(Int(xs.max()!)), y \(Int(ys.min()!))...\(Int(ys.max()!)); screen \(Int(s.frame.width))x\(Int(s.frame.height)), visible x \(Int(s.visibleFrame.minX - s.frame.minX)) top \(Int(s.frame.maxY - s.visibleFrame.maxY)) \(Int(s.visibleFrame.width))x\(Int(s.visibleFrame.height)); Finder \(Int(finder.iconSize))/\(Int(finder.spacing))/\(Int(finder.textSize)) \(finder.arrangeBy); space \(FinderSpace.name)"
+        if line != loggedLattice { loggedLattice = line; Log.write(line) }
+    }
+
     /// Icons snapped to the grid sit on one lattice: their spacing across and
-    /// down is the true slot size, and where they sit fixes where it starts.
+    /// down is the true slot size, and where they sit fixes where it starts
+    /// (in the page's coordinates, so the Dock's side and size are in it).
     private func calibrate(_ pts: [CGPoint], finder: FinderGrid) {
         guard finder.arrangeBy == "grid", pts.count >= 2 else { return }
         func pitch(_ v: [Double], near guess: Double) -> Double? {
             let u = Array(Set(v.map { $0.rounded() })).sorted()
             var steps: [Double] = []
-            for i in 1..<max(1, u.count) { let d = u[i] - u[i - 1]; if d > guess * 0.7 && d < guess * 1.3 { steps.append(d) } }
+            for i in 1..<max(1, u.count) {
+                let d = u[i] - u[i - 1]
+                // Neighbouring columns, or two apart.
+                if d > guess * 0.7 && d < guess * 1.3 { steps.append(d) }
+                else if d > guess * 1.7 && d < guess * 2.3 { steps.append(d / 2) }
+            }
             guard !steps.isEmpty else { return nil }
             return steps.sorted()[steps.count / 2]
+        }
+        /// The phase most points agree on (mod the pitch), so one icon put
+        /// down off the grid does not move the whole calendar.
+        func phase(_ v: [Double], _ pitch: Double) -> Double {
+            var votes: [Int: Int] = [:]
+            for x in v { let m = Int((x.truncatingRemainder(dividingBy: pitch) + pitch).truncatingRemainder(dividingBy: pitch).rounded()); votes[m, default: 0] += 1 }
+            return Double(votes.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) })?.key ?? 0)
         }
         let guess = finder.slot
         let sw = pitch(pts.map { Double($0.x) }, near: Double(guess.width)) ?? Double(guess.width)
         let sh = pitch(pts.map { Double($0.y) }, near: Double(guess.height)) ?? Double(guess.height)
-        let p0 = pts[0]
-        let x = (Double(p0.x) - sw / 2).truncatingRemainder(dividingBy: sw)
-        let y = (Double(p0.y) - finder.iconSize / 2 - 14).truncatingRemainder(dividingBy: sh)
-        let cal = ["sw": sw, "sh": sh, "x": x < 0 ? x + sw : x, "y": y < 0 ? y + sh : y]
+        let x = (phase(pts.map { Double($0.x) - sw / 2 }, sw)).truncatingRemainder(dividingBy: sw)
+        let y = (phase(pts.map { Double($0.y) - finder.iconSize / 2 - FinderSpace.iconTopPad }, sh)).truncatingRemainder(dividingBy: sh)
+        let cal = ["sw": sw, "sh": sh, "x": x, "y": y]
         if let old = Prefs.gridCalibration, old.allSatisfy({ abs(($0.value) - (cal[$0.key] ?? 0)) < 2 }) { return }
+        Log.write("calibrate: slot \(Int(sw))x\(Int(sh)), lattice starts at page x \(Int(x)) y \(Int(y)) (was \(Prefs.gridCalibration.map { "\($0)" } ?? "the guess"))")
         Prefs.gridCalibration = cal
         calendar.recalibrated()
     }

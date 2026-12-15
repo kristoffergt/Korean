@@ -169,6 +169,13 @@ final class CalendarController: NSObject, WKNavigationDelegate {
         call("return typeof deskDateAt === 'function' ? deskDateAt(x, y) : null", ["x": p.x, "y": p.y]) { v in done(v as? String) }
     }
 
+    /// The date under a page point and the entry drawn there, if any:
+    /// {date, entry: {kind, id, title, date, time, done, editable, ...}}.
+    func hit(_ p: CGPoint, done: @escaping ([String: Any]?) -> Void) {
+        call("return typeof deskHitAt === 'function' ? deskHitAt(x, y) : (typeof deskDateAt === 'function' && deskDateAt(x, y) ? {date: deskDateAt(x, y)} : null)",
+             ["x": p.x, "y": p.y]) { v in done(v as? [String: Any]) }
+    }
+
     private func message(_ type: String, _ data: [String: Any]) {
         switch type {
         case "state":
