@@ -468,51 +468,56 @@ enum LockPart: Hashable {
     case lists
     case piece(LockPiece)
 
-    /// Its height: a set one, or a share of what is left (some only up to
-    /// a point while another piece can take the rest).
-    var size: (fixed: CGFloat?, cap: CGFloat?) {
+    /// Its height: a set one, or a share of what is left, never below
+    /// `least` (what it needs to show anything whole) and up to `cap` while
+    /// another piece can take the rest.
+    var size: (fixed: CGFloat?, least: CGFloat, cap: CGFloat?) {
         switch self {
-        case .top(.month): (nil, 172)
-        case .top(.week): (nil, 150)
-        case .top(.year): (112, nil)
-        case .top: (nil, nil)
-        case .lists: (nil, nil)
-        case .piece(.nextClass): (96, nil)
-        case .piece(.countdowns), .piece(.tripCountdown), .piece(.topikCountdown), .piece(.deadline): (104, nil)
-        case .piece(.studyWeek): (136, nil)
-        case .piece: (nil, nil)
+        case .top(.month): (nil, 172, 172)
+        case .top(.week): (nil, 112, 150)
+        case .top(.year): (112, 0, nil)
+        case .top(.fiveWeeks): (nil, 200, nil)
+        case .top: (nil, 112, nil)
+        case .lists: (nil, 96, nil)
+        case .piece(.nextClass): (96, 0, nil)
+        case .piece(.countdowns), .piece(.tripCountdown), .piece(.topikCountdown), .piece(.deadline): (104, 0, nil)
+        case .piece(.studyWeek): (136, 0, nil)
+        case .piece: (nil, 104, nil)
         }
     }
 
-    /// The panels' heights in `total` (10 between panels). Set heights come
-    /// first (made smaller when they would not leave 80 for each of the
-    /// others), then the capped ones take their cap while an uncapped one is
-    /// left to take the rest, then the rest share what is left. With only
-    /// set heights the panels end before `total`.
+    /// The least room the pieces need together, 10 between panels.
+    static func least(_ parts: [LockPart]) -> CGFloat {
+        parts.reduce(0) { $0 + ($1.size.fixed ?? $1.size.least) } + 10 * CGFloat(max(0, parts.count - 1))
+    }
+
+    /// The panels' heights in `total` (10 between panels). Set heights and
+    /// each piece's least come first (all made smaller together when they
+    /// do not fit), then what is left goes to the others in equal shares,
+    /// each up to its cap; when only capped ones are left, past the cap.
+    /// With only set heights the panels end before `total`.
     static func heights(_ parts: [LockPart], in total: CGFloat) -> [CGFloat] {
         let room = total - 10 * CGFloat(max(0, parts.count - 1))
-        var out = [CGFloat](repeating: 0, count: parts.count)
-        var open = parts.indices.filter { parts[$0].size.fixed == nil }
-        let fixedSum = parts.compactMap { $0.size.fixed }.reduce(0, +)
-        let scale = fixedSum > 0 ? min(1, max(0, room - CGFloat(open.count) * 80) / fixedSum) : 1
-        for index in parts.indices {
-            if let fixed = parts[index].size.fixed { out[index] = (fixed * scale).rounded(.down) }
-        }
+        let need = least(parts) - 10 * CGFloat(max(0, parts.count - 1))
+        let scale = need > room && need > 0 ? room / need : 1
+        var out = parts.map { (($0.size.fixed ?? $0.size.least) * scale).rounded(.down) }
+        let flex = parts.indices.filter { parts[$0].size.fixed == nil }
         var left = room - out.reduce(0, +)
-        while open.contains(where: { parts[$0].size.cap == nil }) {
-            let share = left / CGFloat(open.count)
-            let over = open.filter { (parts[$0].size.cap ?? .infinity) < share }
-            if over.isEmpty { break }
-            for index in over {
-                out[index] = parts[index].size.cap ?? 0
-                left -= out[index]
-            }
-            open.removeAll { over.contains($0) }
-        }
-        if !open.isEmpty {
+        while left >= 1 {
+            let below = flex.filter { out[$0] < (parts[$0].size.cap ?? .infinity) }
+            let pastCap = !below.contains { parts[$0].size.cap == nil }
+            let open = pastCap ? flex : below
+            if open.isEmpty { break }
             let share = (left / CGFloat(open.count)).rounded(.down)
-            for index in open { out[index] = share }
-            out[open[open.count - 1]] += left - share * CGFloat(open.count)
+            if share < 1 {
+                out[open[0]] += left
+                break
+            }
+            for index in open {
+                let add = pastCap ? share : min(share, (parts[index].size.cap ?? .infinity) - out[index])
+                out[index] += add
+                left -= add
+            }
         }
         return out
     }
@@ -543,7 +548,10 @@ struct LockPicture: View {
             let bottom = (geo.size.height * 0.845).rounded()
             let area = bottom - top
             let k = design.textSize.scale
-            let block = design.position == .fill ? area : (area * 0.62).rounded()
+            // High, middle or low: about three quarters of the space, never
+            // less than the pieces need to show whole.
+            let least = design.parts.isEmpty ? 330 : LockPart.least(design.parts)
+            let block = design.position == .fill ? area : min(area, max((area * 0.72).rounded(), least * k))
             // Drawn at 1/k of the size and scaled up: large text, less in it.
             let width = geo.size.width / k
             let parts = design.parts
@@ -678,7 +686,7 @@ struct LockPicture: View {
                     MonthAndNext(snapshot: snapshot, now: now, height: height - 26, column: column)
                 }
             } else {
-                let first = min(172, (room * 0.46).rounded())
+                let first = min(172, max((room * 0.46).rounded(), room - 96))
                 Panel(height: first) {
                     MonthAndNext(snapshot: snapshot, now: now, height: first - 26, column: column)
                 }
