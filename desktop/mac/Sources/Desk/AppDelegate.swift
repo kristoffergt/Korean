@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         calendar.onState = { [weak self] signedIn in
             guard let self else { return }
             self.notes.pageState(signedIn: signedIn)
+            SetupPanel.signedInChanged(signedIn)
             self.files.sync()
             // Signed in: the first sync of this run (later ones every 15 minutes).
             if signedIn && !self.syncedOnce && self.macCals.ready {
@@ -72,6 +73,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // (his first try, 15 Dec: "it should actually display something").
         // A short bubble under its menu bar icon says it is running.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.showRunning() }
+        // The first open: the setup window, once.
+        if !Prefs.setupDone {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.showSetup(first: true) }
+        }
+    }
+
+    @objc private func openSetup() { showSetup(first: false) }
+
+    private func showSetup(first: Bool) {
+        SetupPanel.show(first: first, signedIn: calendar.signedIn, onSignIn: { [weak self] in self?.openSite() }) { [weak self] c in
+            self?.applySetup(c)
+        }
+    }
+
+    /// Continue in the setup window: each switch as chosen. A permission is
+    /// asked only here: Finder's at the first read for Snap files to dates,
+    /// the calendars' from the chooser that Mac calendars opens.
+    private func applySetup(_ c: SetupPanel.Choice) {
+        if c.calendar != Prefs.calendarOn {
+            Prefs.calendarOn = c.calendar
+            calendar.setShown(c.calendar)
+            if c.calendar { clicks.start() } else { clicks.stop() }
+        }
+        if c.notes != Prefs.notesOn {
+            Prefs.notesOn = c.notes
+            notes.setShown(c.notes)
+        }
+        if c.files != Prefs.filesOn {
+            Prefs.filesOn = c.files
+            if c.files { FileDates.askForNotifications() } else { Prefs.fileDates = [:] }
+        }
+        files.sync()
+        if c.macCalendars && Prefs.macCalendarIds.isEmpty { chooseCalendars() }
     }
 
     /// Opening Desk.app again while it runs: the same bubble, not a second copy.
@@ -114,6 +148,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         let info = ["grid": calendar.grid.dict, "frame": [calendar.window.frame.minX, calendar.window.frame.minY, calendar.window.frame.width, calendar.window.frame.height], "signedIn": calendar.signedIn] as [String: Any]
         if let j = try? JSONSerialization.data(withJSONObject: info) { try? j.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-info.json")) }
+        for w in NSApp.windows where w.isVisible && w.title == L("Set up Desk") {
+            guard let v = w.contentView?.superview else { continue }
+            let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)
+            if let rep { v.cacheDisplay(in: v.bounds, to: rep) }
+            write(rep, "desk-setup.png")
+        }
         for (i, w) in NSApp.windows.enumerated() where w is NoteWindow && w.isVisible {
             guard let v = w.contentView?.superview else { continue }
             let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)
@@ -169,6 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         _ = item(L("New sticky note"), #selector(newNote))
         menu.addItem(.separator())
         _ = item(calendar.signedIn ? L("Open the site") : L("Sign in"), #selector(openSite))
+        _ = item(L("Setup..."), #selector(openSetup))
         menu.addItem(.separator())
         _ = item(L("Quit Desk"), #selector(quit))
     }
@@ -281,6 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let s = data["signedIn"] as? Bool ?? false
         let changed = siteSignedIn != nil && siteSignedIn != s
         siteSignedIn = s
+        SetupPanel.signedInChanged(s)
         if changed || s != calendar.signedIn { calendar.load() }
     }
 

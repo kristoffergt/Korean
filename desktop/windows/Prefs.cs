@@ -1,0 +1,159 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Desk;
+
+/// Everything Desk remembers on this PC, in %LOCALAPPDATA%\Desk\settings.json
+/// (the same names as the Mac's defaults). "baseURL" in that file points Desk
+/// at a local copy of the site for testing.
+internal static class Prefs
+{
+    public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Desk");
+    static readonly string FilePath = Path.Combine(Folder, "settings.json");
+    static JsonObject data = Load();
+    /// --selftest: nothing is read from or written to the disk.
+    public static bool Memory;
+
+    static JsonObject Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath) && JsonNode.Parse(File.ReadAllText(FilePath)) is JsonObject o) return o;
+        }
+        catch { }
+        return new JsonObject();
+    }
+
+    public static void UseMemoryOnly() { Memory = true; data = new JsonObject(); }
+
+    static void Save()
+    {
+        if (Memory) return;
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, data.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, FilePath, true);
+        }
+        catch (Exception e) { Log.Write("prefs: not saved, " + e.Message); }
+    }
+
+    static bool Bool(string key, bool fallback) => data[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : fallback;
+    static void Set(string key, JsonNode? value) { data[key] = value; Save(); }
+
+    public static Uri BaseUrl
+    {
+        get
+        {
+            if (data["baseURL"] is JsonValue v && v.TryGetValue<string>(out var s) && Uri.TryCreate(s, UriKind.Absolute, out var u)
+                && (u.Scheme == "https" || u.Scheme == "http")) return u;
+            return new Uri("https://kristoffergt.com/");
+        }
+    }
+
+    public static bool CalendarOn { get => Bool("calendarOn", true); set => Set("calendarOn", value); }
+    /// "Snap files to dates": off until switched on.
+    public static bool FilesOn { get => Bool("filesOn", false); set => Set("filesOn", value); }
+    public static bool NotesOn { get => Bool("notesOn", true); set => Set("notesOn", value); }
+    public static bool SetupDone { get => Bool("setupDone", false); set => Set("setupDone", value); }
+    /// Snapping can be stopped by hand ("snapOff": true) while files still show on their dates.
+    public static bool SnapOff => Bool("snapOff", false);
+
+    /// One id per PC, so each PC keeps its own place for every note.
+    public static string DeviceId
+    {
+        get
+        {
+            if (data["deviceId"] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0) return s;
+            var id = Guid.NewGuid().ToString().ToLowerInvariant();
+            Set("deviceId", id);
+            return id;
+        }
+    }
+
+    /// Which file sat on which date when the icons were last read.
+    public static Dictionary<string, string> FileDates
+    {
+        get
+        {
+            var map = new Dictionary<string, string>();
+            if (data["fileDates"] is JsonObject o)
+                foreach (var kv in o) if (kv.Value is JsonValue v && v.TryGetValue<string>(out var s)) map[kv.Key] = s;
+            return map;
+        }
+        set
+        {
+            var o = new JsonObject();
+            foreach (var kv in value) o[kv.Key] = kv.Value;
+            Set("fileDates", o);
+        }
+    }
+
+    /// A measured icon grid (slot size and where the lattice starts, in the
+    /// page's own units), learned from real icon positions; null until read.
+    public static Dictionary<string, double>? GridCalibration
+    {
+        get
+        {
+            if (data["gridCalibration"] is not JsonObject o) return null;
+            var map = new Dictionary<string, double>();
+            foreach (var kv in o) if (kv.Value is JsonValue v && v.TryGetValue<double>(out var d)) map[kv.Key] = d;
+            return map.Count == 4 ? map : null;
+        }
+        set
+        {
+            if (value == null) { Set("gridCalibration", null); return; }
+            var o = new JsonObject();
+            foreach (var kv in value) o[kv.Key] = kv.Value;
+            Set("gridCalibration", o);
+        }
+    }
+
+    /// The sticky notes kept on this PC (a JSON array of note objects).
+    public static JsonArray Notes
+    {
+        get => data["notes"] is JsonArray a ? (JsonArray)a.DeepClone() : new JsonArray();
+        set => Set("notes", value.DeepClone());
+    }
+    public static List<string> NoteDeletes
+    {
+        get => data["noteDeletes"] is JsonArray a ? a.Select(x => x?.GetValue<string>() ?? "").Where(x => x.Length > 0).ToList() : new List<string>();
+        set => Set("noteDeletes", new JsonArray(value.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()));
+    }
+}
+
+/// Desk's own record of what it did, for the next look at a problem:
+/// %LOCALAPPDATA%\Desk\Desk.log. Every double-click's decision, every icon it
+/// moves and every grid read go here. Kept under about a megabyte.
+internal static class Log
+{
+    static readonly object gate = new();
+    public static string FilePath => Path.Combine(Prefs.Folder, "Desk.log");
+
+    public static void Write(string line)
+    {
+        if (Prefs.Memory) return;
+        var text = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture) + " " + line + Environment.NewLine;
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            lock (gate)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Prefs.Folder);
+                    var fi = new FileInfo(FilePath);
+                    if (fi.Exists && fi.Length > 1_000_000)
+                    {
+                        var all = File.ReadAllBytes(FilePath);
+                        File.WriteAllBytes(FilePath, all[(all.Length / 2)..]);
+                    }
+                    File.AppendAllText(FilePath, text, Encoding.UTF8);
+                }
+                catch { }
+            }
+        });
+    }
+}
