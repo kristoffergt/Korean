@@ -8119,6 +8119,7 @@ button.search-clear:active{transform:scale(0.92);}
 html.desk-cal, html.desk-cal body{background:transparent !important;overflow:hidden !important;}
 html.desk-cal body{padding:0 !important;margin:0 !important;}
 html.desk-cal body > *:not(#deskCal){display:none !important;}
+html.desk-off #deskCal{visibility:hidden !important;}
 #deskCal{display:none;}
 html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;
   --dk-panel:rgba(255,255,255,.62);--dk-panel-out:rgba(255,255,255,.34);--dk-ink:#1d2320;--dk-soft:rgba(29,35,32,.62);
@@ -10906,6 +10907,9 @@ if(IN_APP) document.documentElement.classList.add('in-app');
 var IN_DESK = !!(window.trackerDesk && window.trackerDesk.platform === 'mac' && typeof window.trackerDesk.post === 'function');
 var DESK_VIEW = (function(){ try { return new URLSearchParams(location.search).get('desk') || ''; } catch(e){ return ''; } })();
 if(DESK_VIEW === 'calendar') document.documentElement.classList.add('desk-cal');
+// The Mac app's calendar switched off: the page still runs (sign-in, sticky
+// notes) and draws nothing.
+if(DESK_VIEW === 'calendar' && /[?&]off=1(&|$)/.test(location.search)) document.documentElement.classList.add('desk-off');
 // iOS has no navigator.vibrate, so the page's little buzzes (a row picked up,
 // a message held, a swipe ready to reply) were silent on an iPhone. In the
 // app they become the phone's own taps: the shortest a selection tick, the
@@ -54141,6 +54145,7 @@ window.trackerDeskShell = Object.freeze({ receive: (m)=>{
   if(!m || typeof m !== 'object') return;
   if(m.type === 'grid') deskSetGrid(m.data);
   else if(m.type === 'files') deskSetFiles(m.data);
+  else if(m.type === 'shown') document.documentElement.classList.toggle('desk-off', !(m.data && m.data.on));
 }});
 if(DESK_VIEW === 'calendar'){
   // A new day (the Mac stays on overnight) and a new month redraw the grid.

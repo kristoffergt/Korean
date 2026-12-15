@@ -84,6 +84,14 @@ final class NotesStore {
         storeLocal()
     }
 
+    /// The menu's "Show sticky notes": off puts every note away without
+    /// touching which ones are hidden one by one; on brings back those that
+    /// are not (all of them when every one was hidden).
+    func setShown(_ on: Bool) {
+        if !on { for w in windows.values { w.orderOut(nil) }; return }
+        if !notes.isEmpty && !notes.values.contains(where: { $0.frames[device]?.hidden != true }) { showAll() } else { showVisible() }
+    }
+
     /// Opens the windows of the notes that are not hidden on this Mac.
     func showVisible() {
         for (id, n) in notes where n.frames[device]?.hidden != true {

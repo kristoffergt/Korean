@@ -28,6 +28,11 @@ enum Prefs {
         get { d.bool(forKey: "filesOn") }
         set { d.set(newValue, forKey: "filesOn") }
     }
+    /// "Show sticky notes" (on unless switched off; the old key, inverted).
+    static var notesOn: Bool {
+        get { d.object(forKey: "notesAllHidden") as? Bool != true }
+        set { d.set(!newValue, forKey: "notesAllHidden") }
+    }
     /// One id per Mac, so each Mac keeps its own place for every note.
     static var deviceId: String {
         if let s = d.string(forKey: "deviceId") { return s }

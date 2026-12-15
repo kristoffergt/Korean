@@ -48,7 +48,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         calendar.start()
         macCals.start()
         if Prefs.calendarOn { clicks.start() }
-        if Prefs.d.object(forKey: "notesAllHidden") as? Bool != true { notes.showVisible() }
+        if Prefs.notesOn { notes.showVisible() }
+        // The two switches stand alone: the calendar's web view carries the
+        // sign-in and the notes' sync whether the calendar shows or not.
+        let access: String
+        switch MacCalendars.access {
+        case .fullAccess: access = "full"
+        case .notDetermined: access = "not asked"
+        case .denied: access = "denied"
+        case .restricted: access = "restricted"
+        case .writeOnly: access = "write only"
+        @unknown default: access = "unknown"
+        }
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        Log.write("launch: Desk \(version), site \(Prefs.baseURL.host ?? "?"), calendar \(Prefs.calendarOn ? "on" : "off"), sticky notes \(Prefs.notesOn ? "on" : "off") (\(notes.notes.count) on this Mac), snap files \(Prefs.filesOn ? "on" : "off"), Mac calendars \(Prefs.macCalendarIds.count) chosen, calendar access \(access), Finder space \(FinderSpace.name)")
         // Testing: `open Desk.app --args -snapshotDir /some/dir` writes pictures
         // of the app's own windows there after 12 seconds (no screen recording
         // permission needed: each window draws itself).
@@ -119,10 +132,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         menu.addItem(.separator())
+        _ = item(L("Show sticky notes"), #selector(toggleNotes), on: Prefs.notesOn)
         _ = item(L("New sticky note"), #selector(newNote))
-        if !notes.notes.isEmpty {
-            _ = item(notes.anyShown ? L("Hide notes") : L("Show notes"), #selector(toggleNotes))
-        }
         menu.addItem(.separator())
         _ = item(calendar.signedIn ? L("Open the site") : L("Sign in"), #selector(openSite))
         menu.addItem(.separator())
@@ -131,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func toggleCalendar() {
         Prefs.calendarOn.toggle()
+        Log.write("menu: calendar \(Prefs.calendarOn ? "on" : "off")")
         calendar.setShown(Prefs.calendarOn)
         if Prefs.calendarOn { clicks.start() } else { clicks.stop() }
         files.sync()
@@ -191,18 +203,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc private func newNote() {
-        Prefs.d.set(false, forKey: "notesAllHidden")
+        if !Prefs.notesOn { Prefs.notesOn = true; notes.setShown(true) }
         notes.create()
     }
 
     @objc private func toggleNotes() {
-        if notes.anyShown {
-            notes.hideAll()
-            Prefs.d.set(true, forKey: "notesAllHidden")
-        } else {
-            notes.showAll()
-            Prefs.d.set(false, forKey: "notesAllHidden")
-        }
+        Prefs.notesOn.toggle()
+        Log.write("menu: sticky notes \(Prefs.notesOn ? "on" : "off")")
+        notes.setShown(Prefs.notesOn)
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
