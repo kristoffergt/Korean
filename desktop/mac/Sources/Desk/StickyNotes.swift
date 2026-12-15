@@ -18,9 +18,19 @@ struct NoteStyle: Codable, Equatable {
     var size: String?
     var see: Bool?
     var min: Bool?
+    /// "paper" = the Handmade look (tilted, grain, a holder, a sticker); nil = Clean.
+    var look: String?
+    /// Handmade only: "tape" (the default), "pin" or "none".
+    var holder: String?
+    /// Handmade only: "heart", "star", "flower", "smile"; nil = none.
+    var sticker: String?
 
+    var handmade: Bool { look == "paper" }
+    var holderKind: String { holder == "pin" || holder == "none" ? holder! : "tape" }
+    var stickerKind: String? { ["heart", "star", "flower", "smile"].contains(sticker ?? "") ? sticker : nil }
     var paperKind: String { paper == "lined" || paper == "grid" ? paper! : "plain" }
-    var fontKind: String { ["hand", "serif", "mono"].contains(font ?? "") ? font! : "rounded" }
+    /// A Handmade note writes by hand unless another font was picked.
+    var fontKind: String { ["rounded", "hand", "serif", "mono"].contains(font ?? "") ? font! : (handmade ? "hand" : "rounded") }
     var sizeKind: String { size == "s" || size == "l" ? size! : "m" }
     var seeThrough: Bool { see == true }
     var folded: Bool { min == true }
@@ -32,6 +42,9 @@ struct NoteStyle: Codable, Equatable {
         if let size { d["size"] = size }
         if let see { d["see"] = see }
         if let min { d["min"] = min }
+        if let look { d["look"] = look }
+        if let holder { d["holder"] = holder }
+        if let sticker { d["sticker"] = sticker }
         return d
     }
     init() {}
@@ -41,6 +54,9 @@ struct NoteStyle: Codable, Equatable {
         size = d?["size"] as? String
         see = d?["see"] as? Bool
         min = d?["min"] as? Bool
+        look = d?["look"] as? String
+        holder = d?["holder"] as? String
+        sticker = d?["sticker"] as? String
     }
 }
 
@@ -402,6 +418,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     private let text = NoteTextView()
     private let scroll = NSScrollView()
     private let paper = NotePaperView()
+    private let root = NoteRootView()
+    private let deco = NoteDecoView()
     private let strip = NoteStripView()
     private let controls = NotePassView()
     private let titleLabel = NSTextField(labelWithString: "")
@@ -418,6 +436,14 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     private var fullHeight: CGFloat
     private var titleRest: [NSLayoutConstraint] = []
     private var titleHover: [NSLayoutConstraint] = []
+    /// Handmade: room around the tilted paper for its tape and shadow.
+    private var pad: CGFloat = 0
+    static let handmadePad: CGFloat = 16
+    /// The note's own rectangle (the window less the Handmade room).
+    private var noteFrame: NSRect {
+        get { frame.insetBy(dx: pad, dy: pad) }
+        set { setFrame(newValue.insetBy(dx: -pad, dy: -pad), display: true) }
+    }
     /// Testing (-snapshotHover): the controls stay shown.
     var forceControls = false { didSet { syncControls(animated: false) } }
 
@@ -432,9 +458,10 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         colorHex = note.color
         style = note.style ?? NoteStyle()
         fullHeight = max(frame.height, Self.minFull.height)
+        pad = style.handmade ? Self.handmadePad : 0
         // Borderless, but .closable keeps performClose (and windowShouldClose)
         // and .resizable keeps the edges' resize.
-        super.init(contentRect: frame, styleMask: [.borderless, .closable, .resizable, .nonactivatingPanel],
+        super.init(contentRect: frame.insetBy(dx: -pad, dy: -pad), styleMask: [.borderless, .closable, .resizable, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         title = L("Sticky note")
@@ -545,13 +572,23 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             grip.heightAnchor.constraint(equalToConstant: 14),
         ] + titleRest)
         paper.onHover = { [weak self] inside in self?.hovering = inside; self?.syncControls(animated: true) }
-        contentView = paper
+        paper.translatesAutoresizingMaskIntoConstraints = true
+        // Since macOS 14 a view draws past its bounds unless told not to.
+        paper.clipsToBounds = true
+        root.paper = paper
+        root.deco = deco
+        root.addSubview(paper)
+        root.addSubview(deco)
+        contentView = root
+        let seed = NoteLook.seed(id)
+        root.seed = seed
+        deco.seed = seed
         paint()
         applyStyle()
         var f = frame
         if style.folded { f = NSRect(x: frame.minX, y: frame.maxY - Self.foldedHeight, width: frame.width, height: Self.foldedHeight) }
         applyFold(animated: false)
-        setFrame(f, display: false)
+        setFrame(f.insetBy(dx: -pad, dy: -pad), display: false)
         fitText()
     }
 
@@ -563,7 +600,20 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     private func paint() {
         let c = NoteColor.color(colorHex)
-        paper.paper = style.seeThrough ? c.withAlphaComponent(0.85) : c
+        let base = style.handmade ? NoteLook.warm(c) : c
+        paper.paper = style.seeThrough ? base.withAlphaComponent(0.85) : base
+        paper.handmade = style.handmade
+        root.handmade = style.handmade
+        root.pad = pad
+        root.folded = style.folded
+        deco.paper = c
+        deco.style = style
+        deco.pad = pad
+        root.needsLayout = true
+        root.needsDisplay = true
+        deco.needsDisplay = true
+        // Handmade draws its own lifted-corner shadow.
+        hasShadow = !style.handmade
         let cur = NoteColor.index(of: colorHex)
         for (i, d) in dots.enumerated() { d.picked = i == cur }
         invalidateShadow()
@@ -618,8 +668,23 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     private func setStyle(_ change: (inout NoteStyle) -> Void) {
         change(&style)
+        applyLookPad()
         applyStyle()
         store?.edited(id, style: style)
+    }
+
+    /// Clean and Handmade differ in the room around the paper: the note
+    /// itself stays where it is.
+    private func applyLookPad() {
+        let want = style.handmade ? Self.handmadePad : 0
+        guard want != pad else { return }
+        let nf = noteFrame
+        pad = want
+        minSize = NSSize(width: (style.folded ? Self.minFull.width : Self.minFull.width) + 2 * pad,
+                         height: (style.folded ? Self.foldedHeight : Self.minFull.height) + 2 * pad)
+        noteFrame = nf
+        root.pad = pad
+        deco.pad = pad
     }
 
     // MARK: fold
@@ -628,7 +693,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     private func setFolded(_ on: Bool) {
         guard on != style.folded else { return }
-        let f = frame
+        let f = noteFrame
         if on {
             fullHeight = f.height
             if firstResponder === text { makeFirstResponder(nil) }
@@ -636,7 +701,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         style.min = on ? true : nil
         applyFold(animated: true)
         let h = on ? Self.foldedHeight : fullHeight
-        setFrame(NSRect(x: f.minX, y: f.maxY - h, width: f.width, height: h), display: true, animate: true)
+        setFrame(NSRect(x: f.minX, y: f.maxY - h, width: f.width, height: h).insetBy(dx: -pad, dy: -pad), display: true, animate: true)
+        paint()
         fitText()
         store?.edited(id, style: style, frame: savedFrame)
     }
@@ -645,8 +711,9 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         let on = style.folded
         scroll.isHidden = on
         titleLabel.stringValue = Self.firstLine(text.string)
-        minSize = on ? NSSize(width: Self.minFull.width, height: Self.foldedHeight) : Self.minFull
-        maxSize = on ? NSSize(width: 10000, height: Self.foldedHeight) : NSSize(width: 10000, height: 10000)
+        minSize = on ? NSSize(width: Self.minFull.width + 2 * pad, height: Self.foldedHeight + 2 * pad)
+                     : NSSize(width: Self.minFull.width + 2 * pad, height: Self.minFull.height + 2 * pad)
+        maxSize = on ? NSSize(width: 10000, height: Self.foldedHeight + 2 * pad) : NSSize(width: 10000, height: 10000)
         fold.image = NSImage(systemSymbolName: on ? "chevron.down" : "chevron.up", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         fold.toolTip = on ? L("Unfold") : L("Fold")
@@ -656,7 +723,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     /// The frame to save: folded, it keeps the unfolded height (top edge fixed).
     private var savedFrame: NSRect {
-        let f = frame
+        let f = noteFrame
         guard style.folded else { return f }
         return NSRect(x: f.minX, y: f.maxY - fullHeight, width: f.width, height: fullHeight)
     }
@@ -695,6 +762,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         let typing = isKeyWindow && firstResponder === text
         let on = !behindIcons && (forceControls || hovering || typing)
         grip.shown = on && !style.folded && (forceControls || hovering)
+        deco.quiet = on
         titleLabel.isHidden = !style.folded
         NSLayoutConstraint.deactivate(on ? titleRest : titleHover)
         NSLayoutConstraint.activate(on ? titleHover : titleRest)
@@ -729,13 +797,15 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         let next = n.style ?? NoteStyle()
         if next != style {
             let wasFolded = style.folded
-            if next.folded && !wasFolded { fullHeight = frame.height }
+            if next.folded && !wasFolded { fullHeight = noteFrame.height }
             style = next
+            applyLookPad()
             applyStyle()
             if next.folded != wasFolded {
                 applyFold(animated: false)
-                let f = frame, h = next.folded ? Self.foldedHeight : fullHeight
-                setFrame(NSRect(x: f.minX, y: f.maxY - h, width: f.width, height: h), display: true)
+                let f = noteFrame, h = next.folded ? Self.foldedHeight : fullHeight
+                noteFrame = NSRect(x: f.minX, y: f.maxY - h, width: f.width, height: h)
+                paint()
                 fitText()
             }
         } else {
@@ -775,6 +845,12 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             i.submenu = s
             m.addItem(i)
         }
+        sub("Look", Self.looks, current: style.handmade ? "paper" : "clean", #selector(pickLook(_:)))
+        if style.handmade {
+            sub("Holder", Self.holders, current: style.holderKind, #selector(pickHolder(_:)))
+            sub("Sticker", Self.stickers, current: style.stickerKind ?? "none", #selector(pickSticker(_:)))
+        }
+        m.addItem(.separator())
         sub("Paper", Self.papers, current: style.paperKind, #selector(pickPaper(_:)))
         sub("Font", Self.fonts, current: style.fontKind, #selector(pickFont(_:)))
         sub("Text size", Self.sizes, current: style.sizeKind, #selector(pickSize(_:)))
@@ -788,12 +864,19 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
+    static let looks = [("clean", "Clean"), ("paper", "Handmade")]
+    static let holders = [("tape", "Washi tape"), ("pin", "Pin"), ("none", "None")]
+    static let stickers = [("none", "None"), ("heart", "Heart"), ("star", "Star"), ("flower", "Flower"), ("smile", "Smiley")]
     static let papers = [("plain", "Plain"), ("lined", "Lined"), ("grid", "Grid")]
     static let fonts = [("rounded", "Rounded"), ("hand", "Handwriting"), ("serif", "Serif"), ("mono", "Mono")]
     static let sizes = [("s", "Small"), ("m", "Medium"), ("l", "Large")]
 
     @objc private func pickPaper(_ i: NSMenuItem) { setStyle { $0.paper = i.tag == 0 ? nil : Self.papers[i.tag].0 } }
-    @objc private func pickFont(_ i: NSMenuItem) { setStyle { $0.font = i.tag == 0 ? nil : Self.fonts[i.tag].0 } }
+    // A picked font is stored as picked: Handmade's own default is Handwriting.
+    @objc private func pickFont(_ i: NSMenuItem) { setStyle { $0.font = Self.fonts[i.tag].0 } }
+    @objc private func pickLook(_ i: NSMenuItem) { setStyle { $0.look = i.tag == 1 ? "paper" : nil } }
+    @objc private func pickHolder(_ i: NSMenuItem) { setStyle { $0.holder = i.tag == 0 ? nil : Self.holders[i.tag].0 } }
+    @objc private func pickSticker(_ i: NSMenuItem) { setStyle { $0.sticker = i.tag == 0 ? nil : Self.stickers[i.tag].0 } }
     @objc private func pickSize(_ i: NSMenuItem) { setStyle { $0.size = i.tag == 1 ? nil : Self.sizes[i.tag].0 } }
     @objc private func toggleSee() { setStyle { $0.see = $0.seeThrough ? nil : true } }
     @objc private func useAsDefault() { store?.makeDefault(id) }
@@ -816,7 +899,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     func windowDidMove(_ notification: Notification) { store?.edited(id, frame: savedFrame) }
     func windowDidResize(_ notification: Notification) { if !style.folded { fitText() } }
     func windowDidEndLiveResize(_ notification: Notification) {
-        if !style.folded { fullHeight = frame.height }
+        if !style.folded { fullHeight = noteFrame.height }
         store?.edited(id, frame: savedFrame)
     }
     func windowDidBecomeKey(_ notification: Notification) { syncControls(animated: true) }
@@ -825,7 +908,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     /// The corner grip's drag (a borderless window has no corner of its own).
     fileprivate func gripResized() {
-        fullHeight = frame.height
+        fullHeight = noteFrame.height
         store?.edited(id, frame: savedFrame)
     }
 }
@@ -840,6 +923,10 @@ final class NoteTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         guard paperKind != "plain" else { return }
+        // Inside a tilted note the dirty rect can reach past what shows.
+        let vis = visibleRect
+        guard vis.width > 0 else { return }
+        NSBezierPath(rect: vis).addClip()
         let top = textContainerInset.height
         let ink = NSColor.black.withAlphaComponent(paperKind == "lined" ? 0.11 : 0.08)
         ink.setFill()
@@ -860,12 +947,388 @@ final class NoteTextView: NSTextView {
     }
 }
 
+/// The Handmade look's fixed choices per note: one stable number from the
+/// note's id (FNV-1a over its UTF-8, the same on Windows and the site) gives
+/// the tilt, the tape's pattern and angle and the sticker's turn.
+enum NoteLook {
+    static func seed(_ id: String) -> UInt32 {
+        var h: UInt32 = 2166136261
+        for b in id.utf8 { h = (h ^ UInt32(b)) &* 16777619 }
+        return h
+    }
+    /// Degrees, -2.5 to +2.5.
+    static func tilt(_ s: UInt32) -> CGFloat { CGFloat(s % 1001) / 1000 * 5 - 2.5 }
+    /// 0 stripes, 1 dots, 2 gingham.
+    static func tapePattern(_ s: UInt32) -> Int { Int((s >> 10) % 3) }
+    /// Degrees, -4 to +4, never the same way as the note leans.
+    static func tapeTilt(_ s: UInt32) -> CGFloat {
+        let t = CGFloat((s >> 13) % 5) + 2
+        return tilt(s) > 0 ? -t : t
+    }
+    static func stickerTurn(_ s: UInt32) -> CGFloat { CGFloat((s >> 17) % 31) - 15 }
+
+    /// A slightly warmer paper.
+    static func warm(_ c: NSColor) -> NSColor {
+        c.blended(withFraction: 0.07, of: NSColor(srgbRed: 0.93, green: 0.82, blue: 0.62, alpha: 1)) ?? c
+    }
+    /// The tape that suits each paper (by the paper's place in NoteColor.all).
+    static func tapeColor(_ paper: NSColor) -> NSColor {
+        let hexes = ["#F59AB5", "#8FD3C1", "#F5A3B8", "#F6CF5F", "#9CD9C4", "#F2A48E"]
+        var best = 0, dist = CGFloat.greatestFiniteMagnitude
+        let p = paper.usingColorSpace(.sRGB) ?? paper
+        for (i, c) in NoteColor.all.enumerated() {
+            let q = NoteColor.color(c.hex)
+            let d = pow(p.redComponent - q.redComponent, 2) + pow(p.greenComponent - q.greenComponent, 2) + pow(p.blueComponent - q.blueComponent, 2)
+            if d < dist { dist = d; best = i }
+        }
+        return NoteColor.color(hexes[best])
+    }
+
+    /// Very faint paper grain: generated noise, tiled.
+    static let grain: NSColor = {
+        let n = 96
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        var x: UInt32 = 0x9E3779B9
+        for py in 0..<n {
+            for px in 0..<n {
+                x ^= x << 13; x ^= x >> 17; x ^= x << 5
+                let v = Int(x % 100)
+                // Mostly nothing; a few darker and a few lighter flecks.
+                let a: CGFloat = v < 18 ? 0.05 : v > 90 ? 0.06 : 0
+                let light = v > 90
+                rep.setColor(NSColor(deviceRed: light ? 1 : 0.35, green: light ? 1 : 0.28, blue: light ? 1 : 0.18, alpha: a), atX: px, y: py)
+            }
+        }
+        let img = NSImage(size: NSSize(width: n / 2, height: n / 2))
+        img.addRepresentation(rep)
+        return NSColor(patternImage: img)
+    }()
+}
+
+/// The window's content: the paper, tilted for Handmade, the shadow under
+/// it (stronger under the two bottom corners, as a lifted corner throws),
+/// and the holder and sticker over it (NoteDecoView).
+@MainActor
+final class NoteRootView: NSView {
+    weak var paper: NotePaperView?
+    weak var deco: NoteDecoView?
+    var handmade = false
+    var pad: CGFloat = 0
+    var folded = false
+    var seed: UInt32 = 0
+
+    override var isOpaque: Bool { false }
+    override var isFlipped: Bool { false }
+
+    var tilt: CGFloat { handmade ? NoteLook.tilt(seed) : 0 }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        guard let paper else { return }
+        paper.frameCenterRotation = 0
+        paper.frame = bounds.insetBy(dx: pad, dy: pad)
+        paper.frameCenterRotation = tilt
+        deco?.frame = bounds
+    }
+
+    /// Clicks on the empty room around Handmade paper go to what is below.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let v = super.hitTest(point)
+        return v === self ? nil : v
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard handmade else { return }
+        let r = bounds.insetBy(dx: pad, dy: pad)
+        NSGraphicsContext.saveGraphicsState()
+        let t = NSAffineTransform()
+        t.translateX(by: r.midX, yBy: r.midY)
+        t.rotate(byDegrees: tilt)
+        t.translateX(by: -r.midX, yBy: -r.midY)
+        t.concat()
+        // A soft contact shadow all round, then the corners' longer shadow:
+        // a shape whose bottom corners reach lower than its middle.
+        let ambient = NSShadow()
+        ambient.shadowColor = NSColor.black.withAlphaComponent(0.22)
+        ambient.shadowBlurRadius = 2.5
+        ambient.shadowOffset = NSSize(width: 0, height: -1)
+        // The shape stays inside the paper (so only its shadow shows); its
+        // middle rises, so the shadow reaches furthest under the corners.
+        let lift: CGFloat = folded ? 3 : min(14, r.height * 0.12)
+        let curl = NSBezierPath()
+        curl.move(to: NSPoint(x: r.minX + 3, y: r.maxY - 4))
+        curl.line(to: NSPoint(x: r.maxX - 3, y: r.maxY - 4))
+        curl.line(to: NSPoint(x: r.maxX - 2, y: r.minY + 1.5))
+        curl.curve(to: NSPoint(x: r.midX, y: r.minY + lift), controlPoint1: NSPoint(x: r.maxX - r.width * 0.2, y: r.minY + lift * 0.6),
+                   controlPoint2: NSPoint(x: r.midX + r.width * 0.2, y: r.minY + lift))
+        curl.curve(to: NSPoint(x: r.minX + 2, y: r.minY + 1.5), controlPoint1: NSPoint(x: r.midX - r.width * 0.2, y: r.minY + lift),
+                   controlPoint2: NSPoint(x: r.minX + r.width * 0.2, y: r.minY + lift * 0.6))
+        curl.close()
+        NSGraphicsContext.saveGraphicsState()
+        let sh = NSShadow()
+        sh.shadowColor = NSColor.black.withAlphaComponent(0.5)
+        sh.shadowBlurRadius = 6
+        sh.shadowOffset = NSSize(width: 0, height: -5)
+        sh.set()
+        NSColor.black.withAlphaComponent(0.5).setFill()
+        curl.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        NSGraphicsContext.saveGraphicsState()
+        ambient.set()
+        NSColor.black.withAlphaComponent(0.5).setFill()
+        NSBezierPath(rect: r.insetBy(dx: 1, dy: 1)).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
+/// Handmade's holder (washi tape or a push pin) and sticker, drawn over the
+/// paper in its tilt. Takes no clicks.
+@MainActor
+final class NoteDecoView: NSView {
+    var style = NoteStyle()
+    var paper: NSColor = .yellow
+    var pad: CGFloat = 0
+    var seed: UInt32 = 0
+    /// The controls are showing: the holder steps back so they read.
+    var quiet = false { didSet { if quiet != oldValue { needsDisplay = true } } }
+
+    override var isOpaque: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard style.handmade else { return }
+        let r = bounds.insetBy(dx: pad, dy: pad)
+        NSGraphicsContext.saveGraphicsState()
+        let t = NSAffineTransform()
+        t.translateX(by: r.midX, yBy: r.midY)
+        t.rotate(byDegrees: NoteLook.tilt(seed))
+        t.translateX(by: -r.midX, yBy: -r.midY)
+        t.concat()
+        // Folded, the holder would sit on the note's name: none then.
+        let cg = NSGraphicsContext.current?.cgContext
+        cg?.setAlpha(quiet ? 0.22 : 1)
+        cg?.beginTransparencyLayer(auxiliaryInfo: nil)
+        switch style.folded ? "none" : style.holderKind {
+        case "tape": drawTape(r)
+        case "pin": drawPin(NSPoint(x: r.midX, y: r.maxY - 9))
+        default: break
+        }
+        cg?.endTransparencyLayer()
+        cg?.setAlpha(1)
+        if let s = style.stickerKind, !style.folded {
+            let c = NSPoint(x: r.maxX - 22, y: r.minY + 22)
+            NSGraphicsContext.saveGraphicsState()
+            let st = NSAffineTransform()
+            st.translateX(by: c.x, yBy: c.y)
+            st.rotate(byDegrees: NoteLook.stickerTurn(seed))
+            st.concat()
+            NoteSticker.draw(s, size: 26)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// A strip of translucent patterned tape across the top, a little askew,
+    /// its two ends torn.
+    private func drawTape(_ r: NSRect) {
+        let w = min(78, r.width * 0.42), h: CGFloat = 19
+        NSGraphicsContext.saveGraphicsState()
+        let t = NSAffineTransform()
+        t.translateX(by: r.midX, yBy: r.maxY - 1)
+        t.rotate(byDegrees: NoteLook.tapeTilt(seed))
+        t.concat()
+        let body = NSBezierPath()
+        let teeth = 5
+        body.move(to: NSPoint(x: -w / 2, y: -h / 2))
+        body.line(to: NSPoint(x: w / 2, y: -h / 2))
+        for i in 1...teeth {
+            let y = -h / 2 + h * CGFloat(i) / CGFloat(teeth)
+            body.line(to: NSPoint(x: w / 2 + (i % 2 == 0 ? 0 : 1.6), y: y))
+        }
+        body.line(to: NSPoint(x: -w / 2, y: h / 2))
+        for i in 1...teeth {
+            let y = h / 2 - h * CGFloat(i) / CGFloat(teeth)
+            body.line(to: NSPoint(x: -w / 2 - (i % 2 == 0 ? 0 : 1.6), y: y))
+        }
+        body.close()
+        let tape = NoteLook.tapeColor(paper)
+        NSGraphicsContext.saveGraphicsState()
+        let sh = NSShadow()
+        sh.shadowColor = NSColor.black.withAlphaComponent(0.12)
+        sh.shadowBlurRadius = 1.5
+        sh.shadowOffset = NSSize(width: 0, height: -0.5)
+        sh.set()
+        tape.withAlphaComponent(0.62).setFill()
+        body.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        NSGraphicsContext.saveGraphicsState()
+        body.addClip()
+        let ink = NSColor.white.withAlphaComponent(0.55)
+        switch NoteLook.tapePattern(seed) {
+        case 0: // diagonal stripes
+            ink.setFill()
+            var x = -w / 2 - h
+            while x < w / 2 + h {
+                let p = NSBezierPath()
+                p.move(to: NSPoint(x: x, y: -h / 2)); p.line(to: NSPoint(x: x + 3.5, y: -h / 2))
+                p.line(to: NSPoint(x: x + 3.5 + h, y: h / 2)); p.line(to: NSPoint(x: x + h, y: h / 2)); p.close()
+                p.fill()
+                x += 9
+            }
+        case 1: // dots
+            ink.setFill()
+            var row = 0
+            var y = -h / 2 + 3.5
+            while y < h / 2 {
+                var x = -w / 2 + (row % 2 == 0 ? 3 : 7.5)
+                while x < w / 2 { NSBezierPath(ovalIn: NSRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2)).fill(); x += 9 }
+                y += 6; row += 1
+            }
+        default: // gingham
+            NSColor.white.withAlphaComponent(0.32).setFill()
+            var x = -w / 2
+            while x < w / 2 { NSRect(x: x, y: -h / 2, width: 3.5, height: h).fill(); x += 7 }
+            var y = -h / 2
+            while y < h / 2 { NSRect(x: -w / 2, y: y, width: w, height: 3.5).fill(); y += 7 }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// A small drawn push pin: a round glossy head with its shadow.
+    private func drawPin(_ c: NSPoint) {
+        let red = NSColor(srgbRed: 0.88, green: 0.30, blue: 0.33, alpha: 1)
+        NSGraphicsContext.saveGraphicsState()
+        let sh = NSShadow()
+        sh.shadowColor = NSColor.black.withAlphaComponent(0.35)
+        sh.shadowBlurRadius = 2.5
+        sh.shadowOffset = NSSize(width: 2, height: -2.5)
+        sh.set()
+        let head = NSBezierPath(ovalIn: NSRect(x: c.x - 6.5, y: c.y - 6.5, width: 13, height: 13))
+        red.setFill()
+        head.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        let g = NSGradient(colors: [NSColor.white.withAlphaComponent(0.55), red.withAlphaComponent(0), NSColor.black.withAlphaComponent(0.18)])
+        g?.draw(in: NSBezierPath(ovalIn: NSRect(x: c.x - 6.5, y: c.y - 6.5, width: 13, height: 13)), relativeCenterPosition: NSPoint(x: -0.35, y: 0.4))
+        NSColor.white.withAlphaComponent(0.8).setFill()
+        NSBezierPath(ovalIn: NSRect(x: c.x - 3.6, y: c.y + 1.2, width: 3.2, height: 2.4)).fill()
+    }
+}
+
+/// The stickers: our own small vector drawings with a white die-cut edge,
+/// centred on the origin. No emoji.
+@MainActor
+enum NoteSticker {
+    static func draw(_ kind: String, size s: CGFloat) {
+        let shape: NSBezierPath
+        var fill = NSColor(srgbRed: 0.95, green: 0.42, blue: 0.55, alpha: 1)
+        switch kind {
+        case "heart":
+            shape = heart(s)
+        case "star":
+            shape = star(s)
+            fill = NSColor(srgbRed: 0.98, green: 0.74, blue: 0.25, alpha: 1)
+        case "flower":
+            shape = flower(s)
+            fill = NSColor(srgbRed: 0.98, green: 0.62, blue: 0.74, alpha: 1)
+        default:
+            shape = NSBezierPath(ovalIn: NSRect(x: -s * 0.42, y: -s * 0.42, width: s * 0.84, height: s * 0.84))
+            fill = NSColor(srgbRed: 1.0, green: 0.84, blue: 0.30, alpha: 1)
+        }
+        // Die-cut white edge with a soft shadow, then the colour.
+        NSGraphicsContext.saveGraphicsState()
+        let sh = NSShadow()
+        sh.shadowColor = NSColor.black.withAlphaComponent(0.25)
+        sh.shadowBlurRadius = 1.8
+        sh.shadowOffset = NSSize(width: 0, height: -1)
+        sh.set()
+        NSColor.white.setStroke()
+        shape.lineWidth = 4.5
+        shape.lineJoinStyle = .round
+        shape.stroke()
+        NSColor.white.setFill()
+        shape.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        fill.setFill()
+        shape.fill()
+        let ink = NSColor(srgbRed: 0.30, green: 0.20, blue: 0.16, alpha: 1)
+        switch kind {
+        case "flower":
+            NSColor(srgbRed: 1.0, green: 0.85, blue: 0.35, alpha: 1).setFill()
+            NSBezierPath(ovalIn: NSRect(x: -s * 0.14, y: -s * 0.14, width: s * 0.28, height: s * 0.28)).fill()
+        case "smile":
+            ink.setFill()
+            NSBezierPath(ovalIn: NSRect(x: -s * 0.17, y: s * 0.04, width: s * 0.09, height: s * 0.13)).fill()
+            NSBezierPath(ovalIn: NSRect(x: s * 0.08, y: s * 0.04, width: s * 0.09, height: s * 0.13)).fill()
+            let m = NSBezierPath()
+            m.appendArc(withCenter: NSPoint(x: 0, y: -s * 0.02), radius: s * 0.2, startAngle: 200, endAngle: 340)
+            m.lineWidth = 1.6
+            m.lineCapStyle = .round
+            ink.setStroke()
+            m.stroke()
+            NSColor(srgbRed: 1, green: 0.55, blue: 0.55, alpha: 0.45).setFill()
+            NSBezierPath(ovalIn: NSRect(x: -s * 0.33, y: -s * 0.12, width: s * 0.12, height: s * 0.08)).fill()
+            NSBezierPath(ovalIn: NSRect(x: s * 0.21, y: -s * 0.12, width: s * 0.12, height: s * 0.08)).fill()
+        default:
+            // A little shine.
+            NSColor.white.withAlphaComponent(0.6).setFill()
+            NSBezierPath(ovalIn: NSRect(x: -s * 0.22, y: s * 0.08, width: s * 0.12, height: s * 0.08)).fill()
+        }
+    }
+
+    private static func heart(_ s: CGFloat) -> NSBezierPath {
+        let p = NSBezierPath()
+        let k = s / 26
+        p.move(to: NSPoint(x: 0, y: -10 * k))
+        p.curve(to: NSPoint(x: -11 * k, y: 4 * k), controlPoint1: NSPoint(x: -5 * k, y: -5 * k), controlPoint2: NSPoint(x: -11 * k, y: -2 * k))
+        p.curve(to: NSPoint(x: 0, y: 6 * k), controlPoint1: NSPoint(x: -11 * k, y: 12 * k), controlPoint2: NSPoint(x: -2 * k, y: 12 * k))
+        p.curve(to: NSPoint(x: 11 * k, y: 4 * k), controlPoint1: NSPoint(x: 2 * k, y: 12 * k), controlPoint2: NSPoint(x: 11 * k, y: 12 * k))
+        p.curve(to: NSPoint(x: 0, y: -10 * k), controlPoint1: NSPoint(x: 11 * k, y: -2 * k), controlPoint2: NSPoint(x: 5 * k, y: -5 * k))
+        p.close()
+        return p
+    }
+
+    private static func star(_ s: CGFloat) -> NSBezierPath {
+        let p = NSBezierPath()
+        let ro = s * 0.46, ri = s * 0.22
+        for i in 0..<10 {
+            let a = (CGFloat(i) * 36 + 90) * .pi / 180
+            let r = i % 2 == 0 ? ro : ri
+            let pt = NSPoint(x: cos(a) * r, y: sin(a) * r - s * 0.03)
+            if i == 0 { p.move(to: pt) } else { p.line(to: pt) }
+        }
+        p.close()
+        p.lineJoinStyle = .round
+        return p
+    }
+
+    private static func flower(_ s: CGFloat) -> NSBezierPath {
+        let p = NSBezierPath()
+        let r = s * 0.17, d = s * 0.24
+        for i in 0..<5 {
+            let a = (CGFloat(i) * 72 + 90) * .pi / 180
+            p.append(NSBezierPath(ovalIn: NSRect(x: cos(a) * d - r, y: sin(a) * d - r, width: r * 2, height: r * 2)))
+        }
+        p.append(NSBezierPath(ovalIn: NSRect(x: -d, y: -d, width: d * 2, height: d * 2)))
+        p.windingRule = .nonZero
+        return p
+    }
+}
+
 /// The paper: the colour, a slightly darker strip at the top (the handle),
 /// a faint shade toward the bottom edge, corners rounded 3px. Drawn in
 /// draw(_:) so the window's shadow follows its shape.
 @MainActor
 final class NotePaperView: NSView {
     var paper: NSColor = NoteColor.color(NoteColor.all[0].hex) { didSet { needsDisplay = true } }
+    var handmade = false { didSet { needsDisplay = true } }
     var onHover: ((Bool) -> Void)?
     private var area: NSTrackingArea?
 
@@ -883,6 +1346,7 @@ final class NotePaperView: NSView {
     override func mouseExited(with event: NSEvent) { onHover?(false) }
 
     override func draw(_ dirtyRect: NSRect) {
+        if handmade { drawHandmade(); return }
         let r = bounds
         let shape = NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3)
         paper.setFill()
@@ -900,6 +1364,33 @@ final class NotePaperView: NSView {
             shade?.draw(in: NSRect(x: r.minX, y: r.minY, width: r.width, height: r.height * 0.35), angle: -90)
         }
         NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
+extension NotePaperView {
+    /// Handmade paper: square-cut, warm, a faint grain, no darker strip,
+    /// and the bottom-right corner a touch shaded where it lifts.
+    func drawHandmade() {
+        let r = bounds
+        paper.setFill()
+        r.fill()
+        NoteLook.grain.setFill()
+        NSGraphicsContext.current?.patternPhase = .zero
+        r.fill()
+        let top = NSGradient(colors: [NSColor.white.withAlphaComponent(0.10), NSColor.white.withAlphaComponent(0)])
+        top?.draw(in: NSRect(x: r.minX, y: r.maxY - r.height * 0.3, width: r.width, height: r.height * 0.3), angle: -90)
+        if r.height > NoteWindow.foldedHeight + 1 {
+            let shade = NSGradient(colors: [NSColor.black.withAlphaComponent(0), NSColor.black.withAlphaComponent(0.06)])
+            shade?.draw(in: NSRect(x: r.minX, y: r.minY, width: r.width, height: r.height * 0.3), angle: -90)
+            // The lifted corner: a soft darkening toward the bottom right.
+            let k: CGFloat = min(46, r.width * 0.25)
+            let corner = NSBezierPath()
+            corner.move(to: NSPoint(x: r.maxX - k, y: r.minY))
+            corner.line(to: NSPoint(x: r.maxX, y: r.minY))
+            corner.line(to: NSPoint(x: r.maxX, y: r.minY + k))
+            corner.close()
+            NSGradient(colors: [NSColor.black.withAlphaComponent(0), NSColor.black.withAlphaComponent(0.07)])?.draw(in: corner, angle: -45)
+        }
     }
 }
 
