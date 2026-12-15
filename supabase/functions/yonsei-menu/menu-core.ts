@@ -1,4 +1,4 @@
-// Welcome Korea's menu reader, bundle 2.536d10f90929. Copied as it is from welcomekorea.org's
+// Welcome Korea's menu reader, bundle 3.e315ba0e2ef9. Copied as it is from welcomekorea.org's
 // lib/dishes/menuCore.ts by scripts/export-menu-bundle.mjs: do not edit here, take a new bundle instead.
 /* THE MENU READER ITSELF, ONE FILE THAT IMPORTS NOTHING (item 68, 15 Dec: his
    "kristoffergt.com keeps its own copy ... and we just parallel update them").
@@ -29,7 +29,31 @@
    MENU_CORE_VERSION goes up whenever what this file does changes, so the
    bundle's version changes with it. */
 
-export const MENU_CORE_VERSION = 2;
+export const MENU_CORE_VERSION = 3;
+
+/** The form a noun takes as the first part of a compound in German and
+ *  Danish, where it is not the bare word (Ei -> Eier-suppe, æg -> ægge-suppe). */
+const LINKING: Record<string, Record<string, string>> = {
+  de: {
+    ei: "eier", ente: "enten", schwein: "schweine", rind: "rinder", krabbe: "krabben", krake: "kraken", pilze: "pilz",
+    nudeln: "nudel", venusmuscheln: "venusmuschel", miesmuscheln: "miesmuschel", olive: "oliven", zitrone: "zitronen",
+    erdbeere: "erdbeer", schokolade: "schokoladen", soße: "soßen", perillablätter: "perillablatt", garnelen: "garnelen",
+    zwiebelringe: "zwiebelring", hühnermägen: "hühnermagen", reiskuchen: "reiskuchen",
+  },
+  da: {
+    æg: "ægge", kylling: "kyllinge", fisk: "fiske", lam: "lamme", and: "ande", ost: "oste", svin: "svine",
+    svinekød: "svinekøds", oksekød: "oksekøds", skaldyr: "skaldyrs", grøntsager: "grøntsags", nudler: "nudle", rejer: "reje",
+    muslinger: "musling", blåmuslinger: "blåmusling", bønnespirer: "bønnespire", flæsk: "flæske", perillablade: "perillablad",
+    jordbær: "jordbær", fersken: "fersken", krabbe: "krabbe", østers: "østers", svampe: "svampe", citron: "citron", oliven: "oliven",
+  },
+};
+
+/** German words that are foreign names: they hyphenate (Udon-Suppe, Kimchi-Eintopf) where German's own nouns close. */
+const FOREIGN_DE: ReadonlySet<string> = new Set([
+  "Udon", "Kimchi", "Bulgogi", "Tteokbokki", "Ramyeon", "Kkanpung", "Soju", "Matcha", "Teriyaki", "Wasabi", "Americano",
+  "Espresso", "Cappuccino", "Latte", "Mokka", "Caffè", "Highball", "Gratin", "Cheddar", "Mozzarella", "Mayo", "Smoothie",
+  "Topping", "Premium", "Curry", "Barbecue", "Cola", "Tofu", "Steak", "Kombi", "Bibimbap", "Hallabong",
+]);
 
 /** A name in every language the dictionary holds, Korean included. */
 export type Names = Record<string, string>;
@@ -518,6 +542,28 @@ export function createMenuReader<D extends CoreDish, W extends CoreWord>(dict: M
   /** A run of syllables nothing knows, as a name in Latin letters. */
   const asName = (ko: string) => capitalise(romanize(ko));
 
+  /** German and Danish write a plain noun into the next one, in its linking
+   *  form (Eier + suppe, ægge + suppe): the form is looked up by the
+   *  word the dictionary says, where it differs from the bare word. German
+   *  closes its own nouns and hyphenates a foreign name (Udon-Suppe); Danish
+   *  closes everything it knows and hyphenates a name it does not (Jeopsi-bulgogi). */
+  function compound(run: Part<D>[], lang: string, word: (p: Part<D>) => string): string {
+    const known = (p: Part<D>) => p.kind !== "unknown";
+    // German closes only the last pair (Rinderlende-Schweineschnitzel, Pilz-Rindfleischsuppe): the nouns before it are a list.
+    const closes = (a: Part<D>, b: Part<D>, last: boolean) => (lang === "da" ? known(a) && known(b) && !/\s/.test(word(b)) : last && known(a) && known(b) && !FOREIGN_DE.has(word(a)) && !FOREIGN_DE.has(word(b)));
+    let s = word(run[0]);
+    for (let i = 1; i < run.length; i++) {
+      const prev = word(run[i - 1]);
+      const cur = word(run[i]);
+      if (closes(run[i - 1], run[i], i === run.length - 1)) {
+        const form = LINKING[lang]?.[prev.toLowerCase()];
+        if (form) s = s.slice(0, s.length - prev.length) + (prev[0] === prev[0].toUpperCase() ? form[0].toUpperCase() + form.slice(1) : form);
+        s += cur[0].toLowerCase() + cur.slice(1);
+      } else s += "-" + (lang === "da" ? cur.toLowerCase() : cur);
+    }
+    return s;
+  }
+
   /** One run of words in one language. Vietnamese, French, Spanish, German,
    *  Indonesian and Malay put the word that says what it is first and what
    *  kind after (gà rán, poulet frit, ayam goreng), so the run is turned
@@ -550,11 +596,7 @@ export function createMenuReader<D extends CoreDish, W extends CoreWord>(dict: M
         return y.includes(x);
       };
       if (rest.length - k >= 2 && !rest.slice(k + 1).some((x, i) => twice(rest[k + i], x))) {
-        const run = rest.slice(k);
-        const w = run.map(word);
-        // Danish closes a compound (ægsuppe) but hyphenates a name it does not know (Jeopsi-bulgogi).
-        const glue = lang === "da" && run.every((x) => x.kind !== "unknown") ? "" : "-";
-        rest = [...rest.slice(0, k), made(lang === "de" ? w.join("-") : w[0] + w.slice(1).map((x) => glue + x.toLowerCase()).join(""))];
+        rest = [...rest.slice(0, k), made(compound(rest.slice(k), lang, word))];
       }
     } else if (lang === "fr" || lang === "es") {
       const body = [...rest].reverse();
