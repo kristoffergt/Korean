@@ -376,12 +376,12 @@ console.log(`wrote index.html block and ${path.relative(root, sqlPath)}`);
 /** English, whole words; each also takes s, es or z after it. */
 const CHAT_EN = [
   // slurs
-  "nigger", "nigga", "niggah", "sandnigger", "faggot", "fag", "faggy", "retard",
+  "nigger", "nigga", "niggah", "sandnigger", "faggot", "faggy", "retard",
   "retarded", "tranny", "trannie", "shemale", "kike", "chink", "spic", "gook",
   "coon", "dyke", "wetback", "beaner", "raghead", "towelhead", "paki", "jap",
   "mongoloid",
   // explicit sexual words
-  "pussy", "pussies", "cock", "cocksucker", "cocksucking", "tits", "titty",
+  "pussy", "pussies", "cock", "cocksucker", "cocksucking", "titty",
   "titties", "clit", "dildo", "jizz", "cumshot", "blowjob", "handjob", "rimjob",
   "gangbang", "deepthroat", "buttplug", "creampie",
 ];
@@ -429,14 +429,16 @@ const CHAT_KEEP = [
   "보지 마", "자지 마", "자살해서 뉴스에 나왔어", "fuck this shit, damn bitch", "씨발 존나 덥다",
   "địt mẹ đéo biết", "et kys til dig", "han er bøsse", "Dickens", "retardant", "kill time",
   "I could kill myself laughing", "negerkys", "pussycat", "cockpit", "peacock",
+  // his call, 16 Dec: "fag" (a cigarette) and "tits" (the bird) go through
+  "out for a fag", "blue tits in the garden",
 ];
 /** What must be masked, and how it reads after. */
 const CHAT_MASK = [
-  ["you fag", "you ***"], ["N1gger!", "******!"], ["niggas lol", "****** lol"],
+  ["you faggot", "you ******"], ["N1gger!", "******!"], ["niggas lol", "****** lol"],
   ["just kill yourself", "just *************"], ["killyourself", "************"],
   ["병신아", "**아"], ["LỒN", "***"], ["đi chết đi mày", "********** mày"],
   ["din perker", "din ******"], ["Tranny", "******"], ["go 자살해", "go ***"],
-  ["kill ur self", "************"], ["faaag", "*****"],
+  ["kill ur self", "************"], ["faaaggot", "********"],
 ];
 
 // ---- the patterns
