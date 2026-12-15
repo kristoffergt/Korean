@@ -28,15 +28,27 @@ internal sealed class NoteStyle
     public string? size { get; set; }
     public bool? see { get; set; }
     public bool? min { get; set; }
+    /// "paper" = the Handmade look (warm paper, a holder, a sticker); null = Clean.
+    public string? look { get; set; }
+    /// Handmade only: "tape" (the default), "pin" or "none".
+    public string? holder { get; set; }
+    /// Handmade only: "heart", "star", "flower", "smile"; null = none.
+    public string? sticker { get; set; }
+
+    public bool Handmade => look == "paper";
+    public string Holder => holder is "pin" or "none" ? holder : "tape";
+    public string? Sticker => sticker is "heart" or "star" or "flower" or "smile" ? sticker : null;
 
     public string Paper => paper is "lined" or "grid" ? paper : "plain";
-    public string Font => font is "hand" or "serif" or "mono" ? font : "rounded";
+    /// A Handmade note writes by hand unless another font was picked.
+    public string Font => font is "rounded" or "hand" or "serif" or "mono" ? font : Handmade ? "hand" : "rounded";
     public string Size => size is "s" or "l" ? size : "m";
     public bool See => see == true;
     public bool Folded => min == true;
 
-    public NoteStyle Copy() => new() { paper = paper, font = font, size = size, see = see, min = min };
-    public bool Same(NoteStyle? o) => o != null && o.paper == paper && o.font == font && o.size == size && o.see == see && o.min == min;
+    public NoteStyle Copy() => new() { paper = paper, font = font, size = size, see = see, min = min, look = look, holder = holder, sticker = sticker };
+    public bool Same(NoteStyle? o) => o != null && o.paper == paper && o.font == font && o.size == size && o.see == see && o.min == min
+        && o.look == look && o.holder == holder && o.sticker == sticker;
 
     public JsonObject Json()
     {
@@ -46,6 +58,9 @@ internal sealed class NoteStyle
         if (size != null) d["size"] = size;
         if (see != null) d["see"] = see;
         if (min != null) d["min"] = min;
+        if (look != null) d["look"] = look;
+        if (holder != null) d["holder"] = holder;
+        if (sticker != null) d["sticker"] = sticker;
         return d;
     }
 
@@ -53,7 +68,8 @@ internal sealed class NoteStyle
     {
         static string? S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
         static bool? B(JsonNode? n) => n is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
-        return new NoteStyle { paper = S(d?["paper"]), font = S(d?["font"]), size = S(d?["size"]), see = B(d?["see"]), min = B(d?["min"]) };
+        return new NoteStyle { paper = S(d?["paper"]), font = S(d?["font"]), size = S(d?["size"]), see = B(d?["see"]), min = B(d?["min"]),
+            look = S(d?["look"]), holder = S(d?["holder"]), sticker = S(d?["sticker"]) };
     }
 }
 
@@ -535,6 +551,7 @@ internal sealed class NoteForm : Form
         bar.MouseDown += StripMouseDown;
         bar.Paint += (_, e) =>
         {
+            if (style.Handmade) { Handmade.DrawStrip(e.Graphics, bar.ClientRectangle, id, NoteColor.Of(colorHex), style, controlsOn); return; }
             using var line = new Pen(NoteColor.Darker(BackColor, 0.07));
             e.Graphics.DrawLine(line, 0, bar.Height - 1, bar.Width, bar.Height - 1);
         };
@@ -593,9 +610,10 @@ internal sealed class NoteForm : Form
 
     void Paint2()
     {
-        var c = NoteColor.Of(colorHex);
+        // Handmade: a slightly warmer paper and no darker strip.
+        var c = style.Handmade ? Handmade.Warm(NoteColor.Of(colorHex)) : NoteColor.Of(colorHex);
         BackColor = c;
-        bar.BackColor = NoteColor.Darker(c, 0.045);
+        bar.BackColor = style.Handmade ? c : NoteColor.Darker(c, 0.045);
         textHolder.BackColor = c;
         text.BackColor = c;
         text.Ruling = NoteColor.Darker(c, style.Paper == "lined" ? 0.13 : 0.09);
@@ -664,6 +682,7 @@ internal sealed class NoteForm : Form
         tools.Visible = on;
         title.Visible = style.Folded;
         grip.Visible = on && !style.Folded;
+        bar.Invalidate();
     }
 
     public void UpdateFrom(StickyNote n)
@@ -689,6 +708,9 @@ internal sealed class NoteForm : Form
         }
     }
 
+    static readonly (string Key, string Word)[] Looks = { ("clean", "Clean"), ("paper", "Handmade") };
+    static readonly (string Key, string Word)[] Holders = { ("tape", "Washi tape"), ("pin", "Pin"), ("none", "None") };
+    static readonly (string Key, string Word)[] Stickers = { ("none", "None"), ("heart", "Heart"), ("star", "Star"), ("flower", "Flower"), ("smile", "Smiley") };
     static readonly (string Key, string Word)[] Papers = { ("plain", "Plain"), ("lined", "Lined"), ("grid", "Grid") };
     static readonly (string Key, string Word)[] Fonts = { ("rounded", "Rounded"), ("hand", "Handwriting"), ("serif", "Serif"), ("mono", "Mono") };
     static readonly (string Key, string Word)[] Sizes = { ("s", "Small"), ("m", "Medium"), ("l", "Large") };
@@ -707,8 +729,16 @@ internal sealed class NoteForm : Form
             }
             return s;
         }
+        m.Items.Add(Sub("Look", Looks, style.Handmade ? "paper" : "clean", "clean", (st, v) => st.look = v));
+        if (style.Handmade)
+        {
+            m.Items.Add(Sub("Holder", Holders, style.Holder, "tape", (st, v) => st.holder = v));
+            m.Items.Add(Sub("Sticker", Stickers, style.Sticker ?? "none", "none", (st, v) => st.sticker = v));
+        }
+        m.Items.Add(new ToolStripSeparator());
         m.Items.Add(Sub("Paper", Papers, style.Paper, "plain", (st, v) => st.paper = v));
-        m.Items.Add(Sub("Font", Fonts, style.Font, "rounded", (st, v) => st.font = v));
+        // A picked font is stored as picked: Handmade's own default is Handwriting.
+        m.Items.Add(Sub("Font", Fonts, style.Font, "", (st, v) => st.font = v));
         m.Items.Add(Sub("Text size", Sizes, style.Size, "m", (st, v) => st.size = v));
         var see = new ToolStripMenuItem(L("See-through")) { Checked = style.See };
         see.Click += (_, _) => SetStyle(st => st.see = st.See ? null : true);
@@ -884,5 +914,126 @@ internal sealed class BarButton : Control
                 g.DrawLines(p, new[] { new PointF(cx - 4, cy - 2), new PointF(cx, cy + 2), new PointF(cx + 4, cy - 2) });
                 break;
         }
+    }
+}
+
+/// The Handmade look as far as a Windows window goes (no tilt): the strip
+/// carries the holder (washi tape or a pin) in its middle and the sticker at
+/// its left while the controls are away. The same choices per note as the
+/// Mac and the site (NoteLook there).
+internal static class Handmade
+{
+    public static uint Seed(string id)
+    {
+        uint h = 2166136261;
+        foreach (var b in System.Text.Encoding.UTF8.GetBytes(id)) { h ^= b; h *= 16777619; }
+        return h;
+    }
+
+    static readonly string[] tapes = { "#F59AB5", "#8FD3C1", "#F5A3B8", "#F6CF5F", "#9CD9C4", "#F2A48E" };
+
+    public static Color Warm(Color c) => Color.FromArgb((int)(c.R * 0.93 + 237 * 0.07), (int)(c.G * 0.93 + 209 * 0.07), (int)(c.B * 0.93 + 158 * 0.07));
+
+    public static void DrawStrip(Graphics g, Rectangle r, string id, Color paper, NoteStyle st, bool controls)
+    {
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var s = Seed(id);
+        if (st.Holder == "tape")
+        {
+            var idx = Math.Max(0, Array.FindIndex(NoteColor.All, c => NoteColor.Of(c.Hex).ToArgb() == paper.ToArgb()));
+            var tape = Color.FromArgb(170, NoteColor.Of(tapes[idx]));
+            float w = Math.Min(78, r.Width * 0.42f), h = r.Height - 3;
+            var state = g.Save();
+            g.TranslateTransform(r.Width / 2f, r.Height / 2f);
+            var tilt = (float)((s >> 13) % 5 + 2) * ((s % 1001) / 1000.0 * 5 - 2.5 > 0 ? -1 : 1);
+            g.RotateTransform(tilt);
+            using (var b = new SolidBrush(tape)) g.FillRectangle(b, -w / 2, -h / 2, w, h);
+            using (var white = new SolidBrush(Color.FromArgb(120, 255, 255, 255)))
+            {
+                switch ((s >> 10) % 3)
+                {
+                    case 0:
+                        for (var x = -w / 2; x < w / 2 - 3; x += 9) g.FillRectangle(white, x, -h / 2, 3.5f, h);
+                        break;
+                    case 1:
+                        for (var y = -h / 2 + 3; y < h / 2; y += 6)
+                            for (var x = -w / 2 + 3; x < w / 2 - 2; x += 9) g.FillEllipse(white, x - 1.6f, y - 1.6f, 3.2f, 3.2f);
+                        break;
+                    default:
+                        using (var soft = new SolidBrush(Color.FromArgb(80, 255, 255, 255)))
+                        {
+                            for (var x = -w / 2; x < w / 2; x += 7) g.FillRectangle(soft, x, -h / 2, 3.5f, h);
+                            for (var y = -h / 2; y < h / 2; y += 7) g.FillRectangle(soft, -w / 2, y, w, 3.5f);
+                        }
+                        break;
+                }
+            }
+            g.Restore(state);
+        }
+        else if (st.Holder == "pin")
+        {
+            float cx = r.Width / 2f, cy = r.Height / 2f;
+            using (var sh = new SolidBrush(Color.FromArgb(70, 0, 0, 0))) g.FillEllipse(sh, cx - 5, cy - 4, 13, 13);
+            using (var red = new SolidBrush(Color.FromArgb(0xE0, 0x4E, 0x54))) g.FillEllipse(red, cx - 6.5f, cy - 6.5f, 13, 13);
+            using (var hi = new SolidBrush(Color.FromArgb(200, 255, 255, 255))) g.FillEllipse(hi, cx - 3.6f, cy - 3.6f, 3.2f, 2.4f);
+        }
+        if (st.Sticker is string k && !controls) DrawSticker(g, k, new PointF(14, r.Height / 2f), 16, ((s >> 17) % 31) - 15f);
+    }
+
+    /// Our own small drawings (no emoji): a white edge, then the colour.
+    public static void DrawSticker(Graphics g, string kind, PointF c, float size, float turn)
+    {
+        var state = g.Save();
+        g.TranslateTransform(c.X, c.Y);
+        g.RotateTransform(turn);
+        using var path = new System.Drawing.Drawing2D.GraphicsPath();
+        float k = size / 24f;
+        Color fill;
+        switch (kind)
+        {
+            case "heart":
+                path.AddBezier(0, 8 * k, -6 * k, 3 * k, -10 * k, 0, -10 * k, -4 * k);
+                path.AddBezier(-10 * k, -4 * k, -10 * k, -9 * k, -2 * k, -10 * k, 0, -5 * k);
+                path.AddBezier(0, -5 * k, 2 * k, -10 * k, 10 * k, -9 * k, 10 * k, -4 * k);
+                path.AddBezier(10 * k, -4 * k, 10 * k, 0, 6 * k, 3 * k, 0, 8 * k);
+                fill = Color.FromArgb(0xF2, 0x6B, 0x8C);
+                break;
+            case "star":
+                var pts = new PointF[10];
+                for (var i = 0; i < 10; i++)
+                {
+                    var a = (i * 36 - 90) * Math.PI / 180; var rr = (i % 2 == 0 ? 10 : 4.8) * k;
+                    pts[i] = new PointF((float)(Math.Cos(a) * rr), (float)(Math.Sin(a) * rr));
+                }
+                path.AddPolygon(pts);
+                fill = Color.FromArgb(0xF9, 0xBC, 0x40);
+                break;
+            case "flower":
+                for (var i = 0; i < 5; i++)
+                {
+                    var a = (i * 72 - 90) * Math.PI / 180;
+                    path.AddEllipse((float)(Math.Cos(a) * 5.6 * k) - 4 * k, (float)(Math.Sin(a) * 5.6 * k) - 4 * k, 8 * k, 8 * k);
+                }
+                fill = Color.FromArgb(0xFA, 0x9E, 0xBC);
+                break;
+            default:
+                path.AddEllipse(-10 * k, -10 * k, 20 * k, 20 * k);
+                fill = Color.FromArgb(0xFF, 0xD6, 0x4D);
+                break;
+        }
+        path.FillMode = System.Drawing.Drawing2D.FillMode.Winding;
+        using (var edge = new Pen(Color.White, 3.5f) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round }) g.DrawPath(edge, path);
+        using (var b = new SolidBrush(fill)) g.FillPath(b, path);
+        var ink = Color.FromArgb(0x4D, 0x33, 0x29);
+        if (kind == "flower") using (var y = new SolidBrush(Color.FromArgb(0xFF, 0xD9, 0x5A))) g.FillEllipse(y, -3 * k, -3 * k, 6 * k, 6 * k);
+        if (kind == "smile")
+        {
+            using var e = new SolidBrush(ink);
+            g.FillEllipse(e, -4.5f * k, -3.5f * k, 2.2f * k, 3.2f * k);
+            g.FillEllipse(e, 2.3f * k, -3.5f * k, 2.2f * k, 3.2f * k);
+            using var m = new Pen(ink, 1.4f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+            g.DrawArc(m, -4.5f * k, -3f * k, 9 * k, 7.5f * k, 30, 120);
+        }
+        g.Restore(state);
     }
 }
