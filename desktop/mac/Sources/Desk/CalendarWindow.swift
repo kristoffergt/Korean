@@ -71,6 +71,8 @@ final class CalendarController: NSObject, WKNavigationDelegate {
     private(set) var pageReady = false
     var onState: ((Bool) -> Void)?
     var onNotesChanged: (([String: Any]) -> Void)?
+    /// The desktop widgets' data (DeskWidgets.swift).
+    var onSnapshot: (([String: Any]) -> Void)?
     private var finderTimer: Timer?
 
     override init() {
@@ -195,6 +197,8 @@ final class CalendarController: NSObject, WKNavigationDelegate {
             onState?(s)
         case "notesChanged":
             onNotesChanged?(data)
+        case "snapshot":
+            onSnapshot?(data)
         default: break
         }
     }

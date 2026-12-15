@@ -156,6 +156,8 @@ internal sealed class CalendarController
     public IconGrid Icons { get; private set; }
     public event Action<bool>? StateChanged;
     public event Action<JsonObject>? NotesChanged;
+    /// The desktop widgets' data (Widgets.cs).
+    public event Action<JsonObject>? SnapshotArrived;
     IntPtr worker, hwnd;
     bool listening;
     readonly System.Windows.Forms.Timer watch = new() { Interval = 5000 };
@@ -290,6 +292,9 @@ internal sealed class CalendarController
                 break;
             case "notesChanged":
                 NotesChanged?.Invoke(data);
+                break;
+            case "snapshot":
+                SnapshotArrived?.Invoke(data);
                 break;
         }
     }

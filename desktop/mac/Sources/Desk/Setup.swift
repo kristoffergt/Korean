@@ -9,7 +9,7 @@ import AppKit
 /// as they are.
 @MainActor
 final class SetupPanel: NSObject, NSWindowDelegate {
-    struct Choice { var calendar: Bool; var notes: Bool; var files: Bool; var macCalendars: Bool }
+    struct Choice { var calendar: Bool; var notes: Bool; var files: Bool; var macCalendars: Bool; var login: Bool }
 
     private static var open: SetupPanel?
     let panel: NSPanel
@@ -21,6 +21,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     private let notesSwitch = NSSwitch()
     private let filesSwitch = NSSwitch()
     private let macSwitch = NSSwitch()
+    private let loginSwitch = NSSwitch()
 
     static var isOpen: Bool { open != nil }
 
@@ -28,8 +29,8 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     static func show(first: Bool, signedIn: Bool, onSignIn: @escaping () -> Void, onContinue: @escaping (Choice) -> Void) {
         if let o = open { NSApp.activate(); o.panel.makeKeyAndOrderFront(nil); o.setSignedIn(signedIn); return }
         let choice = first
-            ? Choice(calendar: true, notes: true, files: true, macCalendars: false)
-            : Choice(calendar: Prefs.calendarOn, notes: Prefs.notesOn, files: Prefs.filesOn, macCalendars: !Prefs.macCalendarIds.isEmpty)
+            ? Choice(calendar: true, notes: true, files: true, macCalendars: false, login: true)
+            : Choice(calendar: Prefs.calendarOn, notes: Prefs.notesOn, files: Prefs.filesOn, macCalendars: !Prefs.macCalendarIds.isEmpty, login: LoginItem.isOn)
         let p = SetupPanel(choice: choice, onSignIn: onSignIn, onContinue: onContinue)
         open = p
         p.setSignedIn(signedIn)
@@ -45,7 +46,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     private init(choice: Choice, onSignIn: @escaping () -> Void, onContinue: @escaping (Choice) -> Void) {
         self.onSignIn = onSignIn
         self.onContinue = onContinue
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 380),
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 440),
                         styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
         panel.isReleasedWhenClosed = false
@@ -68,12 +69,14 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         notesSwitch.state = choice.notes ? .on : .off
         filesSwitch.state = choice.files ? .on : .off
         macSwitch.state = choice.macCalendars ? .on : .off
+        loginSwitch.state = choice.login ? .on : .off
 
         let rows = [
             Self.row(L("Show calendar on desktop"), L("This month's dates under your desktop icons."), calendarSwitch),
             Self.row(L("Show sticky notes"), L("Notes on the desktop, saved to your account."), notesSwitch),
             Self.row(L("Snap files to dates"), L("Allow Desk to control your Finder when prompted."), filesSwitch),
             Self.row(L("Mac calendars"), L("Sync Apple's Calendar app with the site and your desktop calendar. Allow Desk full access to your calendars when prompted."), macSwitch),
+            Self.row(L("Open at login"), L("Desk starts when you log in to this Mac."), loginSwitch),
         ]
 
         let cont = NSButton(title: L("Continue"), target: self, action: #selector(continuePressed))
@@ -131,9 +134,10 @@ final class SetupPanel: NSObject, NSWindowDelegate {
 
     @objc private func continuePressed() {
         let c = Choice(calendar: calendarSwitch.state == .on, notes: notesSwitch.state == .on,
-                       files: filesSwitch.state == .on, macCalendars: macSwitch.state == .on)
+                       files: filesSwitch.state == .on, macCalendars: macSwitch.state == .on,
+                       login: loginSwitch.state == .on)
         Prefs.setupDone = true
-        Log.write("setup: continue (calendar \(c.calendar), notes \(c.notes), snap files \(c.files), Mac calendars \(c.macCalendars))")
+        Log.write("setup: continue (calendar \(c.calendar), notes \(c.notes), snap files \(c.files), Mac calendars \(c.macCalendars), open at login \(c.login))")
         panel.close()
         onContinue(c)
     }

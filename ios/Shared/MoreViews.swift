@@ -109,7 +109,10 @@ enum ClassWhen {
 /// class on the Lock Screen.
 struct ClassesView: View {
     let entry: DayEntry
-    @Environment(\.widgetFamily) private var family
+    /// Drawn outside a widget (Desk's desktop widgets): the size to draw as.
+    var size: WidgetFamily?
+    @Environment(\.widgetFamily) private var widgetFamily
+    private var family: WidgetFamily { size ?? widgetFamily }
 
     var body: some View {
         Gate(snapshot: entry.snapshot) { snapshot in
@@ -493,7 +496,10 @@ enum JobStatus {
 struct JobsView: View {
     let entry: DayEntry
     let closing: Bool
-    @Environment(\.widgetFamily) private var family
+    /// Drawn outside a widget (Desk's desktop widgets): the size to draw as.
+    var size: WidgetFamily?
+    @Environment(\.widgetFamily) private var widgetFamily
+    private var family: WidgetFamily { size ?? widgetFamily }
 
     var body: some View {
         Gate(snapshot: entry.snapshot) { snapshot in
@@ -756,7 +762,10 @@ struct ClosingSoonView: View {
 /// Lock Screen), or up to three with how far you are (medium).
 struct ReadingView: View {
     let entry: DayEntry
-    @Environment(\.widgetFamily) private var family
+    /// Drawn outside a widget (Desk's desktop widgets): the size to draw as.
+    var size: WidgetFamily?
+    @Environment(\.widgetFamily) private var widgetFamily
+    private var family: WidgetFamily { size ?? widgetFamily }
 
     var body: some View {
         Gate(snapshot: entry.snapshot) { snapshot in

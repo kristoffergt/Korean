@@ -1,0 +1,1 @@
+../../../../../ios/Shared/Trip.swift

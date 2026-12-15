@@ -9,12 +9,12 @@ namespace Desk;
 /// permission here, so nothing waits on one.
 internal sealed class SetupForm : Form
 {
-    public sealed record Choice(bool Calendar, bool Notes, bool Files);
+    public sealed record Choice(bool Calendar, bool Notes, bool Files, bool Login);
 
     static SetupForm? open;
     readonly Button signIn = new() { Text = L("Sign in"), AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     readonly Label signedIn = new() { Text = L("Signed in"), AutoSize = true, ForeColor = Color.FromArgb(0x2E, 0x7D, 0x32), Padding = new Padding(0, 6, 0, 0) };
-    readonly CheckBox calendar, notes, files;
+    readonly CheckBox calendar, notes, files, login;
     readonly Action<Choice> onContinue;
     bool continued;
 
@@ -23,7 +23,7 @@ internal sealed class SetupForm : Form
     public static void ShowSetup(bool first, bool isSignedIn, Action onSignIn, Action<Choice> onContinue)
     {
         if (open != null) { open.SetSignedIn(isSignedIn); open.Activate(); return; }
-        var c = first ? new Choice(true, true, true) : new Choice(Prefs.CalendarOn, Prefs.NotesOn, Prefs.FilesOn);
+        var c = first ? new Choice(true, true, true, true) : new Choice(Prefs.CalendarOn, Prefs.NotesOn, Prefs.FilesOn, LoginItem.IsOn);
         open = new SetupForm(c, onSignIn, onContinue);
         open.SetSignedIn(isSignedIn);
         open.Show();
@@ -58,6 +58,7 @@ internal sealed class SetupForm : Form
         calendar = Row(stack, L("Show calendar on desktop"), L("This month's dates under your desktop icons."), c.Calendar);
         notes = Row(stack, L("Show sticky notes"), L("Notes on the desktop, saved to your account."), c.Notes);
         files = Row(stack, L("Snap files to dates"), L("A file dropped on a date moves into it."), c.Files);
+        login = Row(stack, L("Open at login"), L("Desk starts when you sign in to Windows."), c.Login);
 
         var cont = new Button { Text = L("Continue"), AutoSize = true, Padding = new Padding(14, 3, 14, 3), Anchor = AnchorStyles.Right,
             BackColor = Color.FromArgb(0x2E, 0x7D, 0x32), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
@@ -93,8 +94,8 @@ internal sealed class SetupForm : Form
     {
         continued = true;
         Prefs.SetupDone = true;
-        var c = new Choice(calendar.Checked, notes.Checked, files.Checked);
-        Log.Write($"setup: continue (calendar {c.Calendar}, notes {c.Notes}, snap files {c.Files})");
+        var c = new Choice(calendar.Checked, notes.Checked, files.Checked, login.Checked);
+        Log.Write($"setup: continue (calendar {c.Calendar}, notes {c.Notes}, snap files {c.Files}, open at login {c.Login})");
         Close();
         onContinue(c);
     }
@@ -109,7 +110,7 @@ internal sealed class SetupForm : Form
     /// --selftest: made and thrown away.
     public static void SelfTest()
     {
-        using var f = new SetupForm(new Choice(true, true, true), () => { }, _ => { });
+        using var f = new SetupForm(new Choice(true, true, true, true), () => { }, _ => { });
         _ = f.Handle;
     }
 }

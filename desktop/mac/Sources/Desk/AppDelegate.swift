@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var siteWindow: NSWindow?
     private var siteWeb: WKWebView?
     private var siteSignedIn: Bool?
+    private var widgets: DeskWidgetStore!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = Self.editMenu()
@@ -34,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         calendar.onState = { [weak self] signedIn in
             guard let self else { return }
             self.notes.pageState(signedIn: signedIn)
+            self.widgets.pageState(signedIn: signedIn)
             SetupPanel.signedInChanged(signedIn)
             self.files.sync()
             // Signed in: the first sync of this run (later ones every 15 minutes).
@@ -43,11 +45,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         calendar.onNotesChanged = { [weak self] data in self?.notes.remoteChange(data) }
+        // Desktop widgets: drawn here from the calendar page's snapshot.
+        widgets = DeskWidgetStore(calendar: calendar) { [weak self] url in self?.openWidgetLink(url) }
+        calendar.onSnapshot = { [weak self] data in self?.widgets.receive(data) }
         clicks = DoubleClickWatcher(calendar: calendar, icons: { [weak self] in self?.files.iconRects ?? [] }) { [weak self] date, entry, p in
             guard let self else { return }
             EntryPanel.show(date: date, entry: entry, at: p, calendar: self.calendar) { [weak self] in self?.openSite() }
         }
         calendar.start()
+        widgets.start()
         macCals.start()
         if Prefs.calendarOn { clicks.start() }
         if Prefs.notesOn { notes.showVisible() }
@@ -65,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         @unknown default: access = "unknown"
         }
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        Log.write("launch: Desk \(version), site \(Prefs.baseURL.host ?? "?"), calendar \(Prefs.calendarOn ? "on" : "off"), sticky notes \(Prefs.notesOn ? "on" : "off") (\(notes.notes.count) on this Mac), snap files \(Prefs.filesOn ? "on" : "off"), Mac calendars \(Prefs.macCalendarIds.count) chosen, calendar access \(access), Finder space \(FinderSpace.name)")
+        Log.write("launch: Desk \(version), login item \(LoginItem.isTestCopy ? "test copy" : LoginItem.statusName), site \(Prefs.baseURL.host ?? "?"), calendar \(Prefs.calendarOn ? "on" : "off"), sticky notes \(Prefs.notesOn ? "on" : "off") (\(notes.notes.count) on this Mac), snap files \(Prefs.filesOn ? "on" : "off"), Mac calendars \(Prefs.macCalendarIds.count) chosen, calendar access \(access), Finder space \(FinderSpace.name)")
         // Testing: `open Desk.app --args -snapshotDir /some/dir` writes pictures
         // of the app's own windows there after 12 seconds (no screen recording
         // permission needed: each window draws itself).
@@ -78,9 +84,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // (his first try, 15 Dec: "it should actually display something").
         // A short bubble under its menu bar icon says it is running.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.showRunning() }
-        // The first open: the setup window, once.
-        if !Prefs.setupDone {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.showSetup(first: true) }
+        // Open at login: the move to /Applications is offered first (once);
+        // then the setup window, once, on the first open.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            if LoginItem.launch() { return }
+            if !Prefs.setupDone { self?.showSetup(first: true) }
         }
     }
 
@@ -111,6 +119,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         files.sync()
         if c.macCalendars && Prefs.macCalendarIds.isEmpty { chooseCalendars() }
+        if c.login != Prefs.openAtLogin {
+            Prefs.openAtLogin = c.login
+            LoginItem.apply(c.login, reason: "setup")
+        }
     }
 
     /// Opening Desk.app again while it runs: the same bubble, not a second copy.
@@ -159,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if let rep { v.cacheDisplay(in: v.bounds, to: rep) }
             write(rep, "desk-setup.png")
         }
+        widgets.drawPictures(to: dir)
         snapshotNotes(to: dir, hover: false)
     }
 
@@ -259,8 +272,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         menu.addItem(.separator())
+        // Desktop widgets and Open at login (their own block).
+        menu.addItem(widgets.menuItem())
+        menu.addItem(.separator())
         _ = item(calendar.signedIn ? L("Open the site") : L("Sign in"), #selector(openSite))
         _ = item(L("Setup..."), #selector(openSetup))
+        _ = item(L("Open at login"), #selector(toggleLogin), on: LoginItem.isOn)
         menu.addItem(.separator())
         _ = item(L("Quit Desk"), #selector(quit))
     }
@@ -342,9 +359,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func quit() { NSApp.terminate(nil) }
 
+    @objc private func toggleLogin() {
+        Prefs.openAtLogin = !LoginItem.isOn
+        Log.write("menu: open at login \(Prefs.openAtLogin ? "on" : "off")")
+        LoginItem.apply(Prefs.openAtLogin, reason: "menu")
+    }
+
+    /// A widget's click: the site at that view (the iPhone's ?go= links).
+    func openWidgetLink(_ link: URL) {
+        let query = URLComponents(url: link, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
+        if let web = siteWeb, siteWindow != nil, !web.isLoading {
+            web.callAsyncJavaScript("if (typeof appGo === 'function') appGo(q)", arguments: ["q": query], in: nil, in: .page) { _ in }
+            NSApp.activate()
+            siteWindow?.makeKeyAndOrderFront(nil)
+            return
+        }
+        openSiteWindow(query: query)
+    }
+
     // MARK: the site in a normal window (sign-in)
 
-    @objc func openSite() {
+    @objc func openSite() { openSiteWindow(query: "") }
+
+    private func openSiteWindow(query: String) {
         if let w = siteWindow {
             NSApp.activate()
             w.makeKeyAndOrderFront(nil)
@@ -361,7 +398,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         w.delegate = self
         w.setFrameAutosaveName("DeskSiteWindow")
         if w.frame.origin == .zero { w.center() }
-        web.load(URLRequest(url: Prefs.baseURL))
+        var c = URLComponents(url: Prefs.baseURL, resolvingAgainstBaseURL: false)
+        if !query.isEmpty { c?.percentEncodedQuery = query }
+        web.load(URLRequest(url: c?.url ?? Prefs.baseURL))
         siteWindow = w
         siteWeb = web
         siteSignedIn = nil
