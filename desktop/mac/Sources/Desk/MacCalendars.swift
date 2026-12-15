@@ -434,6 +434,7 @@ final class CalendarsPanel: NSObject, NSWindowDelegate {
                         styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
         panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
         panel.title = L("Mac calendars")
         panel.delegate = self
 

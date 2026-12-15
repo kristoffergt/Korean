@@ -174,10 +174,16 @@ final class EntryPanel: NSObject, NSWindowDelegate {
         self.calendar = calendar
         self.onSignIn = onSignIn
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
-                        styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+                        styleMask: [.titled, .closable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
         panel.isReleasedWhenClosed = false
         panel.level = .floating
+        // A double-click on the desktop leaves Finder in front. A panel that
+        // hides when Desk is not the active app was made, then hidden at once
+        // (15 Dec: accepted double-clicks, nothing on screen). This one stays
+        // up and takes typing without Desk having to come to the front.
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = false
         panel.titlebarAppearsTransparent = true
         panel.delegate = self
         let headDate = (entry?["date"] as? String) ?? date
@@ -287,8 +293,8 @@ final class EntryPanel: NSObject, NSWindowDelegate {
         origin.x = min(max(origin.x, screen.minX + 8), screen.maxX - size.width - 8)
         origin.y = min(max(origin.y, screen.minY + 8), screen.maxY - size.height - 8)
         panel.setFrameOrigin(origin)
-        NSApp.activate()
-        panel.makeKeyAndOrderFront(nil)
+        panel.orderFrontRegardless()
+        panel.makeKey()
         panel.makeFirstResponder(editable ? titleField : nil)
         if editing, editable { titleField.currentEditor()?.selectAll(nil) }
     }

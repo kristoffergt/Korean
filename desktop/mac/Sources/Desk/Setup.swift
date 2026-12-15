@@ -49,6 +49,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
                         styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
         panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
         panel.title = L("Set up Desk")
         panel.delegate = self
 
