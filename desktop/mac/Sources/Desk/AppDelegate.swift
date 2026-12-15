@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import Carbon.HIToolbox
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
@@ -50,6 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         macCals.start()
         if Prefs.calendarOn { clicks.start() }
         if Prefs.notesOn { notes.showVisible() }
+        HotKeys.register(1, keyCode: kVK_ANSI_C) { [weak self] in self?.toggleCalendar() }
+        HotKeys.register(2, keyCode: kVK_ANSI_N) { [weak self] in self?.toggleNotes() }
         // The two switches stand alone: the calendar's web view carries the
         // sign-in and the notes' sync whether the calendar shows or not.
         let access: String
@@ -68,6 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // permission needed: each window draws itself).
         if let dir = Prefs.d.string(forKey: "snapshotDir") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in self?.snapshot(to: dir) }
+            // The notes once more with their controls showing, as under the pointer.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in self?.snapshotNotes(to: dir, hover: true) }
         }
         // Desk has no window and no Dock icon, so a start showed nothing
         // (his first try, 15 Dec: "it should actually display something").
@@ -154,12 +159,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if let rep { v.cacheDisplay(in: v.bounds, to: rep) }
             write(rep, "desk-setup.png")
         }
-        for (i, w) in NSApp.windows.enumerated() where w is NoteWindow && w.isVisible {
-            guard let v = w.contentView?.superview else { continue }
-            let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)
-            if let rep { v.cacheDisplay(in: v.bounds, to: rep) }
-            write(rep, "desk-note-\(i).png")
+        snapshotNotes(to: dir, hover: false)
+    }
+
+    /// Testing: every note drawn by itself, and all of them laid out as on
+    /// the screen over a plain desktop colour with a drawn shadow
+    /// (desk-notes-rest.png / desk-notes-hover.png).
+    private func snapshotNotes(to dir: String, hover: Bool) {
+        let wins = notes.allWindows.filter { $0.isVisible }
+        for w in wins { w.forceControls = hover; w.contentView?.layoutSubtreeIfNeeded(); w.contentView?.displayIfNeeded() }
+        guard !wins.isEmpty else { return }
+        var pics: [(NSRect, NSBitmapImageRep)] = []
+        for w in wins {
+            guard let v = w.contentView else { continue }
+            guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            pics.append((w.frame, rep))
         }
+        let all = pics.map(\.0).reduce(pics[0].0) { $0.union($1) }.insetBy(dx: -30, dy: -30)
+        let scale: CGFloat = 2
+        guard let out = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(all.width * scale), pixelsHigh: Int(all.height * scale),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        out.size = all.size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: out)
+        let dark = Prefs.d.bool(forKey: "snapshotDark")
+        (dark ? NSColor(srgbRed: 0.13, green: 0.15, blue: 0.19, alpha: 1) : NSColor(srgbRed: 0.42, green: 0.55, blue: 0.66, alpha: 1)).setFill()
+        NSRect(origin: .zero, size: all.size).fill()
+        for (f, rep) in pics {
+            let r = NSRect(x: f.minX - all.minX, y: f.minY - all.minY, width: f.width, height: f.height)
+            NSGraphicsContext.saveGraphicsState()
+            let sh = NSShadow()
+            sh.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.55 : 0.32)
+            sh.shadowBlurRadius = 12
+            sh.shadowOffset = NSSize(width: 0, height: -4)
+            sh.set()
+            rep.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        if let data = out.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: dir).appendingPathComponent(hover ? "desk-notes-hover.png" : "desk-notes-rest.png"))
+        }
+        for (i, p) in pics.enumerated() {
+            if let data = p.1.representation(using: .png, properties: [:]) {
+                try? data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-note-\(i)\(hover ? "-hover" : "").png"))
+            }
+        }
+        if hover { for w in wins { w.forceControls = false } }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -181,14 +229,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        func item(_ title: String, _ action: Selector, on: Bool? = nil) -> NSMenuItem {
-            let i = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        func item(_ title: String, _ action: Selector, on: Bool? = nil, key: String = "") -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
             i.target = self
+            if !key.isEmpty { i.keyEquivalentModifierMask = [.control, .option] }
             if let on { i.state = on ? .on : .off }
             menu.addItem(i)
             return i
         }
-        _ = item(L("Show calendar on desktop"), #selector(toggleCalendar), on: Prefs.calendarOn)
+        // The two switches first, with their shortcuts (HotKeys: from anywhere).
+        _ = item(L("Show calendar on desktop"), #selector(toggleCalendar), on: Prefs.calendarOn, key: "c")
+        _ = item(L("Show sticky notes"), #selector(toggleNotes), on: Prefs.notesOn, key: "n")
+        _ = item(L("New sticky note"), #selector(newNote))
+        if Prefs.notesOn && notes.anyBehind { _ = item(L("Bring notes to front"), #selector(bringNotesFront)) }
+        menu.addItem(.separator())
         let f = item(L("Snap files to dates"), #selector(toggleFiles), on: Prefs.filesOn)
         f.isEnabled = Prefs.calendarOn
         menu.addItem(.separator())
@@ -204,9 +258,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 let e = NSMenuItem(title: String(format: L("Synced %@"), f.string(from: at)), action: nil, keyEquivalent: ""); e.isEnabled = false; menu.addItem(e)
             }
         }
-        menu.addItem(.separator())
-        _ = item(L("Show sticky notes"), #selector(toggleNotes), on: Prefs.notesOn)
-        _ = item(L("New sticky note"), #selector(newNote))
         menu.addItem(.separator())
         _ = item(calendar.signedIn ? L("Open the site") : L("Sign in"), #selector(openSite))
         _ = item(L("Setup..."), #selector(openSetup))
@@ -280,6 +331,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if !Prefs.notesOn { Prefs.notesOn = true; notes.setShown(true) }
         notes.create()
     }
+
+    @objc private func bringNotesFront() { notes.bringAllToFront() }
 
     @objc private func toggleNotes() {
         Prefs.notesOn.toggle()
