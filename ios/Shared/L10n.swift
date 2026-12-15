@@ -185,6 +185,15 @@ enum L10n {
         "booksYear": ("{n} books finished this year", "올해 {n}권 완독", "Đã đọc xong {n} cuốn năm nay"),
         "booksYearOne": ("{n} book finished this year", "올해 {n}권 완독", "Đã đọc xong {n} cuốn năm nay"),
         "booksQueue": ("{n} to read", "읽을 책 {n}권", "{n} cuốn chờ đọc"),
+        // The lock screen picture (LockScreenPicture.swift).
+        "lockTrip": ("Trip", "여행", "Chuyến đi"),
+        "lockDeadline": ("Next deadline", "다음 마감", "Hạn chót tiếp theo"),
+        "lockEvents": ("Upcoming events", "다가오는 일정", "Sự kiện sắp tới"),
+        "lockStudyWeek": ("Studied this week", "이번 주 공부", "Đã học tuần này"),
+        "lockNoCountdown": ("Nothing to count down to", "카운트다운할 일이 없어요", "Không có gì để đếm ngược"),
+        "lockTopikNone": ("No TOPIK date yet", "아직 TOPIK 일정이 없어요", "Chưa có lịch thi TOPIK"),
+        "lockTestDay": ("Test day", "시험일", "Ngày thi"),
+        "topikNth": ("TOPIK {n}", "제{n}회 TOPIK", "TOPIK lần {n}"),
     ]
 
     /// Japanese, Simplified Chinese and Traditional Chinese, by the same keys.
@@ -299,6 +308,15 @@ enum L10n {
         "booksYear": ("今年{n}冊読了", "今年读完 {n} 本", "今年讀完 {n} 本"),
         "booksYearOne": ("今年{n}冊読了", "今年读完 {n} 本", "今年讀完 {n} 本"),
         "booksQueue": ("積読{n}冊", "待读 {n} 本", "待讀 {n} 本"),
+        // The lock screen picture (LockScreenPicture.swift).
+        "lockTrip": ("旅行", "旅行", "旅行"),
+        "lockDeadline": ("次の締め切り", "下一个截止", "下一個截止"),
+        "lockEvents": ("今後の予定", "即将到来的日程", "即將到來的行程"),
+        "lockStudyWeek": ("今週の勉強", "本周学习", "本週學習"),
+        "lockNoCountdown": ("カウントダウンするものはありません", "暂时没有倒计时", "暫時沒有倒數"),
+        "lockTopikNone": ("TOPIKの日程はまだありません", "还没有 TOPIK 日期", "還沒有 TOPIK 日期"),
+        "lockTestDay": ("試験日", "考试日", "考試日"),
+        "topikNth": ("第{n}回TOPIK", "第{n}届 TOPIK", "第{n}屆 TOPIK"),
     ]
 
     /// French, German, Spanish, Indonesian and Malay, by the same keys (10 Dec).
@@ -413,5 +431,14 @@ enum L10n {
         "booksYear": ("{n} livres terminés cette année", "{n} Bücher dieses Jahr gelesen", "{n} libros terminados este año", "{n} buku selesai tahun ini", "{n} buku selesai tahun ini"),
         "booksYearOne": ("{n} livre terminé cette année", "{n} Buch dieses Jahr gelesen", "{n} libro terminado este año", "{n} buku selesai tahun ini", "{n} buku selesai tahun ini"),
         "booksQueue": ("{n} à lire", "{n} noch zu lesen", "{n} por leer", "{n} belum dibaca", "{n} belum dibaca"),
+        // The lock screen picture (LockScreenPicture.swift).
+        "lockTrip": ("Voyage", "Reise", "Viaje", "Perjalanan", "Perjalanan"),
+        "lockDeadline": ("Prochaine échéance", "Nächste Frist", "Próxima fecha límite", "Tenggat berikutnya", "Tarikh akhir seterusnya"),
+        "lockEvents": ("Événements à venir", "Anstehende Termine", "Próximos eventos", "Acara mendatang", "Acara akan datang"),
+        "lockStudyWeek": ("Étudié cette semaine", "Diese Woche gelernt", "Estudiado esta semana", "Belajar minggu ini", "Belajar minggu ini"),
+        "lockNoCountdown": ("Rien à décompter", "Nichts zum Herunterzählen", "Nada que contar", "Belum ada hitung mundur", "Tiada kiraan detik"),
+        "lockTopikNone": ("Pas encore de date de TOPIK", "Noch kein TOPIK-Termin", "Aún no hay fecha de TOPIK", "Belum ada jadwal TOPIK", "Belum ada tarikh TOPIK"),
+        "lockTestDay": ("Jour de l'examen", "Prüfungstag", "Día del examen", "Hari ujian", "Hari ujian"),
+        "topikNth": ("TOPIK {n}", "TOPIK {n}", "TOPIK {n}", "TOPIK {n}", "TOPIK {n}"),
     ]
 }

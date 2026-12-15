@@ -35,6 +35,16 @@ struct Snapshot: Codable, Equatable {
     var jobs: Jobs?
     var board: [Posting]?
     var books: Books?
+    /// The next TOPIK sitting while TOPIK is on (the lock screen picture's
+    /// countdown); nil when the page left it out.
+    var topik: Topik?
+
+    struct Topik: Codable, Equatable, Hashable {
+        /// Which sitting (109), when the page knows it.
+        var n: Int?
+        /// The test day, YYYY-MM-DD.
+        var d: String
+    }
 
     struct Event: Codable, Equatable, Hashable, Identifiable {
         /// The event's id plus the day the occurrence starts: one per occurrence.
@@ -91,6 +101,7 @@ extension Snapshot {
         jobs = try? c.decodeIfPresent(Jobs.self, forKey: .jobs)
         board = try? c.decodeIfPresent([Posting].self, forKey: .board)
         books = try? c.decodeIfPresent(Books.self, forKey: .books)
+        topik = try? c.decodeIfPresent(Topik.self, forKey: .topik)
     }
 }
 

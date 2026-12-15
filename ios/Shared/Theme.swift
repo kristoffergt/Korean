@@ -14,14 +14,34 @@ enum Palette {
             : UIColor(red: 30 / 255, green: 31 / 255, blue: 34 / 255, alpha: 0.12)
     })
     /// --celadon-4: the today ring and the "Today" tag, the same in both themes.
-    static let celadon = Color(hex: 0x4F7563)
+    static var celadon: Color { accent?.ring ?? celadonGreen }
     /// --on: something that IS on (a done to-do, time studied).
-    static let on = dynamic(0x4F7563, 0x86B49F)
-    static let onSoft = dynamic(0xDCE7DA, 0x2E3A34)
+    static var on: Color { accent?.on ?? onGreen }
+    static var onSoft: Color { accent?.soft ?? onSoftGreen }
+    private static let celadonGreen = Color(hex: 0x4F7563)
+    private static let onGreen = dynamic(0x4F7563, 0x86B49F)
+    private static let onSoftGreen = dynamic(0xDCE7DA, 0x2E3A34)
+
+    /// Another colour in the green's place, set only while the app draws the
+    /// lock screen picture with one (the widgets never set it).
+    static var accent: Accent?
+
+    struct Accent {
+        let ring: Color
+        let on: Color
+        let soft: Color
+
+        /// The colour (light and dark theme) and its soft tint in each.
+        init(light: UInt32, dark: UInt32, softLight: UInt32, softDark: UInt32) {
+            ring = Color(hex: light)
+            on = Palette.dynamic(light, dark)
+            soft = Palette.dynamic(softLight, softDark)
+        }
+    }
     /// The events' default colour (an event with none of its own).
     static let eventDefault = "#4F7563"
 
-    private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
+    fileprivate static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { traits in
             UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
         })
