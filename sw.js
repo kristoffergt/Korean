@@ -272,6 +272,12 @@ function pushText(n, i18n) {
   if (n.type === 'yonsei_board' && typeof p.count === 'number' && s.yonseiOne) {
     return { title: p.count > 1 ? s.yonseiMany : s.yonseiOne, body: n.body || '' };
   }
+  // The other Boards parts: Yonsei Board and Events.
+  if ((n.type === 'yonsei_unotice' || n.type === 'yonsei_event') && typeof p.count === 'number') {
+    const one = n.type === 'yonsei_unotice' ? s.yonseiUOne : s.yonseiEOne;
+    const many = n.type === 'yonsei_unotice' ? s.yonseiUMany : s.yonseiEMany;
+    if (one) return { title: p.count > 1 ? (many || one) : one, body: n.body || '' };
+  }
   // A reminder written to the app: what it said, then the time it was for.
   // localeTag mirrors LOCALE_TAGS in index.html.
   if (n.type === 'pt_reminder') {
