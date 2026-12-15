@@ -113,6 +113,13 @@ internal static class Prefs
     }
 
     /// The sticky notes kept on this PC (a JSON array of note objects).
+    /// The look new notes start with on this PC: {color, style}.
+    public static JsonObject? NoteDefaultLook
+    {
+        get => data["noteDefaultLook"] is JsonObject o ? (JsonObject)o.DeepClone() : null;
+        set => Set("noteDefaultLook", value?.DeepClone());
+    }
+
     public static JsonArray Notes
     {
         get => data["notes"] is JsonArray a ? (JsonArray)a.DeepClone() : new JsonArray();
