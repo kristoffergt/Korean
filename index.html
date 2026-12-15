@@ -27100,7 +27100,14 @@ async function onAuthed(user, known){
   subscribeCircleMessages();
   ensureOnlinePresence();
   ensureTypingChannel();
-  loadCircleMessages().then(updateChatDockVisibility);
+  // The button is offered to everybody signed in, so it shows now, before the
+  // messages arrive. It used to wait for them, and a load that failed or
+  // threw left it hidden until the next reload (real-user report, 15 Dec:
+  // "the chat button is permanently gone?").
+  updateChatDockVisibility();
+  loadCircleMessages()
+    .catch(e=> console.error('chat: the messages did not load', e))
+    .then(updateChatDockVisibility);
   deskLoaded = true;
   renderAll();
   // The presence sync can land before profiles/coreMembers do, and
