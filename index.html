@@ -23405,7 +23405,19 @@ const JOB_STATUS_KEYS = {applied:'jobApplied', interview:'jobInterview', offer:'
 const JOB_STATUS_SORT_ORDER = {applied:0, interview:1, withdrawn:2, offer:3, rejected:4};
 const CERT_STATUS_KEYS = {in_progress:'certInProgress', acquired:'certAcquired'};
 const CERT_STATUS_SORT_ORDER = {in_progress:0, acquired:1};
-let currentLang = localStorage.getItem('trackerLang') || 'en';
+// Inside Desk (the Mac/Windows app) the calendar page is told the computer's
+// language by the app with &lang=<code>; Desk's web view has its own storage,
+// so without it the page would always start in English. Only there, and only
+// a language the site has; the normal site never reads the parameter.
+var DESK_LANG = (function(){
+  if(!IN_DESK || !DESK_VIEW) return '';
+  try {
+    var v = new URLSearchParams(location.search).get('lang') || '';
+    return ['en','ko','ja','vi','zh-Hans','zh-Hant','fr','de','es','id','ms'].indexOf(v) >= 0 ? v : '';
+  } catch(e){ return ''; }
+})();
+if(DESK_LANG){ try { localStorage.setItem('trackerLang', DESK_LANG); } catch(e){} }
+let currentLang = DESK_LANG || localStorage.getItem('trackerLang') || 'en';
 // BCP47 tag for whatever locale-formatting call needs the app's chosen
 // language rather than the browser's own locale (dates/times, "last
 // updated" timestamps) -- toLocaleDateString()/toLocaleString() with no
