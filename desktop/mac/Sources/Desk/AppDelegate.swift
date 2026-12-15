@@ -169,12 +169,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let wins = notes.allWindows.filter { $0.isVisible }
         for w in wins { w.forceControls = hover; w.contentView?.layoutSubtreeIfNeeded(); w.contentView?.displayIfNeeded() }
         guard !wins.isEmpty else { return }
-        var pics: [(NSRect, NSBitmapImageRep)] = []
+        var pics: [(NSRect, NSBitmapImageRep, Bool)] = []
         for w in wins {
             guard let v = w.contentView else { continue }
             guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
             v.cacheDisplay(in: v.bounds, to: rep)
-            pics.append((w.frame, rep))
+            pics.append((w.frame, rep, w.hasShadow))
         }
         let all = pics.map(\.0).reduce(pics[0].0) { $0.union($1) }.insetBy(dx: -30, dy: -30)
         let scale: CGFloat = 2
@@ -187,14 +187,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let dark = Prefs.d.bool(forKey: "snapshotDark")
         (dark ? NSColor(srgbRed: 0.13, green: 0.15, blue: 0.19, alpha: 1) : NSColor(srgbRed: 0.42, green: 0.55, blue: 0.66, alpha: 1)).setFill()
         NSRect(origin: .zero, size: all.size).fill()
-        for (f, rep) in pics {
+        // -snapshotBusy YES: a busy stand-in wallpaper (overlapping colour shapes).
+        if Prefs.d.bool(forKey: "snapshotBusy") {
+            var x: UInt32 = 12345
+            func rnd() -> CGFloat { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return CGFloat(x % 10000) / 10000 }
+            for _ in 0..<60 {
+                NSColor(calibratedHue: rnd(), saturation: 0.5 + rnd() * 0.4, brightness: 0.45 + rnd() * 0.5, alpha: 0.8).setFill()
+                let d = 60 + rnd() * 260
+                NSBezierPath(ovalIn: NSRect(x: rnd() * all.width - d / 2, y: rnd() * all.height - d / 2, width: d, height: d)).fill()
+            }
+            for i in 0..<30 {
+                NSColor(white: i % 2 == 0 ? 1 : 0, alpha: 0.12).setFill()
+                NSRect(x: CGFloat(i) * all.width / 30, y: 0, width: all.width / 60, height: all.height).fill()
+            }
+        }
+        for (f, rep, windowShadow) in pics {
             let r = NSRect(x: f.minX - all.minX, y: f.minY - all.minY, width: f.width, height: f.height)
             NSGraphicsContext.saveGraphicsState()
             let sh = NSShadow()
             sh.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.55 : 0.32)
             sh.shadowBlurRadius = 12
             sh.shadowOffset = NSSize(width: 0, height: -4)
-            sh.set()
+            // Handmade notes draw their own shadow.
+            if windowShadow { sh.set() }
             rep.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
         }
