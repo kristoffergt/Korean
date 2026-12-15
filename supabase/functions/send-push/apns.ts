@@ -99,6 +99,12 @@ export function pushText(n: PushRow, s: Record<string, string>, lang: string, tz
   if (n.type === "yonsei_board" && typeof p.count === "number" && s.yonseiOne) {
     return { title: p.count > 1 ? s.yonseiMany : s.yonseiOne, body: n.body || "" };
   }
+  // The other Boards parts: Yonsei Board and Events.
+  if ((n.type === "yonsei_unotice" || n.type === "yonsei_event") && typeof p.count === "number") {
+    const one = n.type === "yonsei_unotice" ? s.yonseiUOne : s.yonseiEOne;
+    const many = n.type === "yonsei_unotice" ? s.yonseiUMany : s.yonseiEMany;
+    if (one) return { title: p.count > 1 ? (many || one) : one, body: n.body || "" };
+  }
   if (n.type === "pt_reminder") {
     const localeTag = ({ ko: "ko-KR", ja: "ja-JP", vi: "vi-VN", "zh-Hans": "zh-CN", "zh-Hant": "zh-TW", fr: "fr-FR", de: "de-DE", es: "es-ES", id: "id-ID", ms: "ms-MY" } as Record<string, string>)[lang] || "en-US";
     let time = "";
