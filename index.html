@@ -1834,6 +1834,37 @@ h1{font-family:'Noto Serif KR',serif;font-weight:700;font-size:clamp(15px,2vw + 
 .vp-new-on .vp-new-start{display:flex;}
 .wk-pick-row .vp-new-start input{width:auto;height:auto;grid-row:auto;font-size:13px;padding:3px 6px;}
 #vpMsg{margin-top:8px;}
+/* Import choices and trip merge / split (16 Dec). */
+.imp-target{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:2px 2px 0;}
+.imp-target select{flex:1 1 auto;min-width:0;}
+.imp-warn{border:1px solid var(--danger);border-radius:10px;padding:10px 12px;margin-top:10px;flex:1 1 100%;}
+.imp-warn-q{margin:0 0 4px;font-weight:650;font-size:14px;}
+.imp-warn-more{margin:0 0 8px;font-size:13px;color:var(--ink-soft);}
+.imp-warn-more span + span::before{content:" ";}
+.trip-ops-tabs{margin-bottom:12px;}
+.trip-ops-tabs button{font-size:13px;}
+.trip-head-actions .trip-ops-btn, .trip-head-actions .trip-ops-btn:hover, .trip-head-actions .trip-ops-btn:focus{color:var(--ink-soft);background:none;}
+.trip-ops-sec{margin-top:14px;}
+.trip-ops-skel{display:flex;flex-direction:column;gap:8px;margin-top:12px;}
+.trip-ops-skel .skel-bar{height:30px;border-radius:8px;}
+.trip-ops-days{display:flex;flex-direction:column;gap:4px;margin-top:8px;}
+.trip-ops-day{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-left:3px solid var(--on);border-radius:8px;background:var(--paper);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
+.trip-ops-day.is-b{border-left-color:var(--edit);}
+.trip-ops-day.dragging{box-shadow:0 4px 14px rgba(0,0,0,.18);position:relative;z-index:2;}
+body.trip-ops-dragging{cursor:grabbing;}
+.trip-ops-grip{border:none;background:none;padding:2px;cursor:grab;color:var(--ink-soft);display:flex;flex:none;}
+.trip-ops-grip:hover, .trip-ops-grip:focus{background:none;color:var(--ink);}
+.trip-ops-grip:focus-visible{outline:2px solid var(--ink);outline-offset:1px;border-radius:4px;}
+@media (pointer: coarse){ .trip-ops-grip{display:none;} }
+.trip-ops-num{font-variant-numeric:tabular-nums;font-size:12px;color:var(--ink-soft);flex:none;min-width:46px;}
+.trip-ops-src{font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere;}
+.trip-ops-day .hint{margin-left:auto;font-size:11.5px;flex:none;}
+.trip-ops-pick-h{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.5px;margin:10px 0 2px;}
+.trip-ops-pick{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;cursor:pointer;}
+.trip-ops-pick input{width:16px;height:16px;margin:0;flex:none;}
+#tripOpsActions{margin-top:14px;}
+#tripOpsBody .log-form{margin:0;}
+@media (max-width: 640px){ .trip-ops-day .hint{display:none;} }
 #vpActions{margin-top:12px;}
 /* Scoped to .tab-flyout .tab-flyout-item (not just .tab-flyout-item) on
    purpose -- these buttons live inside .tabs in the DOM (so the flyout can
@@ -10298,6 +10329,7 @@ body.dark .home-sticky-wrap.sn-handmade::before,body.dark .home-sticky-wrap.sn-h
     <div class="log-form" data-enter-add="#wkImportGoBtn">
       <div class="field wide"><label for="wkImportLink" id="lblWkImportLink" class="req"></label><input type="url" id="wkImportLink" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://welcomekorea.org/..." aria-required="true"></div>
       <div class="wk-pick hidden" id="wkImportPick"></div>
+      <div class="imp-warn hidden" id="wkImportWarn" role="alertdialog" aria-labelledby="wkImportWarnQ"><p class="imp-warn-q" id="wkImportWarnQ"></p><p class="imp-warn-more" id="wkImportWarnMore"></p><div class="suggest-actions"><button type="button" class="export-btn act-cancel" id="wkImportWarnNo"></button><button type="button" class="export-btn btn-danger" id="wkImportWarnYes"></button></div></div>
       <div class="hint hidden" id="wkImportMsg" role="status"></div>
       <button id="wkImportGoBtn"></button>
     </div>
@@ -10321,8 +10353,22 @@ body.dark .home-sticky-wrap.sn-handmade::before,body.dark .home-sticky-wrap.sn-h
     <div id="vpSkel" class="vp-recap hidden"></div>
     <div id="vpRecap" class="vp-recap hidden"></div>
     <div class="wk-pick vp-pick hidden" id="vpPick"></div>
+    <div class="imp-warn hidden" id="vpWarn" role="alertdialog" aria-labelledby="vpWarnQ"><p class="imp-warn-q" id="vpWarnQ"></p><p class="imp-warn-more" id="vpWarnMore"></p><div class="suggest-actions"><button type="button" class="export-btn act-cancel" id="vpWarnNo"></button><button type="button" class="export-btn btn-danger" id="vpWarnYes"></button></div></div>
     <div class="hint hidden" id="vpMsg" role="status"></div>
     <div class="suggest-actions hidden" id="vpActions"><button type="button" class="export-btn act-cancel" id="vpCancelBtn"></button><button type="button" class="export-btn act-save" id="vpSaveBtn"></button></div>
+  </div>
+</div>
+<div class="modal-overlay hidden" id="tripOpsModal">
+  <div class="modal-box trip-ops-box" style="max-width:540px;">
+    <h2 style="display:flex;justify-content:space-between;align-items:center;">
+      <span id="hTripOps"></span>
+      <button class="icon-btn close-x" id="closeTripOpsX" data-title-key="closeNoteBtn">✕</button>
+    </h2>
+    <div class="cal-view-toggle trip-ops-tabs" id="tripOpsTabs"><button type="button" data-op="merge" id="tripOpsMergeTab"></button><button type="button" data-op="split" id="tripOpsSplitTab"></button></div>
+    <div id="tripOpsBody"></div>
+    <div class="imp-warn hidden" id="tripOpsWarn" role="alertdialog" aria-labelledby="tripOpsWarnQ"><p class="imp-warn-q" id="tripOpsWarnQ"></p><p class="imp-warn-more" id="tripOpsWarnMore"></p><div class="suggest-actions"><button type="button" class="export-btn act-cancel" id="tripOpsWarnNo"></button><button type="button" class="export-btn btn-danger" id="tripOpsWarnYes"></button></div></div>
+    <div class="hint hidden" id="tripOpsMsg" role="status"></div>
+    <div class="suggest-actions" id="tripOpsActions"><button type="button" class="export-btn act-cancel" id="tripOpsCancel"></button><button type="button" class="export-btn act-save" id="tripOpsGo"></button></div>
   </div>
 </div>
 <div class="modal-overlay hidden" id="newVacationModal">
@@ -19312,6 +19358,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    impAddTo:'Add to {name}', impAddSub:'After Day {n}', impReplace:'Replace the plan of {name}', impByDates:'Into my trips by their dates', impTrip:'Trip', impReplaceQ:'Replace the plan of {name}?', impReplaceMore:'This deletes {stops} and {books}.', impReplaceBtn:'Replace', impReplaced:'Replaced the plan of {name}', tripOpsStops:'{n} stops', tripOpsStopsOne:'{n} stop', tripOpsBooks:'{n} bookings', tripOpsBooksOne:'{n} booking', tripOpsBtn:'Merge or split', tripOpsMerge:'Merge', tripOpsSplit:'Split', tripMergeWith:'Merge with', tripMergeNone:'You have no other trip you can edit.', tripMergeOrder:'Order of the days', tripMergeFirst:'{name} first', tripMergeManual:'Arrange the days myself', tripMergeDayOf:'{name} | Day {n}', tripMergeName:'Name of the merged trip', tripMergeKeepBoth:'Keep both trips and add the merged one', tripMergeOnly:'Keep only the merged trip', tripMergeQ:'Delete {a} and {b} after the merge?', tripMergeMore:'Their expenses move to the merged trip.', tripMergeShared:'{name} is shared with {names}. They lose access to it.', tripMergeDel:'Merge and delete', tripMerged:'Merged into {name}', tripSplitHow:'Where to split', tripSplitAfter:'After a day', tripSplitPick:'Pick the stops', tripSplitAfterLbl:'Split after', tripSplitPickHead:'Ticked ones go to {name}', tripSplitName1:'First trip', tripSplitName2:'Second trip', tripSplitKeep:'Keep this trip and add the two new ones', tripSplitReplace:'Replace this trip with the two', tripSplitQ:'Split {name} in two?', tripSplitMore:'{name} becomes {a}. Everything else moves to {b}.', tripSplitStay:'Its members and expenses stay with {a}.', tripSplitDone:'Split into {a} and {b}',
     vpOnceQ:'You can only use this feature once. Do you wish to continue?', vpOnceYes:'Continue',
     videoAddUrl:'YouTube link', videoAddPoint:'Grammar point', videoAddTitle:'Title', videoAddBtn:'Add video', videoAddChoose:'Choose a grammar point', videoAddNotYt:'That is not a YouTube link.', videoAddPickPoint:'Choose a grammar point first.',
     chatReport:'Report', chatBlock:'Block', chatBlockQ:'Block {name}? Their messages disappear from all your chats. Neither of you can send the other a direct message. The admin is told.', chatReportTitle:'Report a message', chatReportReason:'What is wrong with it?', chatReportSend:'Send report', chatReportSent:'Thanks. The message is reported and hidden for you.', chatReportFailed:'The report was not sent. Try again.', chatBlocked:'You blocked {name}.', chatBlockFailed:'Blocking did not work. Try again.', chatBlockedTitle:'Blocked people', chatUnblock:'Unblock', chatUnblocked:'You unblocked {name}.', modReportTag:'Chat report', modBlockTag:'Chat block', modReportFrom:'Message from {name}', modReportOpen:'Open in chat', notifReportTpl:'{name} reported a message', notifBlockTpl:'{name} blocked someone',
@@ -19536,6 +19583,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    impAddTo:'{name}에 더하기', impAddSub:'{n}일차 다음부터', impReplace:'{name} 일정 바꾸기', impByDates:'날짜에 맞는 내 여행에 넣기', impTrip:'여행', impReplaceQ:'{name} 일정을 이걸로 바꿀까요?', impReplaceMore:'{stops}과 {books}이 삭제돼요.', impReplaceBtn:'바꾸기', impReplaced:'{name} 일정을 바꿨어요', tripOpsStops:'장소 {n}곳', tripOpsBooks:'예약 {n}건', tripOpsBtn:'합치기 또는 나누기', tripOpsMerge:'합치기', tripOpsSplit:'나누기', tripMergeWith:'합칠 여행', tripMergeNone:'편집할 수 있는 다른 여행이 없어요.', tripMergeOrder:'날짜 순서', tripMergeFirst:'{name} 먼저', tripMergeManual:'직접 순서 정하기', tripMergeDayOf:'{name} | {n}일차', tripMergeName:'합친 여행 이름', tripMergeKeepBoth:'두 여행을 남기고 합친 여행 추가', tripMergeOnly:'합친 여행만 남기기', tripMergeQ:'합친 뒤 {a}, {b} 여행을 삭제할까요?', tripMergeMore:'지출 내역은 합친 여행으로 옮겨져요.', tripMergeShared:'{name} 여행은 {names}님과 함께 쓰고 있어요. 그분들은 이 여행을 더 이상 볼 수 없어요.', tripMergeDel:'합치고 삭제', tripMerged:'"{name}" 여행으로 합쳤어요', tripSplitHow:'나누는 방법', tripSplitAfter:'날짜를 기준으로', tripSplitPick:'장소를 골라서', tripSplitAfterLbl:'이 날 다음부터 나누기', tripSplitPickHead:'체크한 항목은 "{name}" 여행으로 가요', tripSplitName1:'첫 번째 여행', tripSplitName2:'두 번째 여행', tripSplitKeep:'이 여행을 남기고 새 여행 두 개 추가', tripSplitReplace:'이 여행을 두 여행으로 바꾸기', tripSplitQ:'{name} 여행을 둘로 나눌까요?', tripSplitMore:'{name} 여행은 "{a}" 여행이 되고, 나머지는 "{b}" 여행으로 옮겨져요.', tripSplitStay:'멤버와 지출 내역은 "{a}" 여행에 남아요.', tripSplitDone:'"{a}", "{b}" 여행으로 나눴어요',
     vpOnceQ:'이 기능은 한 번만 쓸 수 있어요. 계속할까요?', vpOnceYes:'계속',
     videoAddUrl:'유튜브 링크', videoAddPoint:'문법 항목', videoAddTitle:'제목', videoAddBtn:'영상 추가', videoAddChoose:'문법 항목 선택', videoAddNotYt:'유튜브 링크가 아니에요.', videoAddPickPoint:'먼저 문법 항목을 골라 주세요.',
     chatReport:'신고', chatBlock:'차단', chatBlockQ:'{name}님을 차단할까요? 모든 채팅에서 이분의 메시지가 보이지 않고, 서로 1:1 메시지를 보낼 수 없어요. 관리자에게도 알려져요.', chatReportTitle:'메시지 신고', chatReportReason:'어떤 점이 문제인가요?', chatReportSend:'신고 보내기', chatReportSent:'신고했어요. 이 메시지는 이제 내 화면에서 숨겨져요.', chatReportFailed:'신고를 보내지 못했어요. 다시 해 보세요.', chatBlocked:'{name}님을 차단했어요.', chatBlockFailed:'차단하지 못했어요. 다시 해 보세요.', chatBlockedTitle:'차단한 사람', chatUnblock:'차단 해제', chatUnblocked:'{name}님의 차단을 해제했어요.', modReportTag:'채팅 신고', modBlockTag:'채팅 차단', modReportFrom:'{name}님이 보낸 메시지', modReportOpen:'채팅에서 열기', notifReportTpl:'{name}님이 메시지를 신고했어요', notifBlockTpl:'{name}님이 누군가를 차단했어요',
@@ -19756,6 +19804,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    impAddTo:'Thêm vào {name}', impAddSub:'Sau ngày {n}', impReplace:'Thay lịch trình của {name}', impByDates:'Vào các chuyến đi của tôi theo ngày', impTrip:'Chuyến đi', impReplaceQ:'Thay lịch trình của {name}?', impReplaceMore:'Việc này xóa {stops} và {books}.', impReplaceBtn:'Thay', impReplaced:'Đã thay lịch trình của {name}', tripOpsStops:'{n} điểm dừng', tripOpsBooks:'{n} đặt chỗ', tripOpsBtn:'Gộp hoặc tách', tripOpsMerge:'Gộp', tripOpsSplit:'Tách', tripMergeWith:'Gộp với', tripMergeNone:'Bạn không có chuyến đi nào khác có thể sửa.', tripMergeOrder:'Thứ tự các ngày', tripMergeFirst:'{name} trước', tripMergeManual:'Tự sắp xếp các ngày', tripMergeDayOf:'{name} | Ngày {n}', tripMergeName:'Tên chuyến đi đã gộp', tripMergeKeepBoth:'Giữ cả hai chuyến đi và thêm chuyến đã gộp', tripMergeOnly:'Chỉ giữ chuyến đi đã gộp', tripMergeQ:'Xóa {a} và {b} sau khi gộp?', tripMergeMore:'Các khoản chi chuyển sang chuyến đi đã gộp.', tripMergeShared:'{name} đang được chia sẻ với {names}. Họ sẽ không xem được nữa.', tripMergeDel:'Gộp và xóa', tripMerged:'Đã gộp vào {name}', tripSplitHow:'Cách tách', tripSplitAfter:'Sau một ngày', tripSplitPick:'Chọn các điểm dừng', tripSplitAfterLbl:'Tách sau', tripSplitPickHead:'Mục đã đánh dấu sẽ sang {name}', tripSplitName1:'Chuyến đi thứ nhất', tripSplitName2:'Chuyến đi thứ hai', tripSplitKeep:'Giữ chuyến đi này và thêm hai chuyến mới', tripSplitReplace:'Thay chuyến đi này bằng hai chuyến', tripSplitQ:'Tách {name} làm hai?', tripSplitMore:'{name} trở thành {a}. Phần còn lại chuyển sang {b}.', tripSplitStay:'Thành viên và khoản chi ở lại với {a}.', tripSplitDone:'Đã tách thành {a} và {b}',
     vpOnceQ:'Bạn chỉ dùng được tính năng này một lần. Bạn có muốn tiếp tục không?', vpOnceYes:'Tiếp tục',
     videoAddUrl:'Liên kết YouTube', videoAddPoint:'Điểm ngữ pháp', videoAddTitle:'Tiêu đề', videoAddBtn:'Thêm video', videoAddChoose:'Chọn điểm ngữ pháp', videoAddNotYt:'Đây không phải liên kết YouTube.', videoAddPickPoint:'Hãy chọn điểm ngữ pháp trước.',
     chatReport:'Báo cáo', chatBlock:'Chặn', chatBlockQ:'Chặn {name}? Tin nhắn của người này sẽ biến mất khỏi mọi cuộc trò chuyện của bạn. Hai bạn cũng không thể nhắn riêng cho nhau nữa. Quản trị viên sẽ được thông báo.', chatReportTitle:'Báo cáo tin nhắn', chatReportReason:'Tin nhắn này có vấn đề gì?', chatReportSend:'Gửi báo cáo', chatReportSent:'Đã gửi báo cáo. Tin nhắn này đã được ẩn với bạn.', chatReportFailed:'Chưa gửi được báo cáo. Hãy thử lại.', chatBlocked:'Bạn đã chặn {name}.', chatBlockFailed:'Chưa chặn được. Hãy thử lại.', chatBlockedTitle:'Người đã chặn', chatUnblock:'Bỏ chặn', chatUnblocked:'Bạn đã bỏ chặn {name}.', modReportTag:'Báo cáo chat', modBlockTag:'Chặn trong chat', modReportFrom:'Tin nhắn của {name}', modReportOpen:'Mở trong chat', notifReportTpl:'{name} đã báo cáo một tin nhắn', notifBlockTpl:'{name} đã chặn một người',
@@ -19977,6 +20026,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    impAddTo:'{name}に追加', impAddSub:'{n}日目のあとに', impReplace:'{name}の旅程を置き換える', impByDates:'日付の合う旅行に入れる', impTrip:'旅行', impReplaceQ:'{name}の旅程を置き換えますか？', impReplaceMore:'{stops}と{books}が削除されます。', impReplaceBtn:'置き換える', impReplaced:'{name}の旅程を置き換えました', tripOpsStops:'{n}か所', tripOpsBooks:'予約{n}件', tripOpsBtn:'まとめる・分ける', tripOpsMerge:'まとめる', tripOpsSplit:'分ける', tripMergeWith:'まとめる相手', tripMergeNone:'ほかに編集できる旅行がありません。', tripMergeOrder:'日の順番', tripMergeFirst:'{name}を先に', tripMergeManual:'順番を自分で決める', tripMergeDayOf:'{name} | {n}日目', tripMergeName:'まとめた旅行の名前', tripMergeKeepBoth:'両方の旅行を残して、まとめた旅行を追加', tripMergeOnly:'まとめた旅行だけ残す', tripMergeQ:'まとめたあと、{a}と{b}を削除しますか？', tripMergeMore:'支出はまとめた旅行に移ります。', tripMergeShared:'{name}は{names}さんと共有しています。その人たちは見られなくなります。', tripMergeDel:'まとめて削除', tripMerged:'{name}にまとめました', tripSplitHow:'分け方', tripSplitAfter:'日で区切る', tripSplitPick:'場所を選ぶ', tripSplitAfterLbl:'この日のあとで分ける', tripSplitPickHead:'チェックしたものは{name}へ', tripSplitName1:'1つ目の旅行', tripSplitName2:'2つ目の旅行', tripSplitKeep:'この旅行を残して、新しい旅行を2つ追加', tripSplitReplace:'この旅行を2つに置き換える', tripSplitQ:'{name}を2つに分けますか？', tripSplitMore:'{name}は{a}になり、残りは{b}に移ります。', tripSplitStay:'メンバーと支出は{a}に残ります。', tripSplitDone:'{a}と{b}に分けました',
     vpOnceQ:'この機能は1回しか使えません。続けますか？', vpOnceYes:'続ける',
     videoAddUrl:'YouTubeリンク', videoAddPoint:'文法項目', videoAddTitle:'タイトル', videoAddBtn:'動画を追加', videoAddChoose:'文法項目を選ぶ', videoAddNotYt:'YouTubeのリンクではありません。', videoAddPickPoint:'先に文法項目を選んでください。',
     chatReport:'報告', chatBlock:'ブロック', chatBlockQ:'{name}さんをブロックしますか？すべてのチャットでこの人のメッセージが表示されなくなり、お互いに個別メッセージも送れなくなります。管理者にも通知されます。', chatReportTitle:'メッセージを報告', chatReportReason:'どんな問題がありますか？', chatReportSend:'報告を送信', chatReportSent:'報告しました。このメッセージはあなたの画面から非表示になります。', chatReportFailed:'報告を送信できませんでした。もう一度お試しください。', chatBlocked:'{name}さんをブロックしました。', chatBlockFailed:'ブロックできませんでした。もう一度お試しください。', chatBlockedTitle:'ブロック中の人', chatUnblock:'ブロック解除', chatUnblocked:'{name}さんのブロックを解除しました。', modReportTag:'チャットの報告', modBlockTag:'チャットのブロック', modReportFrom:'{name}さんのメッセージ', modReportOpen:'チャットで開く', notifReportTpl:'{name}さんがメッセージを報告しました', notifBlockTpl:'{name}さんが誰かをブロックしました',
@@ -20472,6 +20522,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    impAddTo:'加到{name}', impAddSub:'接在第 {n} 天之后', impReplace:'替换{name}的行程', impByDates:'按日期放进我的旅行', impTrip:'旅行', impReplaceQ:'要替换{name}的行程吗？', impReplaceMore:'这会删除{stops}和{books}。', impReplaceBtn:'替换', impReplaced:'已替换{name}的行程', tripOpsStops:'{n} 个地点', tripOpsBooks:'{n} 项预订', tripOpsBtn:'合并或拆分', tripOpsMerge:'合并', tripOpsSplit:'拆分', tripMergeWith:'和哪个旅行合并', tripMergeNone:'你没有其他可以编辑的旅行。', tripMergeOrder:'日子的顺序', tripMergeFirst:'{name}在前', tripMergeManual:'自己安排日子', tripMergeDayOf:'{name} | 第 {n} 天', tripMergeName:'合并后的旅行名称', tripMergeKeepBoth:'保留两个旅行，另加合并后的旅行', tripMergeOnly:'只保留合并后的旅行', tripMergeQ:'合并后删除{a}和{b}吗？', tripMergeMore:'它们的支出会移到合并后的旅行。', tripMergeShared:'{name}和{names}共享。他们将看不到这个旅行。', tripMergeDel:'合并并删除', tripMerged:'已合并为{name}', tripSplitHow:'怎么拆分', tripSplitAfter:'按某一天', tripSplitPick:'挑选地点', tripSplitAfterLbl:'从这天之后拆分', tripSplitPickHead:'勾选的会放进{name}', tripSplitName1:'第一个旅行', tripSplitName2:'第二个旅行', tripSplitKeep:'保留这个旅行，另加两个新旅行', tripSplitReplace:'用两个新旅行替换这个旅行', tripSplitQ:'把{name}拆成两个吗？', tripSplitMore:'{name}会变成{a}，其余的移到{b}。', tripSplitStay:'成员和支出留在{a}。', tripSplitDone:'已拆分为{a}和{b}',
     vpOnceQ:'此功能只能使用一次。要继续吗？', vpOnceYes:'继续',
     videoAddUrl:'YouTube 链接', videoAddPoint:'语法点', videoAddTitle:'标题', videoAddBtn:'添加视频', videoAddChoose:'选择语法点', videoAddNotYt:'这不是 YouTube 链接。', videoAddPickPoint:'请先选择语法点。',
     chatReport:'举报', chatBlock:'屏蔽', chatBlockQ:'要屏蔽{name}吗？你在所有聊天里都不会再看到对方的消息，你们也不能再互发私信。管理员会收到通知。', chatReportTitle:'举报消息', chatReportReason:'这条消息有什么问题？', chatReportSend:'提交举报', chatReportSent:'已举报。这条消息已对你隐藏。', chatReportFailed:'举报没有发送成功，请再试一次。', chatBlocked:'已屏蔽{name}。', chatBlockFailed:'屏蔽失败，请再试一次。', chatBlockedTitle:'已屏蔽的人', chatUnblock:'取消屏蔽', chatUnblocked:'已取消屏蔽{name}。', modReportTag:'聊天举报', modBlockTag:'聊天屏蔽', modReportFrom:'{name}的消息', modReportOpen:'在聊天中打开', notifReportTpl:'{name}举报了一条消息', notifBlockTpl:'{name}屏蔽了一个人',
@@ -20921,6 +20972,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    impAddTo:'加到{name}', impAddSub:'接在第 {n} 天之後', impReplace:'取代{name}的行程', impByDates:'依日期放進我的旅行', impTrip:'旅行', impReplaceQ:'要取代{name}的行程嗎？', impReplaceMore:'這會刪除{stops}和{books}。', impReplaceBtn:'取代', impReplaced:'已取代{name}的行程', tripOpsStops:'{n} 個地點', tripOpsBooks:'{n} 筆預訂', tripOpsBtn:'合併或分開', tripOpsMerge:'合併', tripOpsSplit:'分開', tripMergeWith:'要和哪個旅行合併', tripMergeNone:'你沒有其他可以編輯的旅行。', tripMergeOrder:'日子的順序', tripMergeFirst:'{name}在前', tripMergeManual:'自己排日子', tripMergeDayOf:'{name} | 第 {n} 天', tripMergeName:'合併後的旅行名稱', tripMergeKeepBoth:'保留兩個旅行，另外新增合併後的旅行', tripMergeOnly:'只保留合併後的旅行', tripMergeQ:'合併後要刪除{a}和{b}嗎？', tripMergeMore:'它們的支出會移到合併後的旅行。', tripMergeShared:'{name}和{names}共用。他們將看不到這個旅行。', tripMergeDel:'合併並刪除', tripMerged:'已合併成{name}', tripSplitHow:'分開的方式', tripSplitAfter:'依某一天', tripSplitPick:'挑選地點', tripSplitAfterLbl:'從這天之後分開', tripSplitPickHead:'勾選的會放進{name}', tripSplitName1:'第一個旅行', tripSplitName2:'第二個旅行', tripSplitKeep:'保留這個旅行，另外新增兩個旅行', tripSplitReplace:'用兩個新旅行取代這個旅行', tripSplitQ:'要把{name}分成兩個嗎？', tripSplitMore:'{name}會變成{a}，其餘的移到{b}。', tripSplitStay:'成員和支出留在{a}。', tripSplitDone:'已分成{a}和{b}',
     vpOnceQ:'此功能只能使用一次。要繼續嗎？', vpOnceYes:'繼續',
     videoAddUrl:'YouTube 連結', videoAddPoint:'文法項目', videoAddTitle:'標題', videoAddBtn:'新增影片', videoAddChoose:'選擇文法項目', videoAddNotYt:'這不是 YouTube 連結。', videoAddPickPoint:'請先選擇文法項目。',
     chatReport:'檢舉', chatBlock:'封鎖', chatBlockQ:'要封鎖{name}嗎？你在所有聊天中都不會再看到對方的訊息，你們也無法再互傳私訊。管理員會收到通知。', chatReportTitle:'檢舉訊息', chatReportReason:'這則訊息有什麼問題？', chatReportSend:'送出檢舉', chatReportSent:'已檢舉。這則訊息已對你隱藏。', chatReportFailed:'檢舉沒有送出，請再試一次。', chatBlocked:'已封鎖{name}。', chatBlockFailed:'封鎖失敗，請再試一次。', chatBlockedTitle:'已封鎖的人', chatUnblock:'解除封鎖', chatUnblocked:'已解除封鎖{name}。', modReportTag:'聊天檢舉', modBlockTag:'聊天封鎖', modReportFrom:'{name}的訊息', modReportOpen:'在聊天中開啟', notifReportTpl:'{name}檢舉了一則訊息', notifBlockTpl:'{name}封鎖了一個人',
@@ -21371,6 +21423,7 @@ const I18N = {
     
   },
   fr: {
+    impAddTo:'Ajouter à {name}', impAddSub:'Après le jour {n}', impReplace:'Remplacer le programme de {name}', impByDates:'Dans mes voyages selon leurs dates', impTrip:'Voyage', impReplaceQ:'Remplacer le programme de {name} ?', impReplaceMore:'Cela supprime {stops} et {books}.', impReplaceBtn:'Remplacer', impReplaced:'Programme de {name} remplacé', tripOpsStops:'{n} étapes', tripOpsStopsOne:'{n} étape', tripOpsBooks:'{n} réservations', tripOpsBooksOne:'{n} réservation', tripOpsBtn:'Fusionner ou diviser', tripOpsMerge:'Fusionner', tripOpsSplit:'Diviser', tripMergeWith:'Fusionner avec', tripMergeNone:'Vous n\'avez aucun autre voyage modifiable.', tripMergeOrder:'Ordre des jours', tripMergeFirst:'{name} d\'abord', tripMergeManual:'Ordonner les jours moi-même', tripMergeDayOf:'{name} | Jour {n}', tripMergeName:'Nom du voyage fusionné', tripMergeKeepBoth:'Garder les deux voyages et ajouter le voyage fusionné', tripMergeOnly:'Garder seulement le voyage fusionné', tripMergeQ:'Supprimer {a} et {b} après la fusion ?', tripMergeMore:'Leurs dépenses passent au voyage fusionné.', tripMergeShared:'{name} est partagé avec {names}. Ces personnes n\'y auront plus accès.', tripMergeDel:'Fusionner et supprimer', tripMerged:'Fusionné dans {name}', tripSplitHow:'Où diviser', tripSplitAfter:'Après un jour', tripSplitPick:'Choisir les étapes', tripSplitAfterLbl:'Diviser après', tripSplitPickHead:'Les éléments cochés vont dans {name}', tripSplitName1:'Premier voyage', tripSplitName2:'Deuxième voyage', tripSplitKeep:'Garder ce voyage et ajouter les deux nouveaux', tripSplitReplace:'Remplacer ce voyage par les deux', tripSplitQ:'Diviser {name} en deux ?', tripSplitMore:'{name} devient {a}. Le reste passe dans {b}.', tripSplitStay:'Ses membres et ses dépenses restent dans {a}.', tripSplitDone:'Divisé en {a} et {b}',
     vpOnceQ:'Vous ne pouvez utiliser cette fonction qu\'une seule fois. Voulez-vous continuer ?', vpOnceYes:'Continuer',
     videoAddUrl:'Lien YouTube', videoAddPoint:'Point de grammaire', videoAddTitle:'Titre', videoAddBtn:'Ajouter la vidéo', videoAddChoose:'Choisir un point de grammaire', videoAddNotYt:'Ce n\'est pas un lien YouTube.', videoAddPickPoint:'Choisissez d\'abord un point de grammaire.',
     chatReport:'Signaler', chatBlock:'Bloquer', chatBlockQ:'Bloquer {name} ? Ses messages disparaissent de toutes vos discussions. Vous ne pourrez plus vous écrire en privé. L\'administrateur est prévenu.', chatReportTitle:'Signaler un message', chatReportReason:'Quel est le problème ?', chatReportSend:'Envoyer le signalement', chatReportSent:'Merci. Le message est signalé et masqué pour vous.', chatReportFailed:'Le signalement n\'est pas parti. Réessayez.', chatBlocked:'Vous avez bloqué {name}.', chatBlockFailed:'Le blocage n\'a pas fonctionné. Réessayez.', chatBlockedTitle:'Personnes bloquées', chatUnblock:'Débloquer', chatUnblocked:'Vous avez débloqué {name}.', modReportTag:'Signalement', modBlockTag:'Blocage', modReportFrom:'Message de {name}', modReportOpen:'Ouvrir dans la discussion', notifReportTpl:'{name} a signalé un message', notifBlockTpl:'{name} a bloqué quelqu\'un',
@@ -21808,6 +21861,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    impAddTo:'Zu {name} hinzufügen', impAddSub:'Nach Tag {n}', impReplace:'Plan von {name} ersetzen', impByDates:'In meine Reisen nach ihren Daten', impTrip:'Reise', impReplaceQ:'Plan von {name} ersetzen?', impReplaceMore:'Dabei werden {stops} und {books} gelöscht.', impReplaceBtn:'Ersetzen', impReplaced:'Plan von {name} ersetzt', tripOpsStops:'{n} Stopps', tripOpsStopsOne:'{n} Stopp', tripOpsBooks:'{n} Buchungen', tripOpsBooksOne:'{n} Buchung', tripOpsBtn:'Zusammenführen oder teilen', tripOpsMerge:'Zusammenführen', tripOpsSplit:'Teilen', tripMergeWith:'Zusammenführen mit', tripMergeNone:'Du hast keine andere Reise, die du bearbeiten kannst.', tripMergeOrder:'Reihenfolge der Tage', tripMergeFirst:'{name} zuerst', tripMergeManual:'Tage selbst ordnen', tripMergeDayOf:'{name} | Tag {n}', tripMergeName:'Name der neuen Reise', tripMergeKeepBoth:'Beide Reisen behalten und die zusammengeführte hinzufügen', tripMergeOnly:'Nur die zusammengeführte Reise behalten', tripMergeQ:'{a} und {b} nach dem Zusammenführen löschen?', tripMergeMore:'Ihre Ausgaben wandern in die zusammengeführte Reise.', tripMergeShared:'{name} ist mit {names} geteilt. Sie verlieren den Zugriff darauf.', tripMergeDel:'Zusammenführen und löschen', tripMerged:'Zusammengeführt in {name}', tripSplitHow:'Wo teilen', tripSplitAfter:'Nach einem Tag', tripSplitPick:'Stopps auswählen', tripSplitAfterLbl:'Teilen nach', tripSplitPickHead:'Angehakte kommen in {name}', tripSplitName1:'Erste Reise', tripSplitName2:'Zweite Reise', tripSplitKeep:'Diese Reise behalten und die zwei neuen hinzufügen', tripSplitReplace:'Diese Reise durch die zwei ersetzen', tripSplitQ:'{name} in zwei teilen?', tripSplitMore:'{name} wird zu {a}. Der Rest kommt in {b}.', tripSplitStay:'Mitglieder und Ausgaben bleiben bei {a}.', tripSplitDone:'Geteilt in {a} und {b}',
     vpOnceQ:'Du kannst diese Funktion nur einmal nutzen. Möchtest du fortfahren?', vpOnceYes:'Fortfahren',
     videoAddUrl:'YouTube-Link', videoAddPoint:'Grammatikpunkt', videoAddTitle:'Titel', videoAddBtn:'Video hinzufügen', videoAddChoose:'Grammatikpunkt wählen', videoAddNotYt:'Das ist kein YouTube-Link.', videoAddPickPoint:'Wähle zuerst einen Grammatikpunkt.',
     chatReport:'Melden', chatBlock:'Blockieren', chatBlockQ:'{name} blockieren? Du siehst die Nachrichten dieser Person in keinem Chat mehr. Ihr könnt euch keine Direktnachrichten mehr schreiben. Der Admin wird informiert.', chatReportTitle:'Nachricht melden', chatReportReason:'Was stimmt damit nicht?', chatReportSend:'Meldung senden', chatReportSent:'Danke. Die Nachricht ist gemeldet und für dich ausgeblendet.', chatReportFailed:'Die Meldung wurde nicht gesendet. Versuch es noch mal.', chatBlocked:'Du hast {name} blockiert.', chatBlockFailed:'Das Blockieren hat nicht geklappt. Versuch es noch mal.', chatBlockedTitle:'Blockierte Personen', chatUnblock:'Blockierung aufheben', chatUnblocked:'Die Blockierung von {name} ist aufgehoben.', modReportTag:'Chat-Meldung', modBlockTag:'Chat-Blockierung', modReportFrom:'Nachricht von {name}', modReportOpen:'Im Chat öffnen', notifReportTpl:'{name} hat eine Nachricht gemeldet', notifBlockTpl:'{name} hat jemanden blockiert',
@@ -22245,6 +22299,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    impAddTo:'Añadir a {name}', impAddSub:'Después del día {n}', impReplace:'Sustituir el plan de {name}', impByDates:'En mis viajes según sus fechas', impTrip:'Viaje', impReplaceQ:'¿Sustituir el plan de {name}?', impReplaceMore:'Esto borra {stops} y {books}.', impReplaceBtn:'Sustituir', impReplaced:'Plan de {name} sustituido', tripOpsStops:'{n} paradas', tripOpsStopsOne:'{n} parada', tripOpsBooks:'{n} reservas', tripOpsBooksOne:'{n} reserva', tripOpsBtn:'Unir o dividir', tripOpsMerge:'Unir', tripOpsSplit:'Dividir', tripMergeWith:'Unir con', tripMergeNone:'No tienes otro viaje que puedas editar.', tripMergeOrder:'Orden de los días', tripMergeFirst:'Primero {name}', tripMergeManual:'Ordenar los días yo', tripMergeDayOf:'{name} | Día {n}', tripMergeName:'Nombre del viaje unido', tripMergeKeepBoth:'Conservar los dos viajes y añadir el unido', tripMergeOnly:'Conservar solo el viaje unido', tripMergeQ:'¿Borrar {a} y {b} después de unirlos?', tripMergeMore:'Sus gastos pasan al viaje unido.', tripMergeShared:'{name} está compartido con {names}. Dejarán de tener acceso.', tripMergeDel:'Unir y borrar', tripMerged:'Unido en {name}', tripSplitHow:'Dónde dividir', tripSplitAfter:'Después de un día', tripSplitPick:'Elegir las paradas', tripSplitAfterLbl:'Dividir después de', tripSplitPickHead:'Lo marcado va a {name}', tripSplitName1:'Primer viaje', tripSplitName2:'Segundo viaje', tripSplitKeep:'Conservar este viaje y añadir los dos nuevos', tripSplitReplace:'Sustituir este viaje por los dos', tripSplitQ:'¿Dividir {name} en dos?', tripSplitMore:'{name} pasa a ser {a}. El resto va a {b}.', tripSplitStay:'Sus miembros y gastos se quedan en {a}.', tripSplitDone:'Dividido en {a} y {b}',
     vpOnceQ:'Solo puedes usar esta función una vez. ¿Quieres continuar?', vpOnceYes:'Continuar',
     videoAddUrl:'Enlace de YouTube', videoAddPoint:'Punto de gramática', videoAddTitle:'Título', videoAddBtn:'Añadir vídeo', videoAddChoose:'Elige un punto de gramática', videoAddNotYt:'Eso no es un enlace de YouTube.', videoAddPickPoint:'Elige primero un punto de gramática.',
     chatReport:'Denunciar', chatBlock:'Bloquear', chatBlockQ:'¿Bloquear a {name}? Sus mensajes desaparecerán de todos tus chats. Ya no podréis enviaros mensajes directos. El administrador recibirá un aviso.', chatReportTitle:'Denunciar un mensaje', chatReportReason:'¿Qué problema tiene?', chatReportSend:'Enviar denuncia', chatReportSent:'Gracias. Has denunciado el mensaje y ya no lo verás.', chatReportFailed:'No se ha podido enviar la denuncia. Vuelve a intentarlo.', chatBlocked:'Has bloqueado a {name}.', chatBlockFailed:'No se ha podido bloquear. Vuelve a intentarlo.', chatBlockedTitle:'Personas bloqueadas', chatUnblock:'Desbloquear', chatUnblocked:'Has desbloqueado a {name}.', modReportTag:'Denuncia de chat', modBlockTag:'Bloqueo de chat', modReportFrom:'Mensaje de {name}', modReportOpen:'Abrir en el chat', notifReportTpl:'{name} ha denunciado un mensaje', notifBlockTpl:'{name} ha bloqueado a alguien',
@@ -22682,6 +22737,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    impAddTo:'Tambahkan ke {name}', impAddSub:'Setelah hari {n}', impReplace:'Ganti rencana {name}', impByDates:'Ke perjalananku sesuai tanggalnya', impTrip:'Perjalanan', impReplaceQ:'Ganti rencana {name}?', impReplaceMore:'Ini menghapus {stops} dan {books}.', impReplaceBtn:'Ganti', impReplaced:'Rencana {name} sudah diganti', tripOpsStops:'{n} tempat', tripOpsBooks:'{n} pemesanan', tripOpsBtn:'Gabung atau pisah', tripOpsMerge:'Gabung', tripOpsSplit:'Pisah', tripMergeWith:'Gabung dengan', tripMergeNone:'Tidak ada perjalanan lain yang bisa kamu ubah.', tripMergeOrder:'Urutan hari', tripMergeFirst:'{name} dulu', tripMergeManual:'Atur sendiri urutan harinya', tripMergeDayOf:'{name} | Hari {n}', tripMergeName:'Nama perjalanan gabungan', tripMergeKeepBoth:'Simpan kedua perjalanan dan tambahkan gabungannya', tripMergeOnly:'Simpan perjalanan gabungannya saja', tripMergeQ:'Hapus {a} dan {b} setelah digabung?', tripMergeMore:'Pengeluarannya pindah ke perjalanan gabungan.', tripMergeShared:'{name} dibagikan dengan {names}. Mereka tidak bisa membukanya lagi.', tripMergeDel:'Gabung dan hapus', tripMerged:'Digabung menjadi {name}', tripSplitHow:'Cara memisah', tripSplitAfter:'Setelah satu hari', tripSplitPick:'Pilih tempatnya', tripSplitAfterLbl:'Pisah setelah', tripSplitPickHead:'Yang dicentang masuk ke {name}', tripSplitName1:'Perjalanan pertama', tripSplitName2:'Perjalanan kedua', tripSplitKeep:'Simpan perjalanan ini dan tambahkan dua yang baru', tripSplitReplace:'Ganti perjalanan ini dengan keduanya', tripSplitQ:'Pisah {name} menjadi dua?', tripSplitMore:'{name} menjadi {a}. Sisanya pindah ke {b}.', tripSplitStay:'Anggota dan pengeluarannya tetap di {a}.', tripSplitDone:'Dipisah menjadi {a} dan {b}',
     vpOnceQ:'Fitur ini hanya bisa dipakai sekali. Lanjutkan?', vpOnceYes:'Lanjutkan',
     videoAddUrl:'Tautan YouTube', videoAddPoint:'Poin tata bahasa', videoAddTitle:'Judul', videoAddBtn:'Tambah video', videoAddChoose:'Pilih poin tata bahasa', videoAddNotYt:'Itu bukan tautan YouTube.', videoAddPickPoint:'Pilih poin tata bahasa dulu.',
     chatReport:'Laporkan', chatBlock:'Blokir', chatBlockQ:'Blokir {name}? Pesannya akan hilang dari semua obrolan Anda. Anda berdua juga tidak bisa lagi saling mengirim pesan langsung. Admin akan diberi tahu.', chatReportTitle:'Laporkan pesan', chatReportReason:'Apa masalahnya?', chatReportSend:'Kirim laporan', chatReportSent:'Terima kasih. Pesan sudah dilaporkan dan disembunyikan untuk Anda.', chatReportFailed:'Laporan gagal terkirim. Coba lagi.', chatBlocked:'Anda memblokir {name}.', chatBlockFailed:'Gagal memblokir. Coba lagi.', chatBlockedTitle:'Orang yang diblokir', chatUnblock:'Buka blokir', chatUnblocked:'Anda membuka blokir {name}.', modReportTag:'Laporan obrolan', modBlockTag:'Blokir obrolan', modReportFrom:'Pesan dari {name}', modReportOpen:'Buka di obrolan', notifReportTpl:'{name} melaporkan sebuah pesan', notifBlockTpl:'{name} memblokir seseorang',
@@ -23109,6 +23165,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    impAddTo:'Tambah ke {name}', impAddSub:'Selepas hari {n}', impReplace:'Ganti rancangan {name}', impByDates:'Ke dalam perjalanan saya mengikut tarikh', impTrip:'Perjalanan', impReplaceQ:'Ganti rancangan {name}?', impReplaceMore:'Ini memadam {stops} dan {books}.', impReplaceBtn:'Ganti', impReplaced:'Rancangan {name} telah diganti', tripOpsStops:'{n} tempat', tripOpsBooks:'{n} tempahan', tripOpsBtn:'Gabung atau pisah', tripOpsMerge:'Gabung', tripOpsSplit:'Pisah', tripMergeWith:'Gabung dengan', tripMergeNone:'Tiada perjalanan lain yang boleh anda ubah.', tripMergeOrder:'Susunan hari', tripMergeFirst:'{name} dahulu', tripMergeManual:'Susun sendiri hari-harinya', tripMergeDayOf:'{name} | Hari {n}', tripMergeName:'Nama perjalanan gabungan', tripMergeKeepBoth:'Simpan kedua-dua perjalanan dan tambah gabungannya', tripMergeOnly:'Simpan perjalanan gabungan sahaja', tripMergeQ:'Padam {a} dan {b} selepas digabungkan?', tripMergeMore:'Perbelanjaannya berpindah ke perjalanan gabungan.', tripMergeShared:'{name} dikongsi dengan {names}. Mereka tidak dapat membukanya lagi.', tripMergeDel:'Gabung dan padam', tripMerged:'Digabungkan menjadi {name}', tripSplitHow:'Cara memisah', tripSplitAfter:'Selepas satu hari', tripSplitPick:'Pilih tempatnya', tripSplitAfterLbl:'Pisah selepas', tripSplitPickHead:'Yang ditanda masuk ke {name}', tripSplitName1:'Perjalanan pertama', tripSplitName2:'Perjalanan kedua', tripSplitKeep:'Simpan perjalanan ini dan tambah dua yang baharu', tripSplitReplace:'Ganti perjalanan ini dengan kedua-duanya', tripSplitQ:'Pisahkan {name} kepada dua?', tripSplitMore:'{name} menjadi {a}. Selebihnya berpindah ke {b}.', tripSplitStay:'Ahli dan perbelanjaannya kekal di {a}.', tripSplitDone:'Dipisahkan menjadi {a} dan {b}',
     vpOnceQ:'Ciri ini hanya boleh digunakan sekali. Teruskan?', vpOnceYes:'Teruskan',
     videoAddUrl:'Pautan YouTube', videoAddPoint:'Poin tatabahasa', videoAddTitle:'Tajuk', videoAddBtn:'Tambah video', videoAddChoose:'Pilih poin tatabahasa', videoAddNotYt:'Itu bukan pautan YouTube.', videoAddPickPoint:'Pilih poin tatabahasa dahulu.',
     chatReport:'Laporkan', chatBlock:'Sekat', chatBlockQ:'Sekat {name}? Mesej mereka akan hilang daripada semua sembang anda. Anda berdua juga tidak boleh lagi menghantar mesej terus antara satu sama lain. Pentadbir akan dimaklumkan.', chatReportTitle:'Laporkan mesej', chatReportReason:'Apakah masalahnya?', chatReportSend:'Hantar laporan', chatReportSent:'Terima kasih. Mesej telah dilaporkan dan disembunyikan untuk anda.', chatReportFailed:'Laporan tidak dapat dihantar. Cuba lagi.', chatBlocked:'Anda telah menyekat {name}.', chatBlockFailed:'Gagal menyekat. Cuba lagi.', chatBlockedTitle:'Orang yang disekat', chatUnblock:'Nyahsekat', chatUnblocked:'Anda telah menyahsekat {name}.', modReportTag:'Laporan sembang', modBlockTag:'Sekatan sembang', modReportFrom:'Mesej daripada {name}', modReportOpen:'Buka dalam sembang', notifReportTpl:'{name} melaporkan satu mesej', notifBlockTpl:'{name} menyekat seseorang',
@@ -32582,6 +32639,13 @@ function createGuestSupabaseClient(){
       from(bucket){
         return {
           async upload(path, file){ guestFileBlobs.set(bucket + '/' + path, file); return { data: { path }, error: null }; },
+          async copy(from, to){
+            const blob = guestFileBlobs.get(bucket + '/' + from);
+            if(!blob) return { data: null, error: { message: 'Object not found' } };
+            guestFileBlobs.set(bucket + '/' + to, blob);
+            return { data: { path: to }, error: null };
+          },
+          async remove(paths){ (paths || []).forEach(p=> guestFileBlobs.delete(bucket + '/' + p)); return { data: [], error: null }; },
           getPublicUrl(path){
             const blob = guestFileBlobs.get(bucket + '/' + path);
             return { data: { publicUrl: blob ? URL.createObjectURL(blob) : '' } };
@@ -81010,6 +81074,8 @@ async function loadExpenditureVacations(){
       const mem = myMemberships.find(m=>m.vacation_id===v.id) || {};
       return Object.assign({}, v, { myStatus: mem.status, myRole: mem.role, myCanEdit: mem.can_edit !== false });
     }).sort((a,b)=> new Date(b.created_at) - new Date(a.created_at));
+    // A trip whose delete waits behind Undo stays hidden.
+    undoReapplyPending();
     const accepted = expVacations.filter(v=>v.myStatus==='accepted' && !v.archived);
     const stored = localStorage.getItem('expActiveVacationId');
     if(!expActiveVacationId || !accepted.some(v=>v.id===expActiveVacationId)){
@@ -86842,7 +86908,7 @@ async function wkApply(plan, token, picks, targets){
     ]);
     if(sRes.error) throw sRes.error;
     if(bRes.error) throw bRes.error;
-    const copiedStops = (sRes.data || []).filter(r=> r.import_id);
+    const copiedStops = (sRes.data || []).filter(r=> r.import_id && !/^yt:/.test(r.import_id));
     const copiedBooks = (bRes.data || []).filter(r=> r.import_id);
     // Each link speaks only for what it carries: the itinerary link for stops,
     // stays and flights, the bookings link for stays, flights and the rest.
@@ -86866,6 +86932,21 @@ function wkRenderPick(){
   const box = document.getElementById('wkImportPick');
   if(!wkPending){ box.innerHTML = ''; box.classList.add('hidden'); return; }
   const { plan, targets } = wkPending;
+  // Four ways in (16 Dec, his words): into your trips by their dates (the
+  // multi-trip linking, which keeps following the link), a new trip, added
+  // after a trip's last day, or in place of a trip's plan. The last two are
+  // one-time copies.
+  const list = impTargets();
+  const sel = box.querySelector('.imp-target select');
+  if(sel) wkPending.targetId = sel.value;
+  const target = list.find(v=> v.id === wkPending.targetId) || impDefaultTarget(list);
+  wkPending.targetId = target ? target.id : null;
+  const prev = box.querySelector('input[name="wkMode"]:checked');
+  let mode = prev ? prev.value : wkPending.mode || (targets.length ? 'dates' : 'new');
+  if(mode === 'dates' && !targets.length) mode = 'new';
+  wkPending.mode = mode;
+  const was = new Set([...box.querySelectorAll('.wk-dates input:checked')].map(c=> c.dataset.k));
+  const fresh = !box.querySelector('.wk-dates');
   const anyLinked = targets.some(tg=> tg.linked);
   let best = null;
   if(!anyLinked) targets.forEach(tg=>{ if(!best || tg.ov.days > best.ov.days) best = tg; });
@@ -86875,12 +86956,25 @@ function wkRenderPick(){
   const part = tg=> tg.whole || wkTakesAll(plan, tg.vac) ? t('wkPartWhole')
     : tg.ov.a === tg.vac.date_start && tg.ov.b === tg.vac.date_end ? t('wkPartTrip')
     : t('wkPartOnly').replace('{range}', tripRangeText({ date_start: tg.ov.a, date_end: tg.ov.b }));
+  const on = (k, def)=> fresh ? def : was.has(k);
+  const dates = targets.length ? `<label class="wk-pick-row tap-row"><input type="radio" name="wkMode" value="dates"${mode === 'dates' ? ' checked' : ''}><span class="wk-pick-name tap-row-word">${escapeHtml(t('impByDates'))}</span></label>`
+    + `<div class="wk-dates${mode === 'dates' ? '' : ' hidden'}">` + targets.map((tg, i)=> row(String(i), on(String(i), anyLinked ? tg.linked : tg === best), tg.vac.name, tripRangeText(tg.vac) + ' | ' + part(tg))).join('')
+    + (targets.some(tg=> tg.whole) ? '' : row('new', on('new', false), t('wkPickNew'), plan.name + ' | ' + tripRangeText(plan.trip))) + '</div>' : '';
   box.innerHTML = `<div class="wk-pick-head">${escapeHtml(t('wkPickHead'))}</div>`
-    + targets.map((tg, i)=> row(String(i), anyLinked ? tg.linked : tg === best, tg.vac.name, tripRangeText(tg.vac) + ' | ' + part(tg))).join('')
-    + (targets.some(tg=> tg.whole) ? '' : row('new', false, t('wkPickNew'), plan.name + ' | ' + tripRangeText(plan.trip)));
+    + impChoiceHtml('wk', mode, target, list, plan.name + ' | ' + tripRangeText(plan.trip), '', dates);
   box.classList.remove('hidden');
-  const sync = ()=>{ document.getElementById('wkImportGoBtn').disabled = !box.querySelector('input:checked'); };
+  const sync = ()=>{
+    const m = box.querySelector('input[name="wkMode"]:checked');
+    wkPending.mode = m ? m.value : 'new';
+    const d = box.querySelector('.wk-dates');
+    if(d) d.classList.toggle('hidden', wkPending.mode !== 'dates');
+    const tg = box.querySelector('.imp-target');
+    if(tg) tg.classList.toggle('hidden', wkPending.mode !== 'add' && wkPending.mode !== 'replace');
+    document.getElementById('wkImportGoBtn').disabled = wkPending.mode === 'dates' && !box.querySelector('.wk-dates input:checked');
+  };
   box.querySelectorAll('input').forEach(c=> c.addEventListener('change', sync));
+  const ts = box.querySelector('.imp-target select');
+  if(ts) ts.addEventListener('change', ()=> wkRenderPick());
   sync();
 }
 function wkImportSay(key){
@@ -86890,13 +86984,26 @@ function wkImportSay(key){
   msg.classList.toggle('hidden', !key);
 }
 var wkImportBusy = false;
-async function wkImportSubmit(){
+async function wkImportSubmit(sure){
   if(wkImportBusy) return;
   const input = document.getElementById('wkImportLink');
   const token = wkTokenFrom(input.value);
   if(wkPending && token === wkPending.token){
     const { plan, targets } = wkPending;
-    const picks = [...document.querySelectorAll('#wkImportPick input:checked')].map(c=>
+    const mode = wkPending.mode || 'dates';
+    if(mode === 'add' || mode === 'replace'){
+      const vac = impTargets().find(v=> v.id === wkPending.targetId);
+      if(!vac) return;
+      if(mode === 'replace' && sure !== true){ impReplaceWarn('wkImport', vac, ()=> wkImportSubmit(true)); return; }
+      const btn = document.getElementById('wkImportGoBtn');
+      wkImportBusy = true;
+      btn.disabled = true;
+      wkImportSay('');
+      try { await wkImportInto(plan, vac, mode); }
+      finally { wkImportBusy = false; btn.disabled = false; }
+      return;
+    }
+    const picks = mode === 'new' ? [{ isNew: true }] : [...document.querySelectorAll('#wkImportPick .wk-dates input:checked')].map(c=>
       c.dataset.k === 'new' ? { isNew: true } : targets[Number(c.dataset.k)]).filter(Boolean);
     if(!picks.length) return;
     const btn = document.getElementById('wkImportGoBtn');
@@ -86925,12 +87032,12 @@ async function wkImportSubmit(){
     const plan = wkPlanFrom(data, token);
     if(!plan){ wkImportSay('wkImportUnreadable'); return; }
     const targets = wkTargets(plan, token);
-    if(targets.length){ wkPending = { plan, token, targets }; wkRenderPick(); return; }
+    if(targets.length || impTargets().length){ wkPending = { plan, token, targets }; wkRenderPick(); return; }
     if(expVacations.some(v=> v.myStatus === 'accepted' && wkLinked(v, plan, token))){ wkImportSay('wkImportNoEdit'); return; }
     await wkImportRun(plan, token, [{ isNew: true }], []);
   } finally {
     wkImportBusy = false;
-    btn.disabled = !!wkPending && !document.querySelector('#wkImportPick input:checked');
+    btn.disabled = !!wkPending && wkPending.mode === 'dates' && !document.querySelector('#wkImportPick .wk-dates input:checked');
   }
 }
 async function wkImportRun(plan, token, picks, targets){
@@ -86947,6 +87054,25 @@ async function wkImportRun(plan, token, picks, targets){
   else { await loadActiveVacationDetails(); renderExpenditure(); }
   shareToast(t(done.refreshed ? 'wkRefreshed' : 'wkImported').replace('{name}', done.names.join(', ')));
 }
+// Added after a trip's last day, or in place of its plan: a copy made once,
+// which does not follow the link (its rows keep no Welcome Korea ids, so a
+// later paste into a linked trip leaves them alone).
+async function wkImportInto(plan, vac, mode){
+  const len = dateKeyDiffDays(plan.trip.date_start, plan.trip.date_end) + 1;
+  const stops = plan.stops.slice().sort((x, y)=> (x.day || '9999').localeCompare(y.day || '9999') || (x.sort_order || 0) - (y.sort_order || 0));
+  try {
+    document.getElementById('wkImportModal').classList.add('hidden');
+    await impIntoTrip(vac, mode, { stops, books: plan.books, start: plan.trip.date_start, len }, t('wkImported').replace('{name}', vac.name));
+  } catch(e){
+    console.error('Welcome Korea import failed:', e);
+    document.getElementById('wkImportModal').classList.remove('hidden');
+    wkImportSay('saveFailed');
+    return;
+  }
+  document.getElementById('wkImportLink').value = '';
+  wkPending = null;
+  wkRenderPick();
+}
 document.getElementById('wkImportBtn').addEventListener('click', ()=>{
   wkImportSay('');
   wkPending = null;
@@ -86957,7 +87083,7 @@ document.getElementById('wkImportBtn').addEventListener('click', ()=>{
   setTimeout(()=> input.focus(), 50);
 });
 document.getElementById('closeWkImportX').addEventListener('click', ()=> document.getElementById('wkImportModal').classList.add('hidden'));
-document.getElementById('wkImportGoBtn').addEventListener('click', wkImportSubmit);
+document.getElementById('wkImportGoBtn').addEventListener('click', ()=> wkImportSubmit());
 document.getElementById('wkImportLink').addEventListener('input', ()=>{
   wkImportSay('');
   if(wkPending){ wkPending = null; wkRenderPick(); document.getElementById('wkImportGoBtn').disabled = false; }
@@ -87235,31 +87361,32 @@ function vpRenderPick(){
   const st = vpState, box = document.getElementById('vpPick');
   if(!st || !st.entries.length){ box.classList.add('hidden'); return; }
   const need = vpDaysNeeded(st);
-  const was = box.querySelector('input[name="vpTrip"]:checked');
-  const chosen = was ? was.value : null;
+  const was = box.querySelector('input[name="vpMode"]:checked');
+  const mode = was ? was.value : (st.mode || 'new');
+  const sel = box.querySelector('.imp-target select');
+  if(sel) st.targetId = sel.value;
+  const target = st.targets.find(v=> v.id === st.targetId) || impDefaultTarget(st.targets);
+  st.targetId = target ? target.id : null;
   const start = vpNewStart();
-  const row = (val, name, sub, extra)=> `<label class="wk-pick-row tap-row"><input type="radio" name="vpTrip" value="${val}"${chosen === val ? ' checked' : ''}><span class="wk-pick-name tap-row-word">${escapeHtml(name)}</span><span class="hint">${escapeHtml(sub)}</span>${extra || ''}</label>`;
-  const part = v=>{
-    if(st.places) return t('wkPartWhole');
-    const len = dateKeyDiffDays(v.date_start, v.date_end) + 1;
-    return len >= need ? t('wkPartWhole') : tCount('vpPartFirst', len).replace('{total}', String(need));
-  };
   const newRange = tripRangeText({ date_start: start, date_end: dateKeyAddDays(start, need - 1) });
   box.innerHTML = `<div class="wk-pick-head">${escapeHtml(t('wkPickHead'))}</div>`
-    + st.targets.map((v, i)=> row(String(i), v.name, tripRangeText(v) + ' | ' + part(v))).join('')
-    + row('new', t('wkPickNew'), (st.title || t('vpImportBtn')) + ' | ' + newRange,
+    + impChoiceHtml('vp', target ? mode : 'new', target, st.targets, (st.title || t('vpImportBtn')) + ' | ' + newRange,
       `<span class="vp-new-start"><span id="vpNewStartL">${escapeHtml(t('lblNewVacationStart'))}</span><input type="date" id="vpNewStart" value="${start}" aria-labelledby="vpNewStartL"></span>`);
   box.classList.remove('hidden');
-  if(!box.querySelector('input:checked')){ const first = box.querySelector('input[value="new"]'); if(first) first.checked = true; }
   const sync = ()=>{
-    const v = box.querySelector('input[name="vpTrip"]:checked');
-    box.classList.toggle('vp-new-on', !!v && v.value === 'new');
+    const v = box.querySelector('input[name="vpMode"]:checked');
+    st.mode = v ? v.value : 'new';
+    box.classList.toggle('vp-new-on', st.mode === 'new');
+    const tg = box.querySelector('.imp-target');
+    if(tg) tg.classList.toggle('hidden', st.mode === 'new');
     document.getElementById('vpSaveBtn').disabled = !v;
   };
-  box.querySelectorAll('input[name="vpTrip"]').forEach(c=> c.addEventListener('change', sync));
+  box.querySelectorAll('input[name="vpMode"]').forEach(c=> c.addEventListener('change', sync));
   const d = document.getElementById('vpNewStart');
   d.addEventListener('change', ()=> vpRenderPick());
   d.addEventListener('click', e=> e.stopPropagation());
+  const ts = box.querySelector('.imp-target select');
+  if(ts) ts.addEventListener('change', ()=> vpRenderPick());
   sync();
 }
 function vpShow(phase){
@@ -87335,16 +87462,20 @@ async function vpSubmit(){
   vpShow('recap');
   vpMatchAll(vpState);
 }
-async function vpSave(){
+async function vpSave(sure){
   const st = vpState;
-  const sel = document.querySelector('#vpPick input[name="vpTrip"]:checked');
+  const sel = document.querySelector('#vpPick input[name="vpMode"]:checked');
   if(!st || !sel || vpBusy) return;
+  const target = sel.value === 'new' ? null : st.targets.find(v=> v.id === st.targetId);
+  if(sel.value !== 'new' && !target) return;
+  // A replace asks first, naming the trip and what goes.
+  if(sel.value === 'replace' && sure !== true){ impReplaceWarn('vp', target, ()=> vpSave(true)); return; }
   const btn = document.getElementById('vpSaveBtn');
   vpBusy = true; btn.disabled = true;
   try {
     const list = vpSaveEntries(st);
     const need = vpDaysNeeded(st);
-    let vid, start, len, name;
+    let vid, start, len, name, old = null;
     if(sel.value === 'new'){
       start = vpNewStart(); len = need;
       name = (st.title || t('vpImportBtn')).slice(0, 200);
@@ -87352,16 +87483,16 @@ async function vpSave(){
       if(error || !data) throw error || new Error('no trip');
       vid = data;
     } else {
-      const v = st.targets[Number(sel.value)];
-      if(!v) throw new Error('no trip');
-      vid = v.id; start = v.date_start; name = v.name;
-      len = dateKeyDiffDays(v.date_start, v.date_end) + 1;
+      // Add: the plan's days start after the trip's last day. Replace: on
+      // the trip's first day. The trip's end moves to cover them.
+      vid = target.id; name = target.name; len = need;
+      old = await tripOpsRead(vid);
+      const days = tripOpsDays(target, old.stops);
+      start = sel.value === 'add' ? dateKeyAddDays(days[days.length - 1] || target.date_end, 1) : target.date_start;
     }
     const per = Math.max(1, Math.ceil(list.length / len));
-    const sRes = await Promise.resolve(supabaseClient.from('trip_stops').select('day,sort_order').eq('vacation_id', vid));
-    if(sRes.error) throw sRes.error;
     const top = new Map();
-    (sRes.data || []).forEach(r=>{ const k = r.day || 'ideas'; top.set(k, Math.max(top.get(k) || 0, Number(r.sort_order) || 0)); });
+    if(old && sel.value === 'add') old.stops.forEach(r=>{ const k = r.day || 'ideas'; top.set(k, Math.max(top.get(k) || 0, Number(r.sort_order) || 0)); });
     const cols = tripHasCols();
     const now = new Date().toISOString();
     const rows = [], books = [];
@@ -87412,14 +87543,28 @@ async function vpSave(){
     }
     if(books.length){
       const { error } = await Promise.resolve(supabaseClient.from('trip_bookings').insert(books));
-      if(error) throw error;
+      if(error){ if(rows.length) await tripOpsDeleteRows(rows.map(r=> r.id), []).catch(()=>{}); throw error; }
+    }
+    let was = null;
+    if(target){
+      const end = dateKeyAddDays(start, len - 1);
+      was = { date_start: target.date_start, date_end: target.date_end };
+      const patch = sel.value === 'add' ? { date_end: end > target.date_end ? end : target.date_end } : { date_end: end };
+      const { error } = await Promise.resolve(supabaseClient.from('vacations').update(patch).eq('id', vid));
+      if(error){ await tripOpsDeleteRows(rows.map(r=> r.id), books.map(b=> b.id)).catch(()=>{}); throw error; }
     }
     closeVp();
     document.getElementById('vpLink').value = '';
-    await loadExpenditureVacations();
-    if(expActiveVacationId !== vid) await switchActiveVacation(vid);
-    else { await loadActiveVacationDetails(); renderExpenditure(); }
-    shareToast(t('vpSaved').replace('{name}', name));
+    await tripOpsOpen(vid);
+    if(sel.value === 'replace'){
+      const oldS = old.stops.map(r=> r.id), oldB = old.books.map(r=> r.id), oldP = tripOpsPhotoPaths(old.stops);
+      const newS = rows.map(r=> r.id), newB = books.map(b=> b.id);
+      tripOpsUndoable({
+        text: t('impReplaced').replace('{name}', name), stops: oldS, books: oldB, back: vid,
+        commit: async ()=>{ await tripOpsDeleteRows(oldS, oldB); tripOpsRemoveFiles(oldP); },
+        undo: async ()=>{ await tripOpsDeleteRows(newS, newB); await Promise.resolve(supabaseClient.from('vacations').update(was).eq('id', vid)); },
+      });
+    } else shareToast(t('vpSaved').replace('{name}', name));
   } catch(e){
     console.error('Video plan not saved:', e);
     vpSay(t('saveFailed'));
@@ -87458,6 +87603,738 @@ document.getElementById('vpOnceYes').addEventListener('click', ()=>{ vpOnceAsk(f
 document.getElementById('vpOnceNo').addEventListener('click', ()=>{ vpOnceAsk(false); document.getElementById('vpLink').focus(); });
 document.getElementById('vpSaveBtn').addEventListener('click', vpSave);
 document.getElementById('vpLink').addEventListener('input', ()=> vpSay(''));
+/* ---------- TRIP OPERATIONS ----------
+   His words, 16 Dec: an import can make a new trip, add its days after the
+   open trip's last day, or replace the open trip's plan (with a warning);
+   two trips can be merged (keep both and add the merged one, or keep only
+   the merged one; either trip first, or the days in an order you arrange);
+   a trip can be split in two (after a day, or by ticking stops), keeping
+   the original or replacing it. Every destructive choice warns first and
+   then still offers Undo ("even with warnings, they're still followed up by
+   an undo, no? Just in case"): the deletes wait the usual five seconds, and
+   Undo also removes what the action made.
+   Everything is copied through the app's own writes (RLS decides). A copy
+   gets new ids (an alternative points at its copied main entry) and its own
+   copies of the pictures, since removing a picture deletes its file.
+   Expenses are money already spent: a kept trip keeps them (a copy would
+   count them twice); a trip deleted by a merge hands them to the merged
+   trip, dates moved with their day; a trip replaced by a split keeps them,
+   and its members, as the first of the two. */
+var TRIP_OPS_DROP = ['id', 'vacation_id', 'created_by', 'created_at', 'updated_at'];
+async function tripOpsRead(vid){
+  const [s, b] = await Promise.all([
+    Promise.resolve(supabaseClient.from('trip_stops').select('*').eq('vacation_id', vid).order('sort_order', { ascending: true })),
+    Promise.resolve(supabaseClient.from('trip_bookings').select('*').eq('vacation_id', vid)),
+  ]);
+  if(s.error) throw s.error;
+  if(b.error) throw b.error;
+  const stops = (s.data || []).slice().sort((x, y)=> (x.day || '9999').localeCompare(y.day || '9999') || (Number(x.sort_order) || 0) - (Number(y.sort_order) || 0));
+  return { stops, books: b.data || [] };
+}
+// A trip's days: its dates, and any day a stop sits on outside them.
+function tripOpsDays(vac, stops){
+  const set = new Set();
+  if(vac && vac.date_start && vac.date_end){
+    for(let d = vac.date_start, i = 0; d <= vac.date_end && i < 400; d = dateKeyAddDays(d, 1), i++) set.add(d);
+  }
+  (stops || []).forEach(s=>{ if(s.day) set.add(s.day); });
+  return [...set].sort();
+}
+// The day a date belongs to: itself, else the last day before it, else the first.
+function tripOpsDayAt(days, key){
+  if(!days.length || !key) return 0;
+  const i = days.indexOf(key);
+  if(i >= 0) return i;
+  let at = 0;
+  days.forEach((d, k)=>{ if(d <= key) at = k; });
+  return at;
+}
+function tripOpsBkDay(b){ return String(b.starts_at || b.ends_at || '').slice(0, 10) || null; }
+function tripOpsShift(ts, n){ return ts && n ? dateKeyAddDays(String(ts).slice(0, 10), n) + String(ts).slice(10) : ts; }
+function tripOpsDayLabel(n, key){ return t('tripDayN').replace('{n}', String(n)) + (key ? ' | ' + tripRangeText({ date_start: key, date_end: key }) : ''); }
+async function tripOpsCopyPhotos(list, vid, stopId){
+  const out = [];
+  const bucket = supabaseClient.storage.from(TRIP_PHOTO_BUCKET);
+  for(const ph of list){
+    if(!ph || !ph.p || typeof bucket.copy !== 'function') continue;
+    const to = `${currentUser.id}/${vid}/${stopId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    try {
+      const { error } = await bucket.copy(ph.p, to);
+      if(error) throw error;
+      out.push({ id: tripNewId(), p: to });
+    } catch(e){ console.error('Picture not copied:', e); }
+  }
+  return out.length ? out : null;
+}
+function tripOpsPhotoPaths(stops){
+  const out = [];
+  (stops || []).forEach(s=> (Array.isArray(s.photos) ? s.photos : []).forEach(ph=>{ if(ph && ph.p) out.push(ph.p); }));
+  return out;
+}
+function tripOpsRemoveFiles(paths){
+  if(!paths.length) return;
+  try {
+    const bucket = supabaseClient.storage.from(TRIP_PHOTO_BUCKET);
+    if(typeof bucket.remove === 'function') Promise.resolve(bucket.remove(paths)).catch(()=>{});
+  } catch(e){}
+}
+async function tripOpsInsertRows(table, rows){
+  for(let i = 0; i < rows.length; i += 300){
+    const { error } = await Promise.resolve(supabaseClient.from(table).insert(rows.slice(i, i + 300)));
+    if(error) throw error;
+  }
+}
+// Copies stops and bookings into a trip. The stops come in the order they
+// should keep on their new days; o.dayOf(stop) is the new day (null = the
+// ideas), o.shift(booking) the days a booking moves, o.base the highest
+// sort_order already on a day.
+async function tripOpsInsert(vid, stops, books, o){
+  const newOf = new Map(), byOld = new Map();
+  stops.forEach(s=>{ const n = tripNewId(); newOf.set(s, n); if(s.id) byOld.set(s.id, n); });
+  const counter = new Map(o.base || []);
+  const rows = [];
+  for(const s of stops){
+    const r = Object.assign({}, s);
+    TRIP_OPS_DROP.forEach(k=> delete r[k]);
+    r.id = newOf.get(s);
+    r.vacation_id = vid;
+    r.day = o.dayOf(s);
+    if('alt_of' in r) r.alt_of = s.alt_of ? byOld.get(s.alt_of) || null : null;
+    if(!o.keepImport && 'import_id' in r) r.import_id = null;
+    const k = r.day || '';
+    const n = (counter.get(k) || 0) + 1;
+    counter.set(k, n);
+    r.sort_order = n;
+    if('photos' in r) r.photos = Array.isArray(s.photos) && s.photos.length ? await tripOpsCopyPhotos(s.photos, vid, r.id) : null;
+    rows.push(r);
+  }
+  const brows = books.map(b=>{
+    const r = Object.assign({}, b);
+    TRIP_OPS_DROP.forEach(k=> delete r[k]);
+    const n = o.shift ? o.shift(b) : 0;
+    r.id = tripNewId();
+    r.vacation_id = vid;
+    r.starts_at = tripOpsShift(b.starts_at, n);
+    r.ends_at = tripOpsShift(b.ends_at, n);
+    if(!o.keepImport && 'import_id' in r) r.import_id = null;
+    return r;
+  });
+  const res = { stopIds: rows.map(r=> r.id), bookIds: brows.map(r=> r.id), byOld, paths: tripOpsPhotoPaths(rows) };
+  try {
+    // An alternative goes in after the entry it points at.
+    await tripOpsInsertRows('trip_stops', rows.filter(r=> !r.alt_of).concat(rows.filter(r=> r.alt_of)));
+    await tripOpsInsertRows('trip_bookings', brows);
+  } catch(e){
+    await tripOpsDeleteRows(res.stopIds, res.bookIds).catch(()=>{});
+    tripOpsRemoveFiles(res.paths);
+    throw e;
+  }
+  return res;
+}
+async function tripOpsDeleteRows(stopIds, bookIds){
+  for(let i = 0; i < stopIds.length; i += 200){
+    const { error } = await Promise.resolve(supabaseClient.from('trip_stops').delete().in('id', stopIds.slice(i, i + 200)));
+    if(error) throw error;
+  }
+  for(let i = 0; i < bookIds.length; i += 200){
+    const { error } = await Promise.resolve(supabaseClient.from('trip_bookings').delete().in('id', bookIds.slice(i, i + 200)));
+    if(error) throw error;
+  }
+}
+// A new trip with the details of `from` that create_vacation does not take.
+// The cover only when `from` is going away (a cover changed on one trip
+// deletes its file).
+async function tripOpsCreate(from, name, start, end, withCover){
+  const { data, error } = await supabaseClient.rpc('create_vacation', { p_name: String(name).slice(0, 200), p_date_start: start, p_date_end: end, p_currency: from.currency || 'KRW' });
+  if(error || !data) throw error || new Error('no trip');
+  const extra = {};
+  ['destination', 'time_zone', 'dest_place_id', 'dest_lat', 'dest_lng', 'dest_coords_at'].forEach(k=>{ if(from[k] != null) extra[k] = from[k]; });
+  if(withCover && from.cover_url) extra.cover_url = from.cover_url;
+  if(Object.keys(extra).length){
+    const { error: e2 } = await Promise.resolve(supabaseClient.from('vacations').update(extra).eq('id', data));
+    if(e2) console.error('Trip details refused:', e2);
+  }
+  return data;
+}
+// Deletes a trip (the database takes its rows with it; the guest store does
+// not, so it is told) and the files of its pictures.
+async function tripOpsDropTrip(vid){
+  let paths = [];
+  try { paths = tripOpsPhotoPaths((await tripOpsRead(vid)).stops); } catch(e){}
+  if(guestMode){
+    for(const tb of ['trip_stops', 'trip_bookings', 'expenses', 'vacation_members']) await Promise.resolve(supabaseClient.from(tb).delete().eq('vacation_id', vid));
+  }
+  const { error } = await Promise.resolve(supabaseClient.from('vacations').delete().eq('id', vid));
+  if(error) throw error;
+  tripOpsRemoveFiles(paths);
+  if(expActiveVacationId === vid){ expActiveVacationId = null; localStorage.removeItem('expActiveVacationId'); }
+}
+async function tripOpsOpen(vid){
+  await loadExpenditureVacations();
+  if(vid && expVacations.some(v=> v.id === vid) && expActiveVacationId !== vid) await switchActiveVacation(vid);
+  else { await loadActiveVacationDetails(); renderExpenditure(); }
+}
+// The trip's deletes wait behind the site's Undo. hide() keeps what is
+// going away off the screen (also across a reload, undoReapplyPending);
+// undo() takes back what the action made, then `back` is opened.
+function tripOpsUndoable({ text, trips, stops, books, commit, undo, back }){
+  const ts = new Set(trips || []), ss = new Set(stops || []), bs = new Set(books || []);
+  deleteWithUndo({
+    text,
+    hide: ()=>{
+      if(ts.size) expVacations = expVacations.filter(v=> !ts.has(v.id));
+      if(ss.size) tripStops = tripStops.filter(s=> !ss.has(s.id));
+      if(bs.size) tripBookings = tripBookings.filter(b=> !bs.has(b.id));
+    },
+    restore: ()=>{
+      (async ()=>{
+        try { await undo(); } catch(e){ console.error('Undo failed:', e); alert(t('saveFailed')); }
+        await tripOpsOpen(back);
+      })();
+    },
+    commit: async ()=>{
+      try { await commit(); } catch(e){ console.error('Trip change not finished:', e); alert(t('saveFailed')); }
+    },
+    render: ()=>{ renderExpenditure(); },
+  });
+}
+// Trips an import can add to or replace.
+function impTargets(){
+  return expVacations.filter(v=> v.myStatus === 'accepted' && tripCanEdit(v) && !v.archived).sort((a, b)=> String(a.date_start).localeCompare(String(b.date_start)));
+}
+function impDefaultTarget(list){ const a = activeVacation(); return a && list.includes(a) ? a : list[0] || null; }
+// The choice rows of an import window: a new trip, add to a trip, replace a
+// trip's plan, and a picker of the trip when there is more than one.
+function impChoiceHtml(pfx, mode, target, list, newSub, newExtra, extraRows){
+  const row = (val, name, sub, extra)=> `<label class="wk-pick-row tap-row"><input type="radio" name="${pfx}Mode" value="${val}"${mode === val ? ' checked' : ''}><span class="wk-pick-name tap-row-word">${escapeHtml(name)}</span><span class="hint">${escapeHtml(sub)}</span>${extra || ''}</label>`;
+  let html = (extraRows || '') + row('new', t('wkPickNew'), newSub, newExtra);
+  if(target){
+    const len = target.date_start && target.date_end ? dateKeyDiffDays(target.date_start, target.date_end) + 1 : 0;
+    html += row('add', t('impAddTo').replace('{name}', target.name), t('impAddSub').replace('{n}', String(len)))
+      + row('replace', t('impReplace').replace('{name}', target.name), tripRangeText(target));
+    if(list.length > 1){
+      html += `<label class="imp-target${mode === 'add' || mode === 'replace' ? '' : ' hidden'}"><span>${escapeHtml(t('impTrip'))}</span><select id="${pfx}Target">`
+        + list.map(v=> `<option value="${escapeHtml(v.id)}"${v === target ? ' selected' : ''}>${escapeHtml(v.name)}</option>`).join('') + '</select></label>';
+    }
+  }
+  return html;
+}
+// The warning before a replace or a delete: a question, what goes, a red
+// confirm and a Cancel. onYes runs only from the red button.
+function tripOpsWarn(pfx, q, more, yesLabel, onYes){
+  const box = document.getElementById(pfx + 'Warn');
+  const acts = document.getElementById(pfx + 'Actions');
+  if(!q){ box.classList.add('hidden'); if(acts) acts.classList.remove('hidden'); return; }
+  document.getElementById(pfx + 'WarnQ').textContent = q;
+  const m = document.getElementById(pfx + 'WarnMore');
+  m.innerHTML = (Array.isArray(more) ? more : [more]).filter(Boolean).map(x=> `<span>${escapeHtml(x)}</span>`).join(' ');
+  const no = document.getElementById(pfx + 'WarnNo'), yes = document.getElementById(pfx + 'WarnYes');
+  no.textContent = t('cancelBtn');
+  yes.textContent = yesLabel;
+  no.onclick = ()=> tripOpsWarn(pfx, null);
+  yes.onclick = ()=>{ tripOpsWarn(pfx, null); onYes(); };
+  box.classList.remove('hidden');
+  if(acts) acts.classList.add('hidden');
+  setTimeout(()=> no.focus(), 30);
+}
+function tripOpsLossText(nStops, nBooks){
+  return t('impReplaceMore').replace('{stops}', tCount('tripOpsStops', nStops)).replace('{books}', tCount('tripOpsBooks', nBooks));
+}
+// Adds a plan's rows to a trip after its last day, or puts them in place of
+// its plan. plan = { stops (day keys or null), books, start, len }. The
+// trip's end moves to cover the new days. A replace keeps the trip's start.
+async function impIntoTrip(vac, mode, plan, label){
+  const cur = await tripOpsRead(vac.id);
+  const days = tripOpsDays(vac, cur.stops);
+  const start = mode === 'add' ? dateKeyAddDays(days[days.length - 1] || vac.date_end, 1) : vac.date_start;
+  const delta = dateKeyDiffDays(plan.start, start);
+  const base = new Map();
+  if(mode === 'add') cur.stops.forEach(s=>{ const k = s.day || ''; base.set(k, Math.max(base.get(k) || 0, Number(s.sort_order) || 0)); });
+  const ins = await tripOpsInsert(vac.id, plan.stops, plan.books, {
+    dayOf: s=> s.day ? dateKeyAddDays(s.day, delta) : null, shift: ()=> delta, base, keepImport: false,
+  });
+  const end = dateKeyAddDays(start, Math.max(1, plan.len) - 1);
+  const was = { date_start: vac.date_start, date_end: vac.date_end };
+  const patch = mode === 'add' ? { date_end: end > vac.date_end ? end : vac.date_end } : { date_end: end };
+  const { error } = await Promise.resolve(supabaseClient.from('vacations').update(patch).eq('id', vac.id));
+  if(error){ await tripOpsDeleteRows(ins.stopIds, ins.bookIds).catch(()=>{}); throw error; }
+  await tripOpsOpen(vac.id);
+  if(mode === 'add'){ shareToast(label); return; }
+  const oldStops = cur.stops.map(s=> s.id), oldBooks = cur.books.map(b=> b.id);
+  const oldPaths = tripOpsPhotoPaths(cur.stops);
+  tripOpsUndoable({
+    text: t('impReplaced').replace('{name}', vac.name), stops: oldStops, books: oldBooks, back: vac.id,
+    commit: async ()=>{ await tripOpsDeleteRows(oldStops, oldBooks); tripOpsRemoveFiles(oldPaths); },
+    undo: async ()=>{
+      await tripOpsDeleteRows(ins.stopIds, ins.bookIds);
+      tripOpsRemoveFiles(ins.paths);
+      await Promise.resolve(supabaseClient.from('vacations').update(was).eq('id', vac.id));
+    },
+  });
+}
+// How much a replace removes, for its warning.
+async function impReplaceWarn(pfx, vac, onYes){
+  let cur;
+  try { cur = await tripOpsRead(vac.id); } catch(e){ cur = { stops: [], books: [] }; }
+  if(!cur.stops.length && !cur.books.length){ onYes(); return; }
+  tripOpsWarn(pfx, t('impReplaceQ').replace('{name}', vac.name), tripOpsLossText(cur.stops.length, cur.books.length), t('impReplaceBtn'), onYes);
+}
+
+/* ---- Merge and split window ---- */
+var tripOps = null;
+function tripOpsOthers(vac){ return expVacations.filter(v=> v.id !== vac.id && v.myStatus === 'accepted' && tripCanEdit(v) && !v.archived); }
+function tripOpsIsOwner(v){ return !!v && (guestMode || v.myRole === 'owner'); }
+async function openTripOps(op){
+  const vac = activeVacation();
+  if(!vac || !tripCanEdit(vac)) return;
+  tripOps = { op: op || 'merge', vac, data: {}, otherId: null, order: 'a', list: null, keep: 'both', name: '', start: '', startTouched: false,
+    split: { how: 'after', after: 1, picked: new Set(), names: [vac.name + ' (1)', vac.name + ' (2)'], keep: 'keep', page: 1 } };
+  const others = tripOpsOthers(vac);
+  if(others.length) tripOps.otherId = others[0].id;
+  document.getElementById('hTripOps').textContent = t('tripOpsBtn');
+  document.getElementById('tripOpsMergeTab').textContent = t('tripOpsMerge');
+  document.getElementById('tripOpsSplitTab').textContent = t('tripOpsSplit');
+  document.getElementById('tripOpsCancel').textContent = t('cancelBtn');
+  document.getElementById('tripOpsMsg').classList.add('hidden');
+  tripOpsWarn('tripOps', null);
+  document.getElementById('tripOpsModal').classList.remove('hidden');
+  tripOpsRender();
+  await tripOpsLoad();
+}
+function closeTripOps(){
+  document.getElementById('tripOpsModal').classList.add('hidden');
+  tripOpsWarn('tripOps', null);
+  tripOps = null;
+}
+async function tripOpsLoad(){
+  const st = tripOps;
+  if(!st) return;
+  const want = [st.vac.id, st.otherId].filter(id=> id && !st.data[id]);
+  if(!want.length){ tripOpsRender(); return; }
+  try {
+    const got = await Promise.all(want.map(id=> tripOpsRead(id)));
+    want.forEach((id, i)=>{ st.data[id] = got[i]; });
+  } catch(e){
+    console.error('Trip did not load:', e);
+    want.forEach(id=>{ st.data[id] = { stops: [], books: [], failed: true }; });
+  }
+  if(tripOps !== st) return;
+  tripOpsRender();
+}
+function tripOpsOther(){ return tripOps && tripOps.otherId ? expVacations.find(v=> v.id === tripOps.otherId) || null : null; }
+// Both trips' days, each tagged with its trip (0 = this trip, 1 = the other).
+function tripOpsMergeDays(){
+  const st = tripOps, a = st.vac, b = tripOpsOther();
+  const da = tripOpsDays(a, (st.data[a.id] || {}).stops), db = b ? tripOpsDays(b, (st.data[b.id] || {}).stops) : [];
+  return { a: da.map((d, i)=> ({ t: 0, day: d, n: i + 1 })), b: db.map((d, i)=> ({ t: 1, day: d, n: i + 1 })) };
+}
+function tripOpsMergeList(){
+  const st = tripOps, all = tripOpsMergeDays();
+  if(st.order === 'manual'){
+    if(!st.list) st.list = all.a.concat(all.b);
+    return st.list;
+  }
+  return st.order === 'b' ? all.b.concat(all.a) : all.a.concat(all.b);
+}
+function tripOpsDefaultStart(list){
+  const st = tripOps, first = list[0];
+  const v = first ? (first.t ? tripOpsOther() : st.vac) : st.vac;
+  return (v && v.date_start) || todayStr();
+}
+function tripOpsSkel(){ return '<div class="trip-ops-skel">' + Array.from({ length: 4 }, ()=> '<span class="skel-bar"></span>').join('') + '</div>'; }
+function tripOpsRadio(name, val, on, label, sub){
+  return `<label class="wk-pick-row tap-row"><input type="radio" name="${name}" value="${val}"${on ? ' checked' : ''}><span class="wk-pick-name tap-row-word">${escapeHtml(label)}</span>${sub ? `<span class="hint">${escapeHtml(sub)}</span>` : ''}</label>`;
+}
+function tripOpsRender(){
+  const st = tripOps;
+  if(!st) return;
+  document.querySelectorAll('#tripOpsTabs button').forEach(b=> b.classList.toggle('active', b.dataset.op === st.op));
+  const body = document.getElementById('tripOpsBody');
+  const go = document.getElementById('tripOpsGo');
+  go.textContent = t(st.op === 'merge' ? 'tripOpsMerge' : 'tripOpsSplit');
+  if(st.op === 'merge') body.innerHTML = tripOpsMergeHtml();
+  else body.innerHTML = tripOpsSplitHtml();
+  tripOpsWire();
+  tripOpsSync();
+}
+function tripOpsMergeHtml(){
+  const st = tripOps, a = st.vac, others = tripOpsOthers(a);
+  if(!others.length) return `<p class="hint">${escapeHtml(t('tripMergeNone'))}</p>`;
+  const b = tripOpsOther();
+  let html = `<div class="field wide"><label for="tripOpsOther">${escapeHtml(t('tripMergeWith'))}</label><select id="tripOpsOther">`
+    + others.map(v=> `<option value="${escapeHtml(v.id)}"${v.id === st.otherId ? ' selected' : ''}>${escapeHtml(v.name)} | ${escapeHtml(tripRangeText(v))}</option>`).join('') + '</select></div>';
+  if(!st.data[a.id] || !b || !st.data[b.id]) return html + tripOpsSkel();
+  const list = tripOpsMergeList();
+  if(!st.startTouched) st.start = tripOpsDefaultStart(list);
+  if(!st.name) st.name = (a.name + ' + ' + b.name).slice(0, 200);
+  html += `<div class="trip-ops-sec"><div class="wk-pick-head">${escapeHtml(t('tripMergeOrder'))}</div><div class="wk-pick">`
+    + tripOpsRadio('tripOpsOrder', 'a', st.order === 'a', t('tripMergeFirst').replace('{name}', a.name))
+    + tripOpsRadio('tripOpsOrder', 'b', st.order === 'b', t('tripMergeFirst').replace('{name}', b.name))
+    + tripOpsRadio('tripOpsOrder', 'manual', st.order === 'manual', t('tripMergeManual')) + '</div>';
+  if(st.order === 'manual'){
+    const tip = escapeHtml(t('noteDragTip'));
+    html += '<div class="trip-ops-days" id="tripOpsDays">' + list.map((d, i)=>{
+      const v = d.t ? b : a;
+      return `<div class="trip-ops-day${d.t ? ' is-b' : ''}" data-i="${i}"><button type="button" class="trip-ops-grip" title="${tip}" aria-label="${tip}">${ICON.grip(14)}</button><span class="trip-ops-num">${escapeHtml(t('tripDayN').replace('{n}', String(i + 1)))}</span><span class="trip-ops-src">${escapeHtml(t('tripMergeDayOf').replace('{name}', v.name).replace('{n}', String(d.n)))}</span><span class="hint">${escapeHtml(tripRangeText({ date_start: dateKeyAddDays(st.start, i), date_end: dateKeyAddDays(st.start, i) }))}</span></div>`;
+    }).join('') + '</div>';
+  }
+  html += '</div>';
+  html += `<div class="log-form trip-ops-sec"><div class="field wide"><label for="tripOpsName" class="req">${escapeHtml(t('tripMergeName'))}</label><input type="text" id="tripOpsName" maxlength="200" aria-required="true" value="${escapeHtml(st.name)}"></div>`
+    + `<div class="field"><label for="tripOpsStart" class="req">${escapeHtml(t('lblNewVacationStart'))}</label><input type="date" id="tripOpsStart" aria-required="true" value="${escapeHtml(st.start)}"></div></div>`;
+  const canOnly = tripOpsIsOwner(a) && tripOpsIsOwner(b);
+  if(!canOnly) st.keep = 'both';
+  html += '<div class="wk-pick trip-ops-sec">' + tripOpsRadio('tripOpsKeep', 'both', st.keep === 'both', t('tripMergeKeepBoth'))
+    + (canOnly ? tripOpsRadio('tripOpsKeep', 'only', st.keep === 'only', t('tripMergeOnly')) : '') + '</div>';
+  return html;
+}
+// Everything that can be ticked over to the second trip: each day's stops,
+// the ideas, the bookings. A long trip pages.
+function tripOpsSplitItems(){
+  const st = tripOps, d = st.data[st.vac.id];
+  if(!d) return [];
+  const days = tripOpsDays(st.vac, d.stops);
+  const out = [];
+  days.forEach((day, i)=> d.stops.filter(s=> s.day === day).forEach(s=> out.push({ g: tripOpsDayLabel(i + 1, day), id: s.id, title: s.title })));
+  d.stops.filter(s=> !s.day).forEach(s=> out.push({ g: t('tripIdeas'), id: s.id, title: s.title }));
+  d.books.slice().sort((x, y)=> String(x.starts_at || '').localeCompare(String(y.starts_at || ''))).forEach(b=> out.push({ g: t('travelSubBookings'), id: b.id, title: b.title }));
+  return out;
+}
+function tripOpsSplitHtml(){
+  const st = tripOps, sp = st.split, vac = st.vac, d = st.data[vac.id];
+  if(!d) return tripOpsSkel();
+  const days = tripOpsDays(vac, d.stops);
+  if(days.length < 2) sp.how = 'pick';
+  sp.after = Math.min(Math.max(1, sp.after), Math.max(1, days.length - 1));
+  let html = `<div class="wk-pick-head">${escapeHtml(t('tripSplitHow'))}</div><div class="wk-pick">`
+    + (days.length >= 2 ? tripOpsRadio('tripOpsHow', 'after', sp.how === 'after', t('tripSplitAfter')) : '')
+    + tripOpsRadio('tripOpsHow', 'pick', sp.how === 'pick', t('tripSplitPick')) + '</div>';
+  if(sp.how === 'after'){
+    html += `<div class="log-form trip-ops-sec"><div class="field wide"><label for="tripOpsAfter">${escapeHtml(t('tripSplitAfterLbl'))}</label><select id="tripOpsAfter">`
+      + days.slice(0, -1).map((day, i)=> `<option value="${i + 1}"${sp.after === i + 1 ? ' selected' : ''}>${escapeHtml(tripOpsDayLabel(i + 1, day))}</option>`).join('') + '</select></div></div>';
+  } else {
+    const items = tripOpsSplitItems();
+    const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+    sp.page = Math.min(Math.max(1, sp.page), pages);
+    const shown = items.slice((sp.page - 1) * PAGE_SIZE, sp.page * PAGE_SIZE);
+    let lastG = null;
+    html += `<div class="trip-ops-sec" id="tripOpsPickList"><div class="wk-pick-head">${escapeHtml(t('tripSplitPickHead').replace('{name}', sp.names[1] || t('tripSplitName2')))}</div>`
+      + shown.map(it=>{
+        const head = it.g !== lastG ? `<div class="trip-ops-pick-h">${escapeHtml(it.g)}</div>` : '';
+        lastG = it.g;
+        return head + `<label class="trip-ops-pick tap-row"><input type="checkbox" data-id="${escapeHtml(it.id)}"${sp.picked.has(it.id) ? ' checked' : ''}><span class="tap-row-word">${escapeHtml(it.title)}</span></label>`;
+      }).join('') + '<div class="pagination" id="tripOpsPager"></div></div>';
+  }
+  html += `<div class="log-form trip-ops-sec"><div class="field"><label for="tripOpsName1" class="req">${escapeHtml(t('tripSplitName1'))}</label><input type="text" id="tripOpsName1" maxlength="200" aria-required="true" value="${escapeHtml(sp.names[0])}"></div>`
+    + `<div class="field"><label for="tripOpsName2" class="req">${escapeHtml(t('tripSplitName2'))}</label><input type="text" id="tripOpsName2" maxlength="200" aria-required="true" value="${escapeHtml(sp.names[1])}"></div></div>`;
+  html += '<div class="wk-pick trip-ops-sec">' + tripOpsRadio('tripOpsKeep', 'keep', sp.keep === 'keep', t('tripSplitKeep'))
+    + tripOpsRadio('tripOpsKeep', 'replace', sp.keep === 'replace', t('tripSplitReplace')) + '</div>';
+  return html;
+}
+function tripOpsWire(){
+  const st = tripOps;
+  const on = (id, ev, fn)=>{ const el = document.getElementById(id); if(el) el.addEventListener(ev, fn); };
+  on('tripOpsOther', 'change', e=>{ st.otherId = e.target.value; st.list = null; st.name = ''; tripOpsRender(); tripOpsLoad(); });
+  document.querySelectorAll('input[name="tripOpsOrder"]').forEach(r=> r.addEventListener('change', ()=>{ st.order = r.value; tripOpsRender(); }));
+  document.querySelectorAll('input[name="tripOpsKeep"]').forEach(r=> r.addEventListener('change', ()=>{ if(st.op === 'merge') st.keep = r.value; else st.split.keep = r.value; tripOpsSync(); }));
+  document.querySelectorAll('input[name="tripOpsHow"]').forEach(r=> r.addEventListener('change', ()=>{ st.split.how = r.value; tripOpsRender(); }));
+  on('tripOpsName', 'input', e=>{ st.name = e.target.value; tripOpsSync(); });
+  on('tripOpsStart', 'change', e=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){ st.start = e.target.value; st.startTouched = true; } tripOpsRender(); });
+  on('tripOpsAfter', 'change', e=>{ st.split.after = Number(e.target.value) || 1; });
+  on('tripOpsName1', 'input', e=>{ st.split.names[0] = e.target.value; tripOpsSync(); });
+  on('tripOpsName2', 'input', e=>{
+    st.split.names[1] = e.target.value;
+    const h = document.querySelector('#tripOpsPickList .wk-pick-head');
+    if(h) h.textContent = t('tripSplitPickHead').replace('{name}', e.target.value || t('tripSplitName2'));
+    tripOpsSync();
+  });
+  document.querySelectorAll('#tripOpsPickList input[type="checkbox"]').forEach(c=> c.addEventListener('change', ()=>{
+    if(c.checked) st.split.picked.add(c.dataset.id); else st.split.picked.delete(c.dataset.id);
+    tripOpsSync();
+  }));
+  const pager = document.getElementById('tripOpsPager');
+  if(pager){
+    const total = Math.max(1, Math.ceil(tripOpsSplitItems().length / PAGE_SIZE));
+    renderPaginationBar(pager, st.split.page, total, p=>{ st.split.page = p; tripOpsRender(); });
+  }
+  tripOpsWireDays();
+}
+// The Merge / Split button says whether it can run.
+function tripOpsSync(){
+  const st = tripOps;
+  if(!st) return;
+  const go = document.getElementById('tripOpsGo');
+  let ok;
+  if(st.op === 'merge'){
+    const b = tripOpsOther();
+    ok = !!b && !!st.data[st.vac.id] && !!st.data[b.id] && !!String(st.name).trim() && /^\d{4}-\d{2}-\d{2}$/.test(st.start);
+  } else {
+    const sp = st.split, d = st.data[st.vac.id];
+    ok = !!d && sp.names.every(n=> String(n).trim());
+    if(ok && sp.how === 'pick'){
+      const total = d.stops.length + d.books.length;
+      const n = [...sp.picked].filter(id=> d.stops.some(s=> s.id === id) || d.books.some(b=> b.id === id)).length;
+      ok = n > 0 && n < total;
+    }
+  }
+  go.disabled = !ok;
+}
+// Arranging the days: the six-dot grip with a mouse, a long press on touch
+// (a move before the hold is a scroll), the arrow keys on the grip.
+var tripOpsDrag = null;
+function tripOpsDragBegin(row, touch){
+  if(tripOpsDrag || !row) return;
+  tripOpsDrag = { row, list: row.parentNode, touch };
+  row.classList.add('dragging');
+  document.body.classList.add('trip-ops-dragging');
+}
+function tripOpsDragMove(y){
+  const d = tripOpsDrag;
+  if(!d) return;
+  let sib;
+  while((sib = d.row.previousElementSibling) && y < sib.getBoundingClientRect().top + sib.offsetHeight / 2) d.list.insertBefore(d.row, sib);
+  while((sib = d.row.nextElementSibling) && y > sib.getBoundingClientRect().top + sib.offsetHeight / 2) d.list.insertBefore(sib, d.row);
+}
+function tripOpsDragEnd(){
+  const d = tripOpsDrag;
+  if(!d) return;
+  tripOpsDrag = null;
+  d.row.classList.remove('dragging');
+  document.body.classList.remove('trip-ops-dragging');
+  tripOpsTakeOrder(d.list);
+}
+function tripOpsTakeOrder(listEl){
+  if(!tripOps || !tripOps.list) return;
+  const old = tripOps.list;
+  tripOps.list = [...listEl.children].map(r=> old[Number(r.dataset.i)]).filter(Boolean);
+  tripOpsRender();
+}
+function tripOpsWireDays(){
+  const listEl = document.getElementById('tripOpsDays');
+  if(!listEl) return;
+  listEl.querySelectorAll('.trip-ops-grip').forEach(g=>{
+    g.addEventListener('pointerdown', e=>{
+      if(e.pointerType === 'touch' || e.button !== 0) return;
+      e.preventDefault();
+      tripOpsDragBegin(g.closest('.trip-ops-day'), false);
+    });
+    g.addEventListener('keydown', e=>{
+      if(e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const row = g.closest('.trip-ops-day');
+      const i = Number(row.dataset.i), j = i + (e.key === 'ArrowUp' ? -1 : 1);
+      const l = tripOps.list;
+      if(j < 0 || j >= l.length) return;
+      [l[i], l[j]] = [l[j], l[i]];
+      tripOpsRender();
+      const again = document.querySelector(`#tripOpsDays .trip-ops-day[data-i="${j}"] .trip-ops-grip`);
+      if(again) again.focus();
+    });
+  });
+  let hold = null;
+  listEl.addEventListener('touchstart', e=>{
+    if(hold){ clearTimeout(hold.timer); hold = null; }
+    if(e.touches.length !== 1 || tripOpsDrag) return;
+    const t0 = e.touches[0], row = e.target.closest('.trip-ops-day');
+    if(!row) return;
+    hold = { x: t0.clientX, y: t0.clientY, timer: setTimeout(()=>{
+      hold = null;
+      if(!row.isConnected) return;
+      tripOpsDragBegin(row, true);
+      try { if(navigator.vibrate) navigator.vibrate(8); } catch(err){}
+    }, LIFT_HOLD_MS) };
+  }, { passive: true });
+  listEl.addEventListener('touchmove', e=>{
+    const t0 = e.touches[0];
+    if(!t0) return;
+    if(hold){
+      if(Math.hypot(t0.clientX - hold.x, t0.clientY - hold.y) >= LIFT_SLOP_PX){ clearTimeout(hold.timer); hold = null; }
+      return;
+    }
+    if(!tripOpsDrag || !tripOpsDrag.touch) return;
+    e.preventDefault();
+    tripOpsDragMove(t0.clientY);
+  }, { passive: false });
+  const end = ()=>{ if(hold){ clearTimeout(hold.timer); hold = null; } if(tripOpsDrag && tripOpsDrag.touch) tripOpsDragEnd(); };
+  listEl.addEventListener('touchend', end);
+  listEl.addEventListener('touchcancel', end);
+  listEl.addEventListener('contextmenu', e=>{ if(hold || tripOpsDrag) e.preventDefault(); });
+}
+document.addEventListener('pointermove', e=>{ if(tripOpsDrag && !tripOpsDrag.touch) tripOpsDragMove(e.clientY); });
+document.addEventListener('pointerup', ()=>{ if(tripOpsDrag && !tripOpsDrag.touch) tripOpsDragEnd(); });
+function tripOpsSay(key){
+  const m = document.getElementById('tripOpsMsg');
+  m.textContent = key ? t(key) : '';
+  m.style.color = 'var(--seal)';
+  m.classList.toggle('hidden', !key);
+}
+var tripOpsBusy = false;
+async function tripOpsGo(){
+  const st = tripOps;
+  if(!st || tripOpsBusy) return;
+  if(st.op === 'merge'){
+    if(st.keep !== 'only'){ tripOpsExec(tripMergeRun); return; }
+    const b = tripOpsOther();
+    const more = [t('tripMergeMore')];
+    try {
+      const { data } = await Promise.resolve(supabaseClient.from('vacation_members').select('*').in('vacation_id', [st.vac.id, b.id]));
+      [st.vac, b].forEach(v=>{
+        const others = (data || []).filter(m=> m.vacation_id === v.id && m.status === 'accepted' && m.user_id !== currentUser.id).map(m=> nameFor(m.user_id));
+        if(others.length) more.push(t('tripMergeShared').replace('{name}', v.name).replace('{names}', others.join(', ')));
+      });
+    } catch(e){}
+    tripOpsWarn('tripOps', t('tripMergeQ').replace('{a}', st.vac.name).replace('{b}', b.name), more, t('tripMergeDel'), ()=> tripOpsExec(tripMergeRun));
+    return;
+  }
+  const sp = st.split;
+  if(sp.keep !== 'replace'){ tripOpsExec(tripSplitRun); return; }
+  const a = sp.names[0].trim(), b = sp.names[1].trim();
+  tripOpsWarn('tripOps', t('tripSplitQ').replace('{name}', st.vac.name),
+    [t('tripSplitMore').replace('{name}', st.vac.name).replace('{a}', a).replace('{b}', b), t('tripSplitStay').replace('{a}', a)],
+    t('tripOpsSplit'), ()=> tripOpsExec(tripSplitRun));
+}
+async function tripOpsExec(fn){
+  const st = tripOps;
+  if(!st || tripOpsBusy) return;
+  tripOpsBusy = true;
+  const go = document.getElementById('tripOpsGo');
+  go.disabled = true;
+  tripOpsSay('');
+  try {
+    undoFlush();
+    await fn(st);
+    closeTripOps();
+  } catch(e){
+    console.error('Trip change failed:', e);
+    tripOpsSay('saveFailed');
+  } finally {
+    tripOpsBusy = false;
+    if(tripOps) tripOpsSync();
+  }
+}
+async function tripMergeRun(st){
+  const A = st.vac, B = tripOpsOther();
+  const src = [st.data[A.id], st.data[B.id]];
+  const tripOf = k=> k ? B : A;
+  const days = [tripOpsDays(A, src[0].stops), tripOpsDays(B, src[1].stops)];
+  const list = tripOpsMergeList();
+  const start = st.start;
+  const map = new Map();
+  list.forEach((d, i)=> map.set(d.t + '|' + d.day, dateKeyAddDays(start, i)));
+  const deltaOf = (k, key)=>{
+    const ds = days[k];
+    if(!ds.length) return 0;
+    const old = ds[tripOpsDayAt(ds, key)];
+    const nu = map.get(k + '|' + old);
+    return nu ? dateKeyDiffDays(old, nu) : 0;
+  };
+  const tag = new Map();
+  src[0].stops.forEach(s=> tag.set(s, 0));
+  src[1].stops.forEach(s=> tag.set(s, 1));
+  src[0].books.forEach(b=> tag.set(b, 0));
+  src[1].books.forEach(b=> tag.set(b, 1));
+  // Ideas: the first trip's, then the second's.
+  const firstT = list.length ? list[0].t : 0;
+  const stops = src[firstT].stops.concat(src[1 - firstT].stops);
+  const only = st.keep === 'only';
+  const vid = await tripOpsCreate(tripOf(firstT), st.name.trim(), start, dateKeyAddDays(start, Math.max(1, list.length) - 1), only);
+  let ins;
+  try {
+    ins = await tripOpsInsert(vid, stops, src[0].books.concat(src[1].books), {
+      dayOf: s=> s.day ? map.get(tag.get(s) + '|' + s.day) || null : null,
+      shift: b=>{ const k = tripOpsBkDay(b); return k ? deltaOf(tag.get(b), k) : 0; },
+    });
+  } catch(e){ await tripOpsDropTrip(vid).catch(()=>{}); throw e; }
+  await tripOpsOpen(vid);
+  if(!only){ shareToast(t('tripMerged').replace('{name}', st.name.trim())); return; }
+  const gone = [A, B];
+  tripOpsUndoable({
+    text: t('tripMerged').replace('{name}', st.name.trim()), trips: gone.map(v=> v.id), back: A.id,
+    commit: async ()=>{
+      // The expenses go to the merged trip, each on its day's new date and
+      // pointing at the copy of its stop.
+      const { data, error } = await Promise.resolve(supabaseClient.from('expenses').select('*').in('vacation_id', gone.map(v=> v.id)));
+      if(error) throw error;
+      for(const ex of data || []){
+        const k = ex.vacation_id === A.id ? 0 : 1;
+        const patch = { vacation_id: vid, date: ex.date ? dateKeyAddDays(ex.date, deltaOf(k, ex.date)) : ex.date };
+        if('trip_stop_id' in ex) patch.trip_stop_id = ex.trip_stop_id ? ins.byOld.get(ex.trip_stop_id) || null : null;
+        const { error: e2 } = await Promise.resolve(supabaseClient.from('expenses').update(patch).eq('id', ex.id));
+        if(e2) throw e2;
+      }
+      for(const v of gone){ await tripOpsDropTrip(v.id); expForgetMutedFor(v.id); }
+    },
+    undo: ()=> tripOpsDropTrip(vid),
+  });
+}
+async function tripSplitRun(st){
+  const vac = st.vac, sp = st.split, d = st.data[vac.id];
+  const days = tripOpsDays(vac, d.stops);
+  let partS, partB;
+  if(sp.how === 'after'){
+    const cut = days[sp.after - 1];
+    partS = s=> s.day && s.day > cut ? 1 : 0;
+    partB = b=>{ const k = tripOpsBkDay(b); return k && days[tripOpsDayAt(days, k)] > cut ? 1 : 0; };
+  } else {
+    partS = s=> sp.picked.has(s.id) ? 1 : 0;
+    partB = b=> sp.picked.has(b.id) ? 1 : 0;
+  }
+  const parts = [0, 1].map(k=> ({ stops: d.stops.filter(s=> partS(s) === k), books: d.books.filter(b=> partB(b) === k) }));
+  const range = k=>{
+    if(sp.how === 'after'){
+      return k ? { date_start: days[sp.after], date_end: days[days.length - 1] } : { date_start: days[0], date_end: days[sp.after - 1] };
+    }
+    const keys = parts[k].stops.map(s=> s.day).concat(parts[k].books.map(tripOpsBkDay)).filter(Boolean).sort();
+    return keys.length ? { date_start: keys[0], date_end: keys[keys.length - 1] } : { date_start: vac.date_start, date_end: vac.date_end };
+  };
+  const names = sp.names.map(n=> n.trim());
+  const same = { dayOf: s=> s.day || null, shift: ()=> 0 };
+  if(sp.keep !== 'replace'){
+    const made = [];
+    try {
+      for(const k of [0, 1]){
+        const r = range(k);
+        const vid = await tripOpsCreate(vac, names[k], r.date_start, r.date_end, false);
+        made.push(vid);
+        await tripOpsInsert(vid, parts[k].stops, parts[k].books, same);
+      }
+    } catch(e){ for(const id of made) await tripOpsDropTrip(id).catch(()=>{}); throw e; }
+    await tripOpsOpen(made[0]);
+    shareToast(t('tripSplitDone').replace('{a}', names[0]).replace('{b}', names[1]));
+    return;
+  }
+  // The trip itself becomes the first part, with its members and expenses.
+  const r2 = range(1), r1 = range(0);
+  const vid2 = await tripOpsCreate(vac, names[1], r2.date_start, r2.date_end, false);
+  try { await tripOpsInsert(vid2, parts[1].stops, parts[1].books, same); }
+  catch(e){ await tripOpsDropTrip(vid2).catch(()=>{}); throw e; }
+  const was = { name: vac.name, date_start: vac.date_start, date_end: vac.date_end, import_key: vac.import_key == null ? null : vac.import_key };
+  const patch = { name: names[0], date_start: r1.date_start, date_end: r1.date_end };
+  // A trip that follows a Welcome Korea link whole now takes only its days.
+  if(vac.import_key) patch.import_key = sp.how === 'after' ? String(vac.import_key).replace(/\|part$/, '') + '|part' : null;
+  const { error } = await Promise.resolve(supabaseClient.from('vacations').update(patch).eq('id', vac.id));
+  if(error){ await tripOpsDropTrip(vid2).catch(()=>{}); throw error; }
+  await tripOpsOpen(vac.id);
+  const goneS = parts[1].stops.map(s=> s.id), goneB = parts[1].books.map(b=> b.id);
+  const paths = tripOpsPhotoPaths(parts[1].stops);
+  tripOpsUndoable({
+    text: t('tripSplitDone').replace('{a}', names[0]).replace('{b}', names[1]), stops: goneS, books: goneB, back: vac.id,
+    commit: async ()=>{ await tripOpsDeleteRows(goneS, goneB); tripOpsRemoveFiles(paths); },
+    undo: async ()=>{
+      await tripOpsDropTrip(vid2);
+      const { error: e2 } = await Promise.resolve(supabaseClient.from('vacations').update(was).eq('id', vac.id));
+      if(e2) throw e2;
+    },
+  });
+}
+document.getElementById('closeTripOpsX').addEventListener('click', closeTripOps);
+document.getElementById('tripOpsCancel').addEventListener('click', closeTripOps);
+document.getElementById('tripOpsGo').addEventListener('click', tripOpsGo);
+document.querySelectorAll('#tripOpsTabs button').forEach(b=> b.addEventListener('click', ()=>{
+  if(!tripOps || tripOps.op === b.dataset.op) return;
+  tripOps.op = b.dataset.op;
+  tripOpsWarn('tripOps', null);
+  tripOpsRender();
+}));
 closeOnBackdrop(document.getElementById('vpModal'), closeVp);
 document.getElementById('createVacationBtn').addEventListener('click', createVacationSubmit);
 document.getElementById('vacationDeleteBtn').addEventListener('click', deleteVacationSubmit);
@@ -89053,6 +89930,7 @@ function renderTripHead(vac){
   const meta = [vac.destination, tripRangeText(vac)].filter(Boolean).join(' | ');
   const editTip = escapeHtml(t('editBtn'));
   const pdfTip = escapeHtml(t('tripPdfBtn'));
+  const opsTip = escapeHtml(t('tripOpsBtn'));
   // Nothing to print on a trip with no stops and no bookings.
   const printable = tripStops.some(s=> s.day) || tripBookings.length > 0;
   el.innerHTML = `<div class="trip-head-body">
@@ -89064,6 +89942,7 @@ function renderTripHead(vac){
       <div class="trip-head-actions">
         ${printable ? `<button type="button" class="linkbtn act-icon trip-pdf-btn" id="tripPdfBtn" title="${pdfTip}" aria-label="${pdfTip}">${ICON.download(16)}</button>` : ''}
         <button type="button" class="export-btn" id="tripMembersBtn">${escapeHtml(t('expMembersBtn'))}</button>
+        ${tripCanEdit(vac) ? `<button type="button" class="linkbtn act-icon trip-ops-btn" id="tripOpsBtn" title="${opsTip}" aria-label="${opsTip}">${ICON.dots(16)}</button>` : ''}
         ${tripCanEdit(vac) ? `<button type="button" class="linkbtn act-edit act-icon" id="tripEditBtn" title="${editTip}" aria-label="${editTip}">${ICON.pencil(15)}</button>` : ''}
       </div>
     </div>`;
@@ -89073,6 +89952,8 @@ function renderTripHead(vac){
   });
   const edit = document.getElementById('tripEditBtn');
   if(edit) edit.addEventListener('click', ()=> openNewVacationModal(vac));
+  const ops = document.getElementById('tripOpsBtn');
+  if(ops) ops.addEventListener('click', ()=> openTripOps('merge'));
   const pdf = document.getElementById('tripPdfBtn');
   if(pdf){
     if(tripPdfBusy){ pdf.classList.add('busy'); pdf.setAttribute('aria-busy', 'true'); }
