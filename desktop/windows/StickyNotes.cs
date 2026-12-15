@@ -12,8 +12,49 @@ internal sealed class NoteFrame
     public double w { get; set; }
     public double h { get; set; }
     public bool? hidden { get; set; }
+    /// The Mac's "Behind icons" (kept for the Mac's own frame; not used on Windows).
+    public bool? behind { get; set; }
     public Rectangle Rect => new((int)x, (int)y, (int)w, (int)h);
     public static NoteFrame From(Rectangle r, bool? hidden = null) => new() { x = r.X, y = r.Y, w = r.Width, h = r.Height, hidden = hidden };
+}
+
+/// A note's look, the sticky_notes.style column (the Mac's NoteStyle): paper
+/// plain|lined|grid, font rounded|hand|serif|mono, size s|m|l, see
+/// (see-through), min (folded to its strip). A missing key is the default.
+internal sealed class NoteStyle
+{
+    public string? paper { get; set; }
+    public string? font { get; set; }
+    public string? size { get; set; }
+    public bool? see { get; set; }
+    public bool? min { get; set; }
+
+    public string Paper => paper is "lined" or "grid" ? paper : "plain";
+    public string Font => font is "hand" or "serif" or "mono" ? font : "rounded";
+    public string Size => size is "s" or "l" ? size : "m";
+    public bool See => see == true;
+    public bool Folded => min == true;
+
+    public NoteStyle Copy() => new() { paper = paper, font = font, size = size, see = see, min = min };
+    public bool Same(NoteStyle? o) => o != null && o.paper == paper && o.font == font && o.size == size && o.see == see && o.min == min;
+
+    public JsonObject Json()
+    {
+        var d = new JsonObject();
+        if (paper != null) d["paper"] = paper;
+        if (font != null) d["font"] = font;
+        if (size != null) d["size"] = size;
+        if (see != null) d["see"] = see;
+        if (min != null) d["min"] = min;
+        return d;
+    }
+
+    public static NoteStyle From(JsonObject? d)
+    {
+        static string? S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+        static bool? B(JsonNode? n) => n is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
+        return new NoteStyle { paper = S(d?["paper"]), font = S(d?["font"]), size = S(d?["size"]), see = B(d?["see"]), min = B(d?["min"]) };
+    }
 }
 
 /// One note as kept on this PC (the Mac keeps the same fields).
@@ -23,6 +64,8 @@ internal sealed class StickyNote
     public string body { get; set; } = "";
     public string color { get; set; } = NoteColor.All[0].Hex;
     public bool showWeb { get; set; }
+    /// The look (null on notes kept before looks existed: the default).
+    public NoteStyle? style { get; set; }
     /// Each device's place for the note, by Prefs.DeviceId (here: screen pixels, top left).
     public Dictionary<string, NoteFrame> frames { get; set; } = new();
     public string updatedAt { get; set; } = "";
@@ -30,21 +73,46 @@ internal sealed class StickyNote
     public bool dirty { get; set; }
 }
 
+/// The colours a note can be: sticky-note paper (the Mac's NoteColor and the
+/// site's STICKY_PAPER_OLD). The first six pastels are still stored on older
+/// notes and paint as their paper; a new pick stores the new hex.
 internal static class NoteColor
 {
     public static readonly (string Hex, string Name)[] All =
     {
-        ("#FFF2A8", "Yellow"), ("#FFD1DC", "Pink"), ("#CDEFC4", "Green"),
-        ("#CDE4FF", "Blue"), ("#E3D4FF", "Purple"), ("#E8E8E8", "Grey"),
+        ("#FFE873", "Yellow"), ("#FFBCD3", "Pink"), ("#C3EDA5", "Green"),
+        ("#AFD8FF", "Blue"), ("#D9C6FF", "Purple"), ("#E2DFD6", "Grey"),
     };
+    static readonly Dictionary<string, string> old = new()
+    {
+        ["FFF2A8"] = "#FFE873", ["FFD1DC"] = "#FFBCD3", ["CDEFC4"] = "#C3EDA5",
+        ["CDE4FF"] = "#AFD8FF", ["E3D4FF"] = "#D9C6FF", ["E8E8E8"] = "#E2DFD6",
+    };
+    /// The ink on every paper: dark and warm.
+    public static readonly Color Ink = Color.FromArgb(0x2B, 0x26, 0x1A);
+
+    public static string Paper(string hex)
+    {
+        var s = hex.Trim().TrimStart('#').ToUpperInvariant();
+        return old.TryGetValue(s, out var n) ? n : "#" + s;
+    }
+
+    public static int IndexOf(string hex)
+    {
+        var p = Paper(hex);
+        return Array.FindIndex(All, c => string.Equals(c.Hex, p, StringComparison.OrdinalIgnoreCase));
+    }
 
     public static Color Of(string hex)
     {
-        var s = hex.Trim().TrimStart('#');
+        var s = Paper(hex).TrimStart('#');
         return s.Length == 6 && int.TryParse(s, System.Globalization.NumberStyles.HexNumber, null, out var v)
             ? Color.FromArgb((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF)
-            : Color.FromArgb(0xFF, 0xF2, 0xA8);
+            : Color.FromArgb(0xFF, 0xE8, 0x73);
     }
+
+    /// A few percent darker (the strip) or more (the ruling).
+    public static Color Darker(Color c, double k) => Color.FromArgb((int)(c.R * (1 - k)), (int)(c.G * (1 - k)), (int)(c.B * (1 - k)));
 }
 
 /// The notes on this PC and their windows, as the Mac's NotesStore. Kept on
@@ -132,7 +200,8 @@ internal sealed class NotesStore
     public void Create()
     {
         var id = Guid.NewGuid().ToString().ToLowerInvariant();
-        notes[id] = new StickyNote { id = id, updatedAt = DateTime.UtcNow.ToString("o"), dirty = true };
+        var (color, style) = DefaultLook;
+        notes[id] = new StickyNote { id = id, color = color, style = style, updatedAt = DateTime.UtcNow.ToString("o"), dirty = true };
         var w = WindowFor(id);
         StoreLocal();
         w.Show();
@@ -143,12 +212,13 @@ internal sealed class NotesStore
 
     // Edits from a window
 
-    public void Edited(string id, string? body = null, string? color = null, bool? showWeb = null, Rectangle? frame = null, bool? hidden = null)
+    public void Edited(string id, string? body = null, string? color = null, bool? showWeb = null, NoteStyle? style = null, Rectangle? frame = null, bool? hidden = null)
     {
         if (!notes.TryGetValue(id, out var n)) return;
         if (body != null) n.body = body.Length > 20000 ? body[..20000] : body;
         if (color != null) n.color = color;
         if (showWeb != null) n.showWeb = showWeb.Value;
+        if (style != null) n.style = style.Copy();
         var f = n.frames.GetValueOrDefault(Device) ?? NoteFrame.From(frame ?? NextFrame());
         if (frame != null) f = NoteFrame.From(frame.Value, f.hidden);
         if (hidden != null) f.hidden = hidden;
@@ -196,6 +266,27 @@ internal sealed class NotesStore
         PushDeletes();
     }
 
+    /// The look a new note starts with on this PC ("Use as default for new notes").
+    static (string color, NoteStyle style) DefaultLook
+    {
+        get
+        {
+            var d = Prefs.NoteDefaultLook;
+            var st = NoteStyle.From(d?["style"] as JsonObject);
+            st.min = null;
+            var c = d?["color"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : NoteColor.All[0].Hex;
+            return (c, st);
+        }
+    }
+
+    public void MakeDefault(string id)
+    {
+        if (!notes.TryGetValue(id, out var n)) return;
+        var st = (n.style ?? new NoteStyle()).Copy();
+        st.min = null;
+        Prefs.NoteDefaultLook = new JsonObject { ["color"] = NoteColor.Paper(n.color), ["style"] = st.Json() };
+    }
+
     // The account
 
     void ScheduleSave(string id)
@@ -214,9 +305,10 @@ internal sealed class NotesStore
         {
             var d = new JsonObject { ["x"] = f.x, ["y"] = f.y, ["w"] = f.w, ["h"] = f.h };
             if (f.hidden != null) d["hidden"] = f.hidden;
+            if (f.behind != null) d["behind"] = f.behind;
             frames[k] = d;
         }
-        return new JsonObject { ["id"] = n.id, ["body"] = n.body, ["color"] = n.color, ["show_web"] = n.showWeb, ["frames"] = frames };
+        return new JsonObject { ["id"] = n.id, ["body"] = n.body, ["color"] = n.color, ["show_web"] = n.showWeb, ["style"] = (n.style ?? new NoteStyle()).Json(), ["frames"] = frames };
     }
 
     static bool Ok(JsonNode? r) => r?["ok"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
@@ -224,11 +316,11 @@ internal sealed class NotesStore
     async void Push(string id)
     {
         if (!calendar.SignedIn || !notes.TryGetValue(id, out var n) || !n.dirty) return;
-        string body = n.body, color = n.color; bool web = n.showWeb;
+        string body = n.body, color = n.color; bool web = n.showWeb; var style = (n.style ?? new NoteStyle()).Copy();
         var r = await calendar.Call("return typeof deskNoteSave === 'function' ? await deskNoteSave(n) : null", new JsonObject { ["n"] = Row(n) });
         if (!Ok(r)) return;
         // Typed again while it was saving: that newer text saves next.
-        if (notes.TryGetValue(id, out var cur) && cur.body == body && cur.color == color && cur.showWeb == web)
+        if (notes.TryGetValue(id, out var cur) && cur.body == body && cur.color == color && cur.showWeb == web && style.Same(cur.style ?? new NoteStyle()))
         {
             cur.dirty = false;
             if (r!["row"]?["updated_at"] is JsonValue u && u.TryGetValue<string>(out var at)) cur.updatedAt = at;
@@ -292,7 +384,8 @@ internal sealed class NotesStore
                 try
                 {
                     frames[k] = new NoteFrame { x = d["x"]!.GetValue<double>(), y = d["y"]!.GetValue<double>(), w = d["w"]!.GetValue<double>(), h = d["h"]!.GetValue<double>(),
-                        hidden = d["hidden"] is JsonValue hv && hv.TryGetValue<bool>(out var hb) ? hb : null };
+                        hidden = d["hidden"] is JsonValue hv && hv.TryGetValue<bool>(out var hb) ? hb : null,
+                        behind = d["behind"] is JsonValue bv && bv.TryGetValue<bool>(out var bb) ? bb : null };
                 }
                 catch { }
             }
@@ -304,6 +397,8 @@ internal sealed class NotesStore
             body = row["body"]?.GetValue<string>() ?? "",
             color = row["color"]?.GetValue<string>() ?? NoteColor.All[0].Hex,
             showWeb = row["show_web"] is JsonValue sw && sw.TryGetValue<bool>(out var swb) && swb,
+            // Before the style column exists the row has none: keep this PC's.
+            style = row["style"] is JsonObject so ? NoteStyle.From(so) : cur?.style,
             frames = frames,
             updatedAt = row["updated_at"]?.GetValue<string>() ?? "",
         };
@@ -328,18 +423,35 @@ internal sealed class NotesStore
     }
 }
 
-/// A note's window: typed plain text on its colour, moved by its top bar,
-/// resized from its edges. ✕ hides it on this PC; Delete is in its menu.
+/// A note's window: a piece of paper with no title bar. Typed plain text on
+/// its colour, moved by its top strip, resized from its edges or the corner
+/// grip. The ✕, the fold, the colours and More show only while the pointer
+/// is over the note or it is being typed in. ✕ hides it on this PC; Delete
+/// is in its menu. Its look (NoteStyle) is chosen in More; folded, only the
+/// strip and the first line show. ("Behind icons" is the Mac's only.)
 internal sealed class NoteForm : Form
 {
     readonly string id;
     readonly NotesStore? store;
-    readonly TextBox text = new() { Multiline = true, BorderStyle = BorderStyle.None, ScrollBars = ScrollBars.None, AcceptsReturn = true, AcceptsTab = false };
-    readonly Panel bar = new() { Dock = DockStyle.Top, Height = 28 };
+    readonly NoteTextBox text = new() { Multiline = true, BorderStyle = BorderStyle.None, ScrollBars = ScrollBars.None, AcceptsReturn = true, AcceptsTab = false };
+    readonly Panel bar = new() { Dock = DockStyle.Top };
+    readonly Panel textHolder = new() { Dock = DockStyle.Fill };
+    readonly FlowLayoutPanel left = new() { Dock = DockStyle.Left, AutoSize = true, WrapContents = false, BackColor = Color.Transparent };
+    readonly FlowLayoutPanel tools = new() { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, BackColor = Color.Transparent };
+    readonly Label title = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.Transparent };
+    readonly GripBox grip = new();
+    readonly BarButton fold = new(BarButton.Kind.FoldUp);
+    readonly List<Swatch> swatches = new();
+    readonly System.Windows.Forms.Timer hover = new() { Interval = 150 };
     bool showWeb;
     string colorHex;
+    NoteStyle style;
     bool applying;
-    const int Grip = 7;
+    bool controlsOn = true;
+    int fullHeight;
+    const int Grip = 6;
+    int StripH => LogicalToDeviceUnits(22);
+    int FoldedH => StripH + 2 * Padding.Top + LogicalToDeviceUnits(2);
 
     public NoteForm(StickyNote note, Rectangle frame, NotesStore? store)
     {
@@ -347,52 +459,100 @@ internal sealed class NoteForm : Form
         this.store = store;
         showWeb = note.showWeb;
         colorHex = note.color;
+        style = (note.style ?? new NoteStyle()).Copy();
         Text = L("Sticky note");
         Icon = DeskApp.AppIcon;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         Bounds = frame;
+        fullHeight = Math.Max(frame.Height, 120);
         MinimumSize = new Size(160, 120);
         Font = new Font("Segoe UI", 10.5f);
         // The window's own edge, where the resize arrows are (WndProc).
         Padding = new Padding(3);
+        bar.Height = StripH;
 
         text.Dock = DockStyle.Fill;
         text.Text = note.body.Replace("\r\n", "\n").Replace("\n", "\r\n");
-        text.ForeColor = Color.FromArgb(0x26, 0x24, 0x1A);
-        text.TextChanged += (_, _) => { if (!applying) store?.Edited(id, body: text.Text.Replace("\r\n", "\n")); };
-        var textHolder = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 2, 8, 8) };
+        text.ForeColor = NoteColor.Ink;
+        text.TextChanged += (_, _) =>
+        {
+            title.Text = FirstLine(text.Text);
+            if (!applying) store?.Edited(id, body: text.Text.Replace("\r\n", "\n"));
+        };
+        text.GotFocus += (_, _) => SyncControls();
+        text.LostFocus += (_, _) => SyncControls();
+        // About 12px from the paper's edge, like the Mac.
+        textHolder.Padding = new Padding(LogicalToDeviceUnits(9), LogicalToDeviceUnits(4), LogicalToDeviceUnits(6), LogicalToDeviceUnits(10));
         textHolder.Controls.Add(text);
+        grip.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
+        grip.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            ReleaseCapture();
+            SendMessage(Handle, 0xA1 /* WM_NCLBUTTONDOWN */, new IntPtr(17) /* HTBOTTOMRIGHT */, IntPtr.Zero);
+        };
+        textHolder.Controls.Add(grip);
+        grip.BringToFront();
+        textHolder.Resize += (_, _) => grip.Location = new Point(textHolder.Width - grip.Width, textHolder.Height - grip.Height);
 
-        var tools = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Padding = new Padding(0, 6, 4, 0), BackColor = Color.Transparent };
+        // The strip: ✕ and the fold at the left, the colours and More at the right.
+        left.Padding = new Padding(LogicalToDeviceUnits(2), LogicalToDeviceUnits(2), 0, 0);
+        var close = new BarButton(BarButton.Kind.Close) { Margin = new Padding(0) };
+        close.AccessibleName = L("Close");
+        new ToolTip().SetToolTip(close, L("Close"));
+        close.Click += (_, _) => { Hide(); store?.Edited(id, hidden: true); };
+        fold.Margin = new Padding(0);
+        fold.Click += (_, _) => SetFolded(!style.Folded);
+        left.Controls.Add(close);
+        left.Controls.Add(fold);
+
+        tools.Padding = new Padding(0, LogicalToDeviceUnits(4), LogicalToDeviceUnits(3), 0);
         for (var i = 0; i < NoteColor.All.Length; i++)
         {
             var c = NoteColor.All[i];
-            var b = new Swatch(NoteColor.Of(c.Hex)) { Margin = new Padding(2, 2, 2, 0) };
+            var b = new Swatch(NoteColor.Of(c.Hex)) { Margin = new Padding(1, 1, 1, 0) };
             new ToolTip().SetToolTip(b, L(c.Name));
             b.AccessibleName = L(c.Name);
             var hex = c.Hex;
             b.Click += (_, _) => { colorHex = hex; Paint2(); store?.Edited(id, color: hex); };
             tools.Controls.Add(b);
+            swatches.Add(b);
         }
-        var more = new BarButton(BarButton.Kind.More) { Margin = new Padding(6, 0, 0, 0) };
+        var more = new BarButton(BarButton.Kind.More) { Margin = new Padding(4, 0, 0, 0) };
         more.AccessibleName = L("More");
         new ToolTip().SetToolTip(more, L("More"));
         more.Click += (_, _) => ShowMenu(more);
         tools.Controls.Add(more);
-        var close = new BarButton(BarButton.Kind.Close) { Margin = new Padding(2, 0, 0, 0) };
-        close.AccessibleName = L("Close");
-        close.Click += (_, _) => { Hide(); store?.Edited(id, hidden: true); };
-        tools.Controls.Add(close);
+
+        title.ForeColor = Color.FromArgb(0xD9, NoteColor.Ink);
+        title.Padding = new Padding(LogicalToDeviceUnits(6), LogicalToDeviceUnits(1), 0, 0);
+        title.MouseDown += StripMouseDown;
+        bar.Controls.Add(title);
+        bar.Controls.Add(left);
         bar.Controls.Add(tools);
-        bar.MouseDown += DragByBar;
+        bar.MouseDown += StripMouseDown;
+        bar.Paint += (_, e) =>
+        {
+            using var line = new Pen(NoteColor.Darker(BackColor, 0.07));
+            e.Graphics.DrawLine(line, 0, bar.Height - 1, bar.Width, bar.Height - 1);
+        };
 
         Controls.Add(textHolder);
         Controls.Add(bar);
-        Paint2();
+        ApplyStyle();
+        ApplyFold();
+        if (style.Folded) Height = FoldedH;
         // After a move or a resize (WM_EXITSIZEMOVE), not on every pixel.
-        ResizeEnd += (_, _) => store?.Edited(id, frame: Bounds);
+        ResizeEnd += (_, _) =>
+        {
+            if (!style.Folded) fullHeight = Height;
+            store?.Edited(id, frame: SavedFrame);
+        };
+        hover.Tick += (_, _) => SyncControls();
+        hover.Start();
+        SyncControls(force: true);
     }
 
     protected override CreateParams CreateParams
@@ -406,15 +566,104 @@ internal sealed class NoteForm : Form
         }
     }
 
-    public void FocusText() { text.Focus(); text.SelectionStart = text.TextLength; }
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        // Windows 11: small rounded corners (DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUNDSMALL).
+        var pref = 3;
+        try { DwmSetWindowAttribute(Handle, 33, ref pref, sizeof(int)); } catch { }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) hover.Dispose();
+        base.Dispose(disposing);
+    }
+
+    public void FocusText()
+    {
+        if (style.Folded) SetFolded(false);
+        text.Focus();
+        text.SelectionStart = text.TextLength;
+    }
+
+    static string FirstLine(string s) => s.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
 
     void Paint2()
     {
         var c = NoteColor.Of(colorHex);
         BackColor = c;
-        bar.BackColor = ControlPaint.Dark(c, 0.02f);
+        bar.BackColor = NoteColor.Darker(c, 0.045);
+        textHolder.BackColor = c;
         text.BackColor = c;
-        foreach (Control ch in Controls) if (ch is Panel p && p != bar) p.BackColor = c;
+        text.Ruling = NoteColor.Darker(c, style.Paper == "lined" ? 0.13 : 0.09);
+        grip.Ink = NoteColor.Darker(c, 0.35);
+        var cur = NoteColor.IndexOf(colorHex);
+        for (var i = 0; i < swatches.Count; i++) swatches[i].Picked = i == cur;
+        // See-through: the whole note at about 85%.
+        Opacity = style.See ? 0.85 : 1;
+        bar.Invalidate();
+        text.Invalidate();
+    }
+
+    void ApplyStyle()
+    {
+        float pt = style.Size == "s" ? 9.75f : style.Size == "l" ? 13.5f : 11.25f;
+        var family = style.Font switch { "hand" => "Segoe Print", "serif" => "Georgia", "mono" => "Consolas", _ => "Segoe UI" };
+        if (style.Font == "mono") pt -= 0.75f;
+        if (style.Font == "hand") pt -= 0.75f;
+        text.Font = new Font(family, pt);
+        text.Paper = style.Paper;
+        title.Font = new Font(family, Math.Min(pt, 10.5f));
+        title.Text = FirstLine(text.Text);
+        Paint2();
+    }
+
+    void SetStyle(Action<NoteStyle> change)
+    {
+        change(style);
+        ApplyStyle();
+        store?.Edited(id, style: style);
+    }
+
+    void SetFolded(bool on)
+    {
+        if (on == style.Folded) return;
+        if (on) { fullHeight = Height; if (text.Focused) bar.Focus(); }
+        style.min = on ? true : null;
+        ApplyFold();
+        Height = on ? FoldedH : fullHeight;
+        store?.Edited(id, style: style, frame: SavedFrame);
+    }
+
+    void ApplyFold()
+    {
+        textHolder.Visible = !style.Folded;
+        MinimumSize = style.Folded ? new Size(160, FoldedH) : new Size(160, 120);
+        MaximumSize = style.Folded ? new Size(10000, FoldedH) : Size.Empty;
+        fold.Mark = style.Folded ? BarButton.Kind.FoldDown : BarButton.Kind.FoldUp;
+        fold.AccessibleName = style.Folded ? L("Unfold") : L("Fold");
+        new ToolTip().SetToolTip(fold, fold.AccessibleName);
+        title.Text = FirstLine(text.Text);
+        SyncControls(force: true);
+    }
+
+    /// Folded, the saved frame keeps the unfolded height.
+    Rectangle SavedFrame => style.Folded ? new Rectangle(Left, Top, Width, fullHeight) : Bounds;
+
+    /// At rest the note is just paper (a folded one shows its first line).
+    void SyncControls(bool force = false)
+    {
+        if (IsDisposed) return;
+        var on = Visible && (Bounds.Contains(Cursor.Position) || text.Focused);
+        if (on == controlsOn && !force) return;
+        controlsOn = on;
+        left.Visible = on;
+        tools.Visible = on;
+        title.Visible = style.Folded;
+        grip.Visible = on && !style.Folded;
     }
 
     public void UpdateFrom(StickyNote n)
@@ -429,11 +678,45 @@ internal sealed class NoteForm : Form
             text.Text = body;
             applying = false;
         }
+        var next = (n.style ?? new NoteStyle()).Copy();
+        if (!next.Same(style))
+        {
+            var wasFolded = style.Folded;
+            if (next.Folded && !wasFolded) fullHeight = Height;
+            style = next;
+            ApplyStyle();
+            if (next.Folded != wasFolded) { ApplyFold(); Height = next.Folded ? FoldedH : fullHeight; }
+        }
     }
+
+    static readonly (string Key, string Word)[] Papers = { ("plain", "Plain"), ("lined", "Lined"), ("grid", "Grid") };
+    static readonly (string Key, string Word)[] Fonts = { ("rounded", "Rounded"), ("hand", "Handwriting"), ("serif", "Serif"), ("mono", "Mono") };
+    static readonly (string Key, string Word)[] Sizes = { ("s", "Small"), ("m", "Medium"), ("l", "Large") };
 
     void ShowMenu(Control at)
     {
         var m = new ContextMenuStrip();
+        ToolStripMenuItem Sub(string word, (string Key, string Word)[] items, string current, string dflt, Action<NoteStyle, string?> set)
+        {
+            var s = new ToolStripMenuItem(L(word));
+            foreach (var (key, w) in items)
+            {
+                var i = new ToolStripMenuItem(L(w)) { Checked = key == current };
+                i.Click += (_, _) => SetStyle(st => set(st, key == dflt ? null : key));
+                s.DropDownItems.Add(i);
+            }
+            return s;
+        }
+        m.Items.Add(Sub("Paper", Papers, style.Paper, "plain", (st, v) => st.paper = v));
+        m.Items.Add(Sub("Font", Fonts, style.Font, "rounded", (st, v) => st.font = v));
+        m.Items.Add(Sub("Text size", Sizes, style.Size, "m", (st, v) => st.size = v));
+        var see = new ToolStripMenuItem(L("See-through")) { Checked = style.See };
+        see.Click += (_, _) => SetStyle(st => st.see = st.See ? null : true);
+        m.Items.Add(see);
+        m.Items.Add(new ToolStripSeparator());
+        var def = new ToolStripMenuItem(L("Use as default for new notes"));
+        def.Click += (_, _) => store?.MakeDefault(id);
+        m.Items.Add(def);
         var web = new ToolStripMenuItem(L("Also show on the site and phone")) { Checked = showWeb };
         web.Click += (_, _) => { showWeb = !showWeb; store?.Edited(id, showWeb: showWeb); };
         m.Items.Add(web);
@@ -447,9 +730,11 @@ internal sealed class NoteForm : Form
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
 
-    void DragByBar(object? sender, MouseEventArgs e)
+    /// The strip drags the note; a double-click folds it.
+    void StripMouseDown(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left) return;
+        if (e.Clicks == 2) { SetFolded(!style.Folded); return; }
         ReleaseCapture();
         SendMessage(Handle, 0xA1 /* WM_NCLBUTTONDOWN */, new IntPtr(2) /* HTCAPTION */, IntPtr.Zero);
     }
@@ -462,6 +747,8 @@ internal sealed class NoteForm : Form
         if (m.Msg != WM_NCHITTEST) return;
         var p = PointToClient(new Point((short)(m.LParam.ToInt64() & 0xFFFF), (short)((m.LParam.ToInt64() >> 16) & 0xFFFF)));
         bool l = p.X < Grip, r = p.X >= ClientSize.Width - Grip, t = p.Y < Grip, b = p.Y >= ClientSize.Height - Grip;
+        // Folded: only the width changes.
+        if (style.Folded) { t = false; b = false; }
         if (t && l) m.Result = 13; else if (t && r) m.Result = 14;
         else if (b && l) m.Result = 16; else if (b && r) m.Result = 17;
         else if (l) m.Result = 10; else if (r) m.Result = 11;
@@ -469,29 +756,101 @@ internal sealed class NoteForm : Form
     }
 }
 
-/// A small colour square in a note's bar.
-internal sealed class Swatch : Control
+/// The note's text box. On lined or grid paper it draws the ruling over its
+/// own paint, one line under every line of text, in a darker shade of the paper.
+internal sealed class NoteTextBox : TextBox
 {
-    public Swatch(Color c)
+    public string Paper = "plain";
+    public Color Ruling = Color.Gray;
+
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+
+    public NoteTextBox()
     {
-        BackColor = c;
-        Size = new Size(13, 13);
-        Cursor = Cursors.Hand;
-        SetStyle(ControlStyles.Selectable, true);
+        // Typing repaints only its own line: the ruling is drawn again after.
+        TextChanged += (_, _) => { if (Paper != "plain") Invalidate(); };
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        const int WM_PAINT = 0x0F, WM_VSCROLL = 0x115, WM_MOUSEWHEEL = 0x20A, WM_KEYUP = 0x101;
+        if (m.Msg is WM_VSCROLL or WM_MOUSEWHEEL or WM_KEYUP && Paper != "plain") Invalidate();
+        if (m.Msg != WM_PAINT || Paper == "plain" || !IsHandleCreated) return;
+        using var g = CreateGraphics();
+        using var pen = new Pen(Ruling);
+        var lh = Math.Max(8, TextRenderer.MeasureText(g, "Ag", Font, new Size(1000, 1000), TextFormatFlags.NoPadding).Height);
+        // The first line's top (EM_POSFROMCHAR of the first visible line).
+        var first = (int)SendMessage(Handle, 0xCE /* EM_GETFIRSTVISIBLELINE */, IntPtr.Zero, IntPtr.Zero);
+        var ch = (int)SendMessage(Handle, 0xBB /* EM_LINEINDEX */, new IntPtr(first), IntPtr.Zero);
+        var pos = ch >= 0 && TextLength > 0 ? (int)SendMessage(Handle, 0xD6 /* EM_POSFROMCHAR */, new IntPtr(ch), IntPtr.Zero) : 0;
+        var top = pos == -1 ? 0 : (short)((pos >> 16) & 0xFFFF);
+        for (var y = top + lh - 1; y < ClientSize.Height; y += lh) g.DrawLine(pen, 0, y, ClientSize.Width, y);
+        if (Paper == "grid")
+            for (var x = 0; x < ClientSize.Width; x += lh) g.DrawLine(pen, x, 0, x, ClientSize.Height);
+    }
+}
+
+/// The bottom-right corner: three short diagonal lines; a drag there resizes.
+internal sealed class GripBox : Control
+{
+    public Color Ink = Color.Gray;
+
+    public GripBox()
+    {
+        Size = new Size(12, 12);
+        Cursor = Cursors.SizeNWSE;
+        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
+        BackColor = Color.Transparent;
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        using var pen = new Pen(Color.FromArgb(64, 0, 0, 0));
-        e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var p = new Pen(Ink, 1f);
+        foreach (var k in new[] { 3, 6, 9 }) g.DrawLine(p, Width - 2, Height - 2 - k, Width - 2 - k, Height - 2);
     }
 }
 
-/// The bar's two marks, drawn: three dots (More) and the close cross.
+/// One colour in a note's strip: a small round dot, ringed when it is the note's.
+internal sealed class Swatch : Control
+{
+    readonly Color dot;
+    bool picked;
+    public bool Picked { get => picked; set { picked = value; Invalidate(); } }
+
+    public Swatch(Color c)
+    {
+        dot = c;
+        Size = new Size(14, 14);
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
+        BackColor = Color.Transparent;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var b = new SolidBrush(dot);
+        g.FillEllipse(b, 2.5f, 2.5f, Width - 5, Height - 5);
+        using var edge = new Pen(Color.FromArgb(72, 0, 0, 0), 0.8f);
+        g.DrawEllipse(edge, 2.5f, 2.5f, Width - 5, Height - 5);
+        if (picked)
+        {
+            using var ring = new Pen(Color.FromArgb(180, NoteColor.Ink), 1f);
+            g.DrawEllipse(ring, 0.5f, 0.5f, Width - 2, Height - 2);
+        }
+    }
+}
+
+/// The strip's marks, drawn: three dots (More), the close cross and the fold chevron.
 internal sealed class BarButton : Control
 {
-    public enum Kind { More, Close }
-    readonly Kind kind;
+    public enum Kind { More, Close, FoldUp, FoldDown }
+    Kind kind;
+    public Kind Mark { get => kind; set { kind = value; Invalidate(); } }
 
     public BarButton(Kind kind)
     {
@@ -506,17 +865,24 @@ internal sealed class BarButton : Control
     {
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        var ink = Color.FromArgb(140, 0, 0, 0);
-        if (kind == Kind.More)
+        var ink = Color.FromArgb(150, NoteColor.Ink);
+        using var p = new Pen(ink, 1.5f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+        float cx = Width / 2f, cy = Height / 2f;
+        switch (kind)
         {
-            using var b = new SolidBrush(ink);
-            for (var i = 0; i < 3; i++) g.FillEllipse(b, 3 + i * 5, Height / 2 - 1.5f, 3, 3);
-        }
-        else
-        {
-            using var p = new Pen(ink, 1.6f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
-            g.DrawLine(p, 5, 5, Width - 5, Height - 5);
-            g.DrawLine(p, Width - 5, 5, 5, Height - 5);
+            case Kind.More:
+                using (var b = new SolidBrush(ink)) for (var i = -1; i <= 1; i++) g.FillEllipse(b, cx + i * 4.5f - 1.4f, cy - 1.4f, 2.8f, 2.8f);
+                break;
+            case Kind.Close:
+                g.DrawLine(p, cx - 3.5f, cy - 3.5f, cx + 3.5f, cy + 3.5f);
+                g.DrawLine(p, cx + 3.5f, cy - 3.5f, cx - 3.5f, cy + 3.5f);
+                break;
+            case Kind.FoldUp:
+                g.DrawLines(p, new[] { new PointF(cx - 4, cy + 2), new PointF(cx, cy - 2), new PointF(cx + 4, cy + 2) });
+                break;
+            case Kind.FoldDown:
+                g.DrawLines(p, new[] { new PointF(cx - 4, cy - 2), new PointF(cx, cy + 2), new PointF(cx + 4, cy - 2) });
+                break;
         }
     }
 }

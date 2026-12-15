@@ -31,6 +31,8 @@ internal sealed class DeskApp : ApplicationContext
         return fallback;
     }
 
+    HotKeys? hotKeys;
+
     public DeskApp(bool selfTest)
     {
         tray.Icon = TrayIcon;
@@ -77,6 +79,9 @@ internal sealed class DeskApp : ApplicationContext
         calendar.Start();
         if (Prefs.CalendarOn) clicks.Start();
         if (Prefs.NotesOn) notes.ShowVisible();
+        hotKeys = new HotKeys();
+        hotKeys.Register(1, 'C', ToggleCalendar);
+        hotKeys.Register(2, 'N', ToggleNotes);
         Log.Write($"launch: Desk {Application.ProductVersion}, site {Prefs.BaseUrl.Host}, calendar {(Prefs.CalendarOn ? "on" : "off")}, sticky notes {(Prefs.NotesOn ? "on" : "off")} ({notes.Count} on this PC), snap files {(Prefs.FilesOn ? "on" : "off")}, Windows {Environment.OSVersion.Version}");
         // Desk has no window, so a start showed nothing: a bubble says it runs.
         var t = new System.Windows.Forms.Timer { Interval = 800 };
@@ -100,19 +105,21 @@ internal sealed class DeskApp : ApplicationContext
     void BuildMenu()
     {
         menu.Items.Clear();
-        ToolStripMenuItem Item(string title, Action act, bool? on = null)
+        ToolStripMenuItem Item(string title, Action act, bool? on = null, string keys = "")
         {
             var i = new ToolStripMenuItem(title);
             i.Click += (_, _) => act();
             if (on != null) i.Checked = on.Value;
+            if (keys.Length > 0) i.ShortcutKeyDisplayString = keys;
             menu.Items.Add(i);
             return i;
         }
-        Item(L("Show calendar on desktop"), ToggleCalendar, Prefs.CalendarOn);
-        Item(L("Snap files to dates"), ToggleFiles, Prefs.FilesOn).Enabled = Prefs.CalendarOn;
-        menu.Items.Add(new ToolStripSeparator());
-        Item(L("Show sticky notes"), ToggleNotes, Prefs.NotesOn);
+        // The two switches first, with their shortcuts (HotKeys: from anywhere).
+        Item(L("Show calendar on desktop"), ToggleCalendar, Prefs.CalendarOn, "Ctrl+Alt+C");
+        Item(L("Show sticky notes"), ToggleNotes, Prefs.NotesOn, "Ctrl+Alt+N");
         Item(L("New sticky note"), NewNote);
+        menu.Items.Add(new ToolStripSeparator());
+        Item(L("Snap files to dates"), ToggleFiles, Prefs.FilesOn).Enabled = Prefs.CalendarOn;
         menu.Items.Add(new ToolStripSeparator());
         Item(calendar.SignedIn ? L("Open the site") : L("Sign in"), OpenSite);
         Item(L("Setup..."), () => ShowSetup(false));

@@ -8228,8 +8228,30 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 /* Sticky notes on Home and in Settings (the Mac app writes them; a note
    marked "Also show on the site and phone" shows on Home). */
 .home-stickies{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin:0 0 18px;}
-.home-sticky{border-radius:10px;padding:12px 14px;min-height:80px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;
-  font-size:13.5px;line-height:1.45;color:#26231a;box-shadow:0 1px 3px rgba(0,0,0,.12);}
+/* A note is paper: corners 3px, a slightly darker strip at the top, a faint
+   shade toward the bottom, a soft shadow. Its look (stickyLook) comes from
+   the note's style: paper lines, font, text size, see-through. The paper
+   colour stays paper in the dark theme, as a real note does. */
+.home-sticky{--sn-fs:13.5px;--sn-lh:20px;--sn-line:transparent;position:relative;border-radius:3px;padding:26px 13px 12px;min-height:96px;max-height:230px;overflow:auto;
+  white-space:pre-wrap;word-break:break-word;font-size:var(--sn-fs);line-height:var(--sn-lh);color:#2b2619;
+  background-image:linear-gradient(rgba(0,0,0,.045),rgba(0,0,0,.045)),linear-gradient(to bottom,rgba(0,0,0,0) 65%,rgba(0,0,0,.05));
+  background-size:100% 16px,100% 100%;background-repeat:no-repeat;
+  box-shadow:0 1px 1px rgba(0,0,0,.08),0 4px 10px -2px rgba(0,0,0,.16);}
+body.dark .home-sticky{box-shadow:0 1px 1px rgba(0,0,0,.3),0 5px 14px -2px rgba(0,0,0,.5);}
+/* Lined and grid: the ruling scrolls with the text; the strip (the paper's
+   own colour under the darkening, --sn-bg) covers it at the top. */
+.home-sticky.sn-lined{background-image:linear-gradient(rgba(0,0,0,.045),rgba(0,0,0,.045)),linear-gradient(var(--sn-bg),var(--sn-bg)),linear-gradient(to bottom,rgba(0,0,0,0) 65%,rgba(0,0,0,.05)),
+  linear-gradient(to bottom,transparent calc(var(--sn-lh) - 1px),rgba(0,0,0,.1) 0);
+  background-size:100% 16px,100% 26px,100% 100%,100% var(--sn-lh);background-repeat:no-repeat,no-repeat,no-repeat,repeat-y;background-position:0 0,0 0,0 0,0 26px;background-attachment:local;}
+.home-sticky.sn-grid{background-image:linear-gradient(rgba(0,0,0,.045),rgba(0,0,0,.045)),linear-gradient(var(--sn-bg),var(--sn-bg)),linear-gradient(to bottom,rgba(0,0,0,0) 65%,rgba(0,0,0,.05)),
+  linear-gradient(to bottom,transparent calc(var(--sn-lh) - 1px),rgba(0,0,0,.08) 0),linear-gradient(to right,transparent calc(var(--sn-lh) - 1px),rgba(0,0,0,.08) 0);
+  background-size:100% 16px,100% 26px,100% 100%,var(--sn-lh) var(--sn-lh),var(--sn-lh) var(--sn-lh);background-repeat:no-repeat,no-repeat,no-repeat,repeat,repeat;
+  background-position:0 0,0 0,0 0,8px 26px,8px 26px;background-attachment:local;}
+.home-sticky.sn-hand{font-family:'Noteworthy','Segoe Print','Bradley Hand','Comic Sans MS',cursive;}
+.home-sticky.sn-serif{font-family:'New York',ui-serif,Georgia,'Noto Serif KR',serif;}
+.home-sticky.sn-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+.home-sticky.sn-s{--sn-fs:12.5px;--sn-lh:18px;}
+.home-sticky.sn-l{--sn-fs:15.5px;--sn-lh:23px;}
 .sticky-set-row{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin-top:6px;}
 .sticky-swatch{flex:none;width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.15);}
 .sticky-set-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
@@ -54322,7 +54344,25 @@ function stickySnippet(n){
   const line = String(n.body || '').split('\n').map(x=> x.trim()).find(Boolean);
   return line || t('stickyEmpty');
 }
-function stickyColor(n){ return safeColor(n.color, '#FFF2A8'); }
+/* The paper colours (the same table as the Desk apps' NoteColor). The six
+   first pastels are still stored on older notes and paint as their paper. */
+const STICKY_PAPER_OLD = { 'FFF2A8':'#FFE873', 'FFD1DC':'#FFBCD3', 'CDEFC4':'#C3EDA5', 'CDE4FF':'#AFD8FF', 'E3D4FF':'#D9C6FF', 'E8E8E8':'#E2DFD6' };
+function stickyColor(n){
+  const c = safeColor(n.color, '#FFE873');
+  return STICKY_PAPER_OLD[c.replace('#', '').toUpperCase()] || c;
+}
+// A note's look from its style (a missing column or key = the default).
+function stickyStyle(n){ return (n && n.style && typeof n.style === 'object') ? n.style : {}; }
+function stickyLook(n){
+  const st = stickyStyle(n), cls = [];
+  if(st.paper === 'lined' || st.paper === 'grid') cls.push('sn-' + st.paper);
+  if(st.font === 'hand' || st.font === 'serif' || st.font === 'mono') cls.push('sn-' + st.font);
+  if(st.size === 's' || st.size === 'l') cls.push('sn-' + st.size);
+  let bg = stickyColor(n);
+  // See-through: the paper at about 85%.
+  if(st.see === true && /^#[0-9a-f]{6}$/i.test(bg)) bg += 'D9';
+  return { cls: cls.join(' '), bg };
+}
 function renderStickyNotesSite(){
   const row = document.getElementById('settingsStickyRow');
   const list = document.getElementById('settingsStickyList');
@@ -54351,7 +54391,7 @@ function renderStickyHome(){
   head.classList.toggle('hidden', !shown.length);
   box.classList.toggle('hidden', !shown.length);
   head.textContent = t('stickyNotesHead');
-  box.innerHTML = shown.map(n=> `<div class="home-sticky" style="background:${stickyColor(n)}">${escapeHtml(n.body)}</div>`).join('');
+  box.innerHTML = shown.map(n=>{ const lk = stickyLook(n); return `<div class="home-sticky ${lk.cls}" style="background-color:${lk.bg};--sn-bg:${lk.bg}">${escapeHtml(n.body)}</div>`; }).join('');
 }
 
 /* ---------- THE DESKTOP CALENDAR (?desk=calendar) ----------
@@ -54718,10 +54758,18 @@ async function deskNotesList(){
   stickyNotes = data || [];
   return { signedIn: true, rows: stickyNotes };
 }
+var stickyNoStyleCol = false;
 async function deskNoteSave(n){
   if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
   const row = { id: n.id, body: String(n.body || '').slice(0, 20000), color: String(n.color || '#FFF2A8').slice(0, 20), show_web: !!n.show_web, frames: n.frames || {}, updated_at: new Date().toISOString() };
-  const { data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').upsert(row).select());
+  if(n.style && typeof n.style === 'object' && !stickyNoStyleCol) row.style = n.style;
+  let { data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').upsert(row).select());
+  // Before the style column exists (sticky_notes_style_migration): save the rest.
+  if(error && row.style && /style/i.test(String(error.message || ''))){
+    stickyNoStyleCol = true;
+    delete row.style;
+    ({ data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').upsert(row).select()));
+  }
   if(error || !data || !data[0]) return { ok: false, reason: String(error && error.message || 'error') };
   return { ok: true, row: data[0] };
 }

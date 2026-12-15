@@ -98,7 +98,9 @@ enum Log {
 
     static func write(_ line: String) {
         let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withInternetDateTime])
-        let text = "\(stamp) \(line)\n"
+        // A test copy (bundle id ending ".test") marks its lines.
+        let test = Bundle.main.bundleIdentifier?.hasSuffix(".test") == true ? "TEST " : ""
+        let text = "\(stamp) \(test)\(line)\n"
         queue.async {
             let fm = FileManager.default
             if !fm.fileExists(atPath: url.path) {
