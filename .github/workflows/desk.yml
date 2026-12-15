@@ -1,0 +1,83 @@
+# Desk, the desktop app (desktop/mac and desktop/windows), built on every
+# push that touches it and published as the release "desk-latest", so the
+# site's download links stay the same:
+#   https://github.com/kristoffergt/Korean/releases/download/desk-latest/Desk-Windows.exe
+#   https://github.com/kristoffergt/Korean/releases/download/desk-latest/Desk-Mac.zip
+# Both are unsigned for now (no Developer ID, no code signing certificate).
+name: Desk
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desk.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: desk-release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Publish Desk.exe
+        run: dotnet publish desktop/windows/Desk.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o desktop/windows/build
+      - name: Self-test
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $p = Start-Process -FilePath desktop/windows/build/Desk.exe -ArgumentList '--selftest' -NoNewWindow -PassThru `
+            -RedirectStandardOutput selftest-out.txt -RedirectStandardError selftest-err.txt
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Desk.exe --selftest did not finish' }
+          Get-Content selftest-out.txt, selftest-err.txt
+          if ($p.ExitCode -ne 0) { throw "Desk.exe --selftest exited with $($p.ExitCode)" }
+          if (-not (Select-String -Path selftest-out.txt -Pattern 'selftest ok' -Quiet)) { throw 'no "selftest ok" from Desk.exe' }
+      - name: Name the download
+        shell: pwsh
+        run: Copy-Item desktop/windows/build/Desk.exe Desk-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Desk-Windows
+          path: Desk-Windows.exe
+          if-no-files-found: error
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Desk.app
+        run: desktop/mac/make_app.sh
+      - name: Zip it
+        run: ditto -c -k --keepParent desktop/mac/build/Desk.app Desk-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Desk-Mac
+          path: Desk-Mac.zip
+          if-no-files-found: error
+
+  release:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish to the desk-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view desk-latest >/dev/null 2>&1; then
+            gh release create desk-latest --title "Desk" --target "$GITHUB_SHA" \
+              --notes "Desk puts the calendar from kristoffergt.com on your desktop and keeps sticky notes. Desk-Mac.zip is for a Mac, Desk-Windows.exe for Windows. Built from every change to desktop/."
+          fi
+          gh release upload desk-latest Desk-Windows.exe Desk-Mac.zip --clobber

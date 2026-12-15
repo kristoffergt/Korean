@@ -1,0 +1,152 @@
+import AppKit
+
+/// The first-run window: sign in, and the switches with the recommended ones
+/// on. Shown once, the first time Desk opens (Prefs.setupDone); "Setup..." in
+/// the menu brings it back. Nothing asks macOS for a permission until
+/// Continue: then Snap files to dates runs its first Finder read (macOS asks
+/// to let Desk control Finder) and Mac calendars opens the chooser (whose
+/// own step asks for the calendars). Closing the window keeps the settings
+/// as they are.
+@MainActor
+final class SetupPanel: NSObject, NSWindowDelegate {
+    struct Choice { var calendar: Bool; var notes: Bool; var files: Bool; var macCalendars: Bool }
+
+    private static var open: SetupPanel?
+    let panel: NSPanel
+    private let onSignIn: () -> Void
+    private let onContinue: (Choice) -> Void
+    private let signInButton = NSButton(title: L("Sign in"), target: nil, action: nil)
+    private let signedInLabel = NSTextField(labelWithString: L("Signed in"))
+    private let calendarSwitch = NSSwitch()
+    private let notesSwitch = NSSwitch()
+    private let filesSwitch = NSSwitch()
+    private let macSwitch = NSSwitch()
+
+    static var isOpen: Bool { open != nil }
+
+    /// first: the recommended switches; later: what is on now.
+    static func show(first: Bool, signedIn: Bool, onSignIn: @escaping () -> Void, onContinue: @escaping (Choice) -> Void) {
+        if let o = open { NSApp.activate(); o.panel.makeKeyAndOrderFront(nil); o.setSignedIn(signedIn); return }
+        let choice = first
+            ? Choice(calendar: true, notes: true, files: true, macCalendars: false)
+            : Choice(calendar: Prefs.calendarOn, notes: Prefs.notesOn, files: Prefs.filesOn, macCalendars: !Prefs.macCalendarIds.isEmpty)
+        let p = SetupPanel(choice: choice, onSignIn: onSignIn, onContinue: onContinue)
+        open = p
+        p.setSignedIn(signedIn)
+        p.panel.center()
+        NSApp.activate()
+        p.panel.makeKeyAndOrderFront(nil)
+        Log.write("setup: shown (\(first ? "first run" : "from the menu"))")
+    }
+
+    /// The page said who is signed in: the button becomes "Signed in".
+    static func signedInChanged(_ s: Bool) { open?.setSignedIn(s) }
+
+    private init(choice: Choice, onSignIn: @escaping () -> Void, onContinue: @escaping (Choice) -> Void) {
+        self.onSignIn = onSignIn
+        self.onContinue = onContinue
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 380),
+                        styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        super.init()
+        panel.isReleasedWhenClosed = false
+        panel.title = L("Set up Desk")
+        panel.delegate = self
+
+        let heading = NSTextField(labelWithString: L("Set up Desk"))
+        heading.font = .boldSystemFont(ofSize: 17)
+
+        signInButton.target = self
+        signInButton.action = #selector(signInPressed)
+        signInButton.bezelStyle = .rounded
+        signedInLabel.textColor = .systemGreen
+        signedInLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        let account = NSStackView(views: [signInButton, signedInLabel])
+        account.spacing = 10
+
+        calendarSwitch.state = choice.calendar ? .on : .off
+        notesSwitch.state = choice.notes ? .on : .off
+        filesSwitch.state = choice.files ? .on : .off
+        macSwitch.state = choice.macCalendars ? .on : .off
+
+        let rows = [
+            Self.row(L("Show calendar on desktop"), L("This month's dates under your desktop icons."), calendarSwitch),
+            Self.row(L("Show sticky notes"), L("Notes on the desktop, saved to your account."), notesSwitch),
+            Self.row(L("Snap files to dates"), L("A file dropped on a date moves into it. macOS asks to let Desk control Finder."), filesSwitch),
+            Self.row(L("Mac calendars"), L("Your Mac's calendars on the site, both ways. macOS asks first."), macSwitch),
+        ]
+
+        let cont = NSButton(title: L("Continue"), target: self, action: #selector(continuePressed))
+        cont.keyEquivalent = "\r"
+        cont.bezelColor = .systemGreen
+        let buttons = NSStackView(views: [NSView(), cont])
+
+        let stack = NSStackView(views: [heading, account] + rows + [buttons])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 14
+        stack.setCustomSpacing(18, after: account)
+        stack.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let content = NSView()
+        content.addSubview(stack)
+        var cons = [
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: content.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            buttons.widthAnchor.constraint(equalToConstant: 380),
+        ]
+        cons += rows.map { $0.widthAnchor.constraint(equalToConstant: 380) }
+        NSLayoutConstraint.activate(cons)
+        panel.contentView = content
+        panel.initialFirstResponder = cont
+    }
+
+    /// A switch row: the name, a one-line hint under it, the switch on the right.
+    private static func row(_ title: String, _ hint: String, _ sw: NSSwitch) -> NSView {
+        let t = NSTextField(labelWithString: title)
+        t.font = .systemFont(ofSize: 13, weight: .medium)
+        let h = NSTextField(wrappingLabelWithString: hint)
+        h.font = .systemFont(ofSize: 11)
+        h.textColor = .secondaryLabelColor
+        h.preferredMaxLayoutWidth = 310
+        sw.setAccessibilityLabel(title)
+        let words = NSStackView(views: [t, h])
+        words.orientation = .vertical
+        words.alignment = .leading
+        words.spacing = 2
+        let row = NSStackView(views: [words, NSView(), sw])
+        row.alignment = .centerY
+        h.widthAnchor.constraint(equalToConstant: 310).isActive = true
+        return row
+    }
+
+    private func setSignedIn(_ s: Bool) {
+        signInButton.isHidden = s
+        signedInLabel.isHidden = !s
+    }
+
+    @objc private func signInPressed() { onSignIn() }
+
+    @objc private func continuePressed() {
+        let c = Choice(calendar: calendarSwitch.state == .on, notes: notesSwitch.state == .on,
+                       files: filesSwitch.state == .on, macCalendars: macSwitch.state == .on)
+        Prefs.setupDone = true
+        Log.write("setup: continue (calendar \(c.calendar), notes \(c.notes), snap files \(c.files), Mac calendars \(c.macCalendars))")
+        panel.close()
+        onContinue(c)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if !Prefs.setupDone { Prefs.setupDone = true; Log.write("setup: closed, settings kept") }
+        if SetupPanel.open === self { SetupPanel.open = nil }
+    }
+}
+
+extension Prefs {
+    /// The first-run window has been answered (Continue or closed).
+    static var setupDone: Bool {
+        get { d.bool(forKey: "setupDone") }
+        set { d.set(newValue, forKey: "setupDone") }
+    }
+}
