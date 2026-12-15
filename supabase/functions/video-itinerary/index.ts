@@ -17,9 +17,20 @@
 // YOUTUBE_API_KEY (YouTube Data API v3) is better but not needed: with it the
 // length, title and privacy come from videos.list; without it the length is
 // Gemini's free token count. GEMINI_MODEL may name another model.
+//
+// How Gemini is asked (WK's tuning for 3.5 Flash-Lite, 16 Dec): prompt v2,
+// low media resolution at the default 1 frame a second (half that garbled
+// Korean signs), no thinking settings. A video over 15 minutes goes in parts
+// of about 13 minutes, ONE AFTER ANOTHER, each told the day and place the
+// last part ended on; the parts are merged (recap.ts mergeParts). If any
+// part fails, nothing is kept and the plan is given back.
+//
+// Time: Supabase ends a request that has not answered in 150 s, so all the
+// parts together get PLAN_BUDGET_MS (WK: an hour's video took about 45 s in
+// five parts, a 15-minute one about 11 s in one call).
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { cleanRecap, geminiJson, isoSeconds, RECAP_PROMPT, RECAP_SCHEMA, videoIdFrom } from "./recap.ts";
+import { cleanRecap, geminiJson, isoSeconds, mergeParts, type Part, partNote, type Recap, type RecapRow, RECAP_PROMPT, RECAP_SCHEMA, videoIdFrom, videoParts } from "./recap.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -54,41 +65,68 @@ async function videoInfo(id: string, key: string): Promise<VideoInfo> {
   return { ok: true, title: String(v.snippet?.title || "").slice(0, 300), duration };
 }
 
-function geminiRequest(id: string) {
+const PLAN_BUDGET_MS = 125000, PART_MAX_MS = 70000;
+function geminiRequest(id: string, part?: Part, note = "") {
+  const video: Record<string, unknown> = { fileData: { fileUri: "https://www.youtube.com/watch?v=" + id } };
+  if (part && (part.start > 0 || part.end != null)) {
+    video.videoMetadata = { startOffset: part.start + "s", ...(part.end != null ? { endOffset: part.end + "s" } : {}) };
+  }
   return {
-    contents: [{ role: "user", parts: [{ fileData: { fileUri: "https://www.youtube.com/watch?v=" + id } }, { text: RECAP_PROMPT }] }],
+    contents: [{ role: "user", parts: [video, { text: RECAP_PROMPT + (note ? "\n\n" + note : "") }] }],
     generationConfig: { responseMimeType: "application/json", responseSchema: RECAP_SCHEMA, mediaResolution: "MEDIA_RESOLUTION_LOW" },
   };
 }
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/";
 
 // Without a YouTube key the length is read from Gemini's own count of the
-// video (free): about 5,700 tokens a minute at low resolution (WK, 16 Dec),
-// so the limit is 6,500 a minute to leave room for the prompt.
+// video (free): about 5,700 tokens a minute at low resolution (WK, 16 Dec).
+// The limit is 6,500 a minute to leave room for the prompt.
+const TOKENS_PER_MIN = 5700;
 async function videoTokens(id: string, key: string): Promise<number | null> {
   const res = await fetch(GEMINI + MODEL + ":countTokens", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({ generateContentRequest: { model: "models/" + MODEL, ...geminiRequest(id) } }),
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) return null;
   const n = (await res.json())?.totalTokens;
   return typeof n === "number" ? n : null;
 }
 
-async function askGemini(id: string, key: string) {
+async function askGemini(id: string, key: string, part: Part, note: string, ms: number) {
   const res = await fetch(GEMINI + MODEL + ":generateContent", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify(geminiRequest(id)),
-    signal: AbortSignal.timeout(140000),
+    body: JSON.stringify(geminiRequest(id, part, note)),
+    signal: AbortSignal.timeout(ms),
   });
   if (!res.ok) {
     console.error("Gemini answered", res.status, (await res.text()).slice(0, 300));
     return null;
   }
   return geminiJson(await res.json());
+}
+
+// Every part in order. Null when a part fails or time runs out (then
+// nothing is kept); an empty recap list when no part found anything.
+async function readVideo(id: string, key: string, durationS: number | null, started: number): Promise<Recap[] | null> {
+  const parts = videoParts(durationS);
+  const out: Recap[] = [];
+  let prev: RecapRow | null = null;
+  for (let i = 0; i < parts.length; i++) {
+    const left = PLAN_BUDGET_MS - (Date.now() - started);
+    if (left < 5000) { console.error("Out of time at part", i + 1, "of", parts.length); return null; }
+    let raw: unknown = null;
+    try { raw = await askGemini(id, key, parts[i], partNote(i, parts.length, parts[i], durationS, prev), Math.min(PART_MAX_MS, left)); }
+    catch (e) { console.error("Gemini call failed, part", i + 1, e); return null; }
+    if (!raw) return null;
+    const r = cleanRecap(raw, id);
+    if (!r) continue;
+    out.push(r);
+    prev = [...r.rows].reverse().find((x) => x.day != null) ?? prev;
+  }
+  return out;
 }
 
 Deno.serve(async (req) => {
@@ -98,6 +136,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
+  const started = Date.now();
   const auth = req.headers.get("Authorization") || "";
   const token = auth.replace(/^Bearer\s+/i, "");
   const { data: who } = await admin.auth.getUser(token);
@@ -140,6 +179,10 @@ Deno.serve(async (req) => {
     // Gemini cannot count a private, unlisted or removed video.
     if (n == null) return json({ error: "unavailable" }, 422);
     if (n > (allow.max_s / 60) * 6500) return json({ error: "too_long", max_s: allow.max_s }, 422);
+    // An estimate (within about a tenth): cuts the parts (the last part runs
+    // to the end) and is kept with the recap, so a cached video still meets
+    // the next person's limit.
+    info.duration = Math.round((n / TOKENS_PER_MIN) * 60);
   }
 
   const { data: useId, error: claimErr } = await admin.rpc("video_plan_claim", { p_user: user.id, p_video: id });
@@ -148,15 +191,13 @@ Deno.serve(async (req) => {
     return json({ error: used ? "used" : "failed" }, used ? 402 : 500);
   }
 
-  // A failed call or an empty answer gives the plan back.
-  let raw: unknown = null;
-  try { raw = await askGemini(id, gKey); }
-  catch (e) { console.error("Gemini call failed:", e); }
-  const recap = raw ? cleanRecap(raw, id, info.duration) : null;
+  // A failed part, no time left or an empty answer gives the plan back.
+  const parts = await readVideo(id, gKey, info.duration, started);
+  const recap = parts ? mergeParts(parts, id) : null;
   const title = info.title || recap?.title || "";
   if (!recap) {
     await admin.rpc("video_plan_release", { p_use: useId });
-    return json({ error: raw ? "nothing" : "failed" }, raw ? 422 : 502);
+    return json({ error: parts ? "nothing" : "failed" }, parts ? 422 : 502);
   }
   const { error: finErr } = await admin.rpc("video_plan_finish", {
     p_use: useId, p_video: id, p_recap: recap, p_title: title, p_duration: info.duration, p_model: MODEL,
