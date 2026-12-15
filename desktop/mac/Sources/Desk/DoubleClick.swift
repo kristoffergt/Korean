@@ -281,6 +281,7 @@ final class EntryPanel: NSObject, NSWindowDelegate {
     private static func dateTitle(_ key: String) -> String {
         guard let d = keyFormat.date(from: key) else { return key }
         let out = DateFormatter()
+        out.locale = Lang.locale
         out.setLocalizedDateFormatFromTemplate("EEEE d MMMM")
         return out.string(from: d)
     }

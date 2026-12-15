@@ -7,6 +7,40 @@ func L(_ key: String) -> String {
     Bundle.main.localizedString(forKey: key, value: key, table: nil)
 }
 
+/// The language Desk speaks: the one macOS chose for the app from the Mac's
+/// preferred languages and the app's eleven (CFBundleLocalizations), in the
+/// site's own codes, so the calendar page can be told the same with &lang=.
+enum Lang {
+    static let all = ["en", "ko", "ja", "vi", "zh-Hans", "zh-Hant", "fr", "de", "es", "id", "ms"]
+
+    static let code: String = {
+        let pick = Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en"
+        return siteCode(pick)
+    }()
+
+    /// "zh-Hant", "zh-TW", "zh_HK", "ja-JP", "in" ... -> one of `all`, else "en".
+    static func siteCode(_ tag: String) -> String {
+        let t = tag.replacingOccurrences(of: "_", with: "-")
+        let parts = t.split(separator: "-").map { String($0) }
+        let lang = (parts.first ?? "en").lowercased()
+        if lang == "zh" {
+            let rest = parts.dropFirst().map { $0.lowercased() }
+            if rest.contains("hant") || rest.contains("tw") || rest.contains("hk") || rest.contains("mo") { return "zh-Hant" }
+            return "zh-Hans"
+        }
+        if lang == "in" { return "id" }
+        return all.contains(lang) ? lang : "en"
+    }
+
+    /// Dates in Desk's language: the Mac's own locale (its region's habits)
+    /// when it is in that language, otherwise the language itself.
+    static var locale: Locale {
+        let cur = Locale.current
+        if siteCode(cur.identifier) == code { return cur }
+        return Locale(identifier: code)
+    }
+}
+
 /// Everything the app remembers on this Mac.
 enum Prefs {
     static let d = UserDefaults.standard

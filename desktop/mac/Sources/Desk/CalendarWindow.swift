@@ -113,7 +113,7 @@ final class CalendarController: NSObject, WKNavigationDelegate {
     func load() {
         pageReady = false
         var c = URLComponents(url: Prefs.baseURL.appendingPathComponent("index.html"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [URLQueryItem(name: "desk", value: "calendar")] + (Prefs.calendarOn ? [] : [URLQueryItem(name: "off", value: "1")]) + grid.dict.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: String($0.value)) }
+        c.queryItems = [URLQueryItem(name: "desk", value: "calendar"), URLQueryItem(name: "lang", value: Lang.code)] + (Prefs.calendarOn ? [] : [URLQueryItem(name: "off", value: "1")]) + grid.dict.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: String($0.value)) }
         web.load(URLRequest(url: c.url!))
     }
 
