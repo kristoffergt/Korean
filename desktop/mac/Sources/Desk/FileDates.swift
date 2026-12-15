@@ -1,4 +1,5 @@
 import AppKit
+import CoreServices
 @preconcurrency import UserNotifications
 
 /// How Finder's `desktop position` numbers relate to the calendar page (the
@@ -126,10 +127,42 @@ final class FileDates {
         return (text, error, p.terminationStatus == 0)
     }
 
+    /// Whether Desk may send Apple Events to Finder: noErr, -1743 (the
+    /// person said no), -1744 (not asked yet), -600 (Finder not running).
+    /// With `ask`, macOS shows its "Desk wants to control Finder" prompt and
+    /// this waits for the answer, so never call it on the main thread.
+    nonisolated static func finderPermission(ask: Bool) -> OSStatus {
+        var target = AEAddressDesc()
+        let bid = "com.apple.finder"
+        let made = bid.withCString { AECreateDesc(DescType(typeApplicationBundleID), $0, bid.utf8.count, &target) }
+        guard made == noErr else { return OSStatus(made) }
+        defer { AEDisposeDesc(&target) }
+        return AEDeterminePermissionToAutomateTarget(&target, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
+    }
+
+    /// The last failure written to the log, so a repeat every 4 seconds is
+    /// not written again.
+    private var loggedFailure = ""
+
+    private func logFailure(_ line: String) {
+        if line != loggedFailure { loggedFailure = line; Log.write(line) }
+    }
+
     private func read() {
         guard !running, calendar.window.isVisible else { return }
         running = true
         DispatchQueue.global(qos: .utility).async {
+            // Asking Finder through osascript never brought up the prompt
+            // (15 Dec: macOS answered "not decided" every 4 seconds and the
+            // switch did nothing). Desk asks macOS itself first.
+            var access = Self.finderPermission(ask: false)
+            if access == OSStatus(errAEEventWouldRequireUserConsent) { access = Self.finderPermission(ask: true) }
+            guard access == noErr else {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self.got("", ok: false, error: "Finder access \(access)\(access == OSStatus(errAEEventNotPermitted) ? " (-1743)" : "")") }
+                }
+                return
+            }
             let r = Self.osascript(Self.readScript)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self.got(r.out, ok: r.ok, error: r.err) }
@@ -145,12 +178,16 @@ final class FileDates {
             // -1743: the person said no to Desk controlling Finder.
             if error.contains("-1743") {
                 Log.write("files: Finder refused (-1743), switch off")
+                loggedFailure = ""
                 Prefs.filesOn = false
                 sync()
                 onDenied?()
+            } else {
+                logFailure("files: Finder did not answer: \(error.trimmingCharacters(in: .whitespacesAndNewlines))")
             }
             return
         }
+        loggedFailure = ""
         var icons: [Icon] = []
         let finder = FinderGrid.read()
         for line in text.split(separator: "\n") {
