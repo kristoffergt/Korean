@@ -36,6 +36,17 @@ function seasonApply(){
   return st;
 }
 seasonApply();
+/* KAKAO (OR NAVER) IN THE IPHONE APP: its sign-in runs in the app's sign-in
+   sheet, which Kakao sends back to https://kristoffergt.com/ like the website.
+   A state the app asked for (own.<provider>.app.) is handed straight on to the
+   app's own address, which closes the sheet and gives the page in the app the
+   code (appOAuthResult -> ownLoginAppResult). See SIGN IN WITH KAKAO. */
+(function(){
+  try{
+    var s = new URLSearchParams(location.search).get('state') || '';
+    if(/^own\.(kakao|naver)\.app\.[0-9a-f]+$/.test(s)) location.replace('kristoffergt://auth' + location.search);
+  }catch(e){}
+})();
 /* The brand follows the account (see THE BRAND FOLLOWS THE ACCOUNT below): a
    Yonsei workspace sees Y GSIS and its graduate Y, everyone else Productivity
    Tracker. The last one this device showed is put up before anything paints,
@@ -1113,6 +1124,13 @@ body.dark #authScreen button.oauth-btn[data-provider="google"]:hover{background:
 #authScreen button.oauth-btn[data-provider="apple"]:hover{background:#1d1d1f;color:#fff;}
 body.dark #authScreen button.oauth-btn[data-provider="apple"]{background:#fff;color:#000;border-color:#fff;}
 body.dark #authScreen button.oauth-btn[data-provider="apple"]:hover{background:#ececee;color:#000;}
+/* Kakao's and Naver's own button colours, in both themes (their guides: Kakao
+   #FEE500 with the black symbol and its label at 85% black; Naver #03C75A
+   with the white N and white words). */
+#authScreen button.oauth-btn[data-provider="kakao"], body.dark #authScreen button.oauth-btn[data-provider="kakao"]{background:#FEE500;color:rgba(0,0,0,0.85);border:1px solid #FEE500;}
+#authScreen button.oauth-btn[data-provider="kakao"]:is(:hover,:focus-visible), body.dark #authScreen button.oauth-btn[data-provider="kakao"]:is(:hover,:focus-visible){background:#F2DA00;color:rgba(0,0,0,0.85);border-color:#F2DA00;}
+#authScreen button.oauth-btn[data-provider="naver"], body.dark #authScreen button.oauth-btn[data-provider="naver"]{background:#03C75A;color:#fff;border:1px solid #03C75A;}
+#authScreen button.oauth-btn[data-provider="naver"]:is(:hover,:focus-visible), body.dark #authScreen button.oauth-btn[data-provider="naver"]:is(:hover,:focus-visible){background:#02B351;color:#fff;border-color:#02B351;}
 #authScreen button.auth-email-btn{background:transparent;color:var(--ink);border:1px solid color-mix(in srgb, var(--ink) 28%, transparent);}
 #authScreen button.auth-email-btn:hover{background:rgba(127,127,127,0.12);color:var(--ink);}
 #authScreen #authEmailPanel{margin-top:16px;}
@@ -19312,6 +19330,23 @@ const PAGE_IS_OAUTH_RETURN = /[?&#](code|access_token|error|error_description)=/
 // (or an email link) carries the new session in the address. Read here,
 // before the client below takes it out of the address. See checkMfaAndProceed.
 const ARRIVED_WITH_SIGN_IN = /[#?&](access_token|code|token_hash)=/.test(window.location.hash + window.location.search);
+// The return from Kakao or Naver (SIGN IN WITH KAKAO): ?code=&state=own...,
+// or ?error=&state=own... when the person said no. Taken out of the address
+// here, before the client below exists: supabase-js reads any ?error= as its
+// own (and a ?code= too once a code verifier is stored), and a reload must
+// never try the same code again. ownLoginFinishReturn() spends it.
+var OWN_LOGIN_RETURN = (function(){
+  try{
+    var url = new URL(window.location.href), q = url.searchParams, state = q.get('state') || '';
+    var m = /^own\.(kakao|naver)\.(web|app)\.[0-9a-f]+$/.exec(state);
+    if(!m) return null;
+    var back = { provider: m[1], state: state, code: q.get('code') || '', error: q.get('error') || '' };
+    ['code', 'state', 'error', 'error_code', 'error_description'].forEach(function(k){ url.searchParams.delete(k); });
+    window.history.replaceState(window.history.state, '', url);
+    // An app's state seen here is a sheet that did not reach the app: not ours to spend.
+    return m[2] === 'web' ? back : null;
+  }catch(e){ return null; }
+})();
 const realSupabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Guest mode swaps this whole binding for a localStorage-backed mock (see
 // createGuestSupabaseClient() near enterGuestMode()) rather than touching
@@ -19363,6 +19398,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    oauthNaver:'Continue with Naver', providerKakao:'Kakao', providerNaver:'Naver', ownLoginUnverified:'We could not sign you in with {p}. Confirm your email address with {p}, or sign in another way.', ownLoginNoEmail:'{p} did not share your email address. Allow it when {p} asks, then try again.',
     impReplaceLossOnly:'This deletes {what}.',
     impAddTo:'Add to {name}', impAddSub:'After Day {n}', impReplace:'Replace the plan of {name}', impByDates:'Into my trips by their dates', impTrip:'Trip', impReplaceQ:'Replace the plan of {name}?', impReplaceMore:'This deletes {stops} and {books}.', impReplaceBtn:'Replace', impReplaced:'Replaced the plan of {name}', tripOpsStops:'{n} stops', tripOpsStopsOne:'{n} stop', tripOpsBooks:'{n} bookings', tripOpsBooksOne:'{n} booking', tripOpsBtn:'Merge or split', tripOpsMerge:'Merge', tripOpsSplit:'Split', tripMergeWith:'Merge with', tripMergeNone:'You have no other trip you can edit.', tripMergeOrder:'Order of the days', tripMergeFirst:'{name} first', tripMergeManual:'Arrange the days myself', tripMergeDayOf:'{name} | Day {n}', tripMergeName:'Name of the merged trip', tripMergeKeepBoth:'Keep both trips and add the merged one', tripMergeOnly:'Keep only the merged trip', tripMergeQ:'Delete {a} and {b} after the merge?', tripMergeMore:'Their expenses move to the merged trip.', tripMergeShared:'{name} is shared with {names}. They lose access to it.', tripMergeDel:'Merge and delete', tripMerged:'Merged into {name}', tripSplitHow:'Where to split', tripSplitAfter:'After a day', tripSplitPick:'Pick the stops', tripSplitAfterLbl:'Split after', tripSplitPickHead:'Ticked ones go to {name}', tripSplitName1:'First trip', tripSplitName2:'Second trip', tripSplitKeep:'Keep this trip and add the two new ones', tripSplitReplace:'Replace this trip with the two', tripSplitQ:'Split {name} in two?', tripSplitMore:'{name} becomes {a}. Everything else moves to {b}.', tripSplitStay:'Its members and expenses stay with {a}.', tripSplitDone:'Split into {a} and {b}',
     vpOnceQ:'You can only use this feature once. Do you wish to continue?', vpOnceYes:'Continue',
@@ -19589,6 +19625,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    oauthNaver:'네이버 로그인', providerKakao:'카카오', providerNaver:'네이버', ownLoginUnverified:'{p}로 로그인하지 못했어요. {p}에서 이메일 주소를 인증하거나 다른 방법으로 로그인해 주세요.', ownLoginNoEmail:'{p}에서 이메일 주소를 받지 못했어요. {p}가 물어보면 허용한 뒤 다시 시도해 주세요.',
     impReplaceLossOnly:'{what}이 삭제돼요.',
     impAddTo:'{name}에 더하기', impAddSub:'{n}일차 다음부터', impReplace:'{name} 일정 바꾸기', impByDates:'날짜에 맞는 내 여행에 넣기', impTrip:'여행', impReplaceQ:'{name} 일정을 이걸로 바꿀까요?', impReplaceMore:'{stops}과 {books}이 삭제돼요.', impReplaceBtn:'바꾸기', impReplaced:'{name} 일정을 바꿨어요', tripOpsStops:'장소 {n}곳', tripOpsBooks:'예약 {n}건', tripOpsBtn:'합치기 또는 나누기', tripOpsMerge:'합치기', tripOpsSplit:'나누기', tripMergeWith:'합칠 여행', tripMergeNone:'편집할 수 있는 다른 여행이 없어요.', tripMergeOrder:'날짜 순서', tripMergeFirst:'{name} 먼저', tripMergeManual:'직접 순서 정하기', tripMergeDayOf:'{name} | {n}일차', tripMergeName:'합친 여행 이름', tripMergeKeepBoth:'두 여행을 남기고 합친 여행 추가', tripMergeOnly:'합친 여행만 남기기', tripMergeQ:'합친 뒤 {a}, {b} 여행을 삭제할까요?', tripMergeMore:'지출 내역은 합친 여행으로 옮겨져요.', tripMergeShared:'{name} 여행은 {names}님과 함께 쓰고 있어요. 그분들은 이 여행을 더 이상 볼 수 없어요.', tripMergeDel:'합치고 삭제', tripMerged:'"{name}" 여행으로 합쳤어요', tripSplitHow:'나누는 방법', tripSplitAfter:'날짜를 기준으로', tripSplitPick:'장소를 골라서', tripSplitAfterLbl:'이 날 다음부터 나누기', tripSplitPickHead:'체크한 항목은 "{name}" 여행으로 가요', tripSplitName1:'첫 번째 여행', tripSplitName2:'두 번째 여행', tripSplitKeep:'이 여행을 남기고 새 여행 두 개 추가', tripSplitReplace:'이 여행을 두 여행으로 바꾸기', tripSplitQ:'{name} 여행을 둘로 나눌까요?', tripSplitMore:'{name} 여행은 "{a}" 여행이 되고, 나머지는 "{b}" 여행으로 옮겨져요.', tripSplitStay:'멤버와 지출 내역은 "{a}" 여행에 남아요.', tripSplitDone:'"{a}", "{b}" 여행으로 나눴어요',
     vpOnceQ:'이 기능은 한 번만 쓸 수 있어요. 계속할까요?', vpOnceYes:'계속',
@@ -19767,7 +19804,7 @@ const I18N = {
     modStudyHead:'공부 시간', modStudyHint:'하루 동안의 활동별 시간이에요. 바꾸면 순위표에 바로 반영돼요.', modStudyUser:'계정', modStudyChooseUser:'계정 선택', modStudyDate:'날짜', modStudySave:'저장', modStudyDeleteDay:'이 날 삭제', modStudyConfirmDelete:'{name}님이 {date}에 기록한 시간을 모두 삭제할까요?', modStudyInvalid:'시간은 0 이상의 숫자로 입력하세요.', modStudyDays:'기록된 날', modStudyNoDays:'아직 기록이 없어요.', modStudyEmptyDay:'이 날에는 기록이 없어요.', modStudyMoreDays:'그 외 {n}일',
     modConfirmResetPw:'이 사용자의 비밀번호를 재설정할까요?', modConfirmConfirmEmail:'이 사용자의 이메일을 직접 확인 처리할까요?', modConfirmDisableMfa:'이 사용자의 2단계 인증을 끌까요?',
     mfaPromptHint:'인증 앱을 열어 6자리 코드를 입력하세요.', mfaVerifyBtn:'확인', mfaWrongCode:'코드가 맞지 않아요. 다시 시도해 주세요.', mfaUseBackupBtn:'백업 코드 사용하기', mfaBackToSignIn:'로그인 화면으로 돌아가기', mfaUseTotpBtn:'인증 앱 사용하기', mfaBackupCodePlaceholder:'백업 코드를 입력하세요', mfaBackupWrongCode:'백업 코드가 맞지 않거나 이미 사용했어요.', mfaBackupTooMany:'시도 횟수가 너무 많아요. 15분 뒤에 다시 시도해 주세요.', mfaRecovered:'백업 코드가 확인됐어요. 이 계정의 2단계 인증이 꺼졌고, 남은 백업 코드도 더 이상 쓸 수 없어요. 계정 설정에서 다시 켜 주세요.', download2faBackupBtn:'코드 다운로드', passwordRulesNeeded:'비밀번호는 9자 이상이어야 하고, 소문자, 대문자, 숫자, 특수문자를 각각 1개 이상 넣어야 해요.', authAgeNote:'계정을 만들면 이용약관에 동의하고 만 13세 이상(한국은 만 14세 이상)임을 확인한 것으로 봐요.', privacyPolicyLink:'개인정보 처리방침', aiCheckBeforeSaving:'AI 답변은 틀릴 수 있어요. 저장하기 전에 표시된 항목을 확인하세요.', aiFilledTitle:'AI 답변으로 채웠어요. 저장하기 전에 확인하세요.', settings2faQrAlt:'인증 앱으로 스캔할 QR 코드', fileOpenFailed:'파일을 열지 못했어요. 다시 시도해 주세요.', showPasswordBtn:'비밀번호 표시', hidePasswordBtn:'비밀번호 숨기기', lblConfirmPassword:'비밀번호 확인', pwRuleLength:'9자 이상', pwRuleLower:'소문자 1개 이상', pwRuleUpper:'대문자 1개 이상', pwRuleNumber:'숫자 1개 이상', pwRuleSpecial:'특수문자 1개 이상', passwordRulesUnmet:'비밀번호가 위의 조건을 충족하지 않아요.', passwordsDontMatch:'비밀번호가 서로 달라요.',
-    oauthOr:'또는', oauthGoogle:'Google로 계속하기', oauthApple:'Apple로 계속하기', oauthKakao:'카카오로 계속하기', oauthGithub:'GitHub로 계속하기', oauthLinkedin:'LinkedIn으로 계속하기', chooseNameTitle:'다른 사람에게 보일 이름을 정하세요', chooseNameBtn:'계속', chooseNameEmpty:'이름을 입력하세요.', authRedirectFailed:'로그인을 마치지 못했어요.', passwordPwned:'이 비밀번호는 유출된 적이 있어요. 다른 비밀번호를 골라 주세요.', settingsWrongPasswordProvider:'비밀번호가 맞지 않아요. Google이나 Apple로 가입했다면 먼저 "비밀번호 재설정 이메일 보내기"로 비밀번호를 만드세요.', accountPopTitle:'내 계정과 색상',
+    oauthOr:'또는', oauthGoogle:'Google로 계속하기', oauthApple:'Apple로 계속하기', oauthKakao:'카카오 로그인', oauthGithub:'GitHub로 계속하기', oauthLinkedin:'LinkedIn으로 계속하기', chooseNameTitle:'다른 사람에게 보일 이름을 정하세요', chooseNameBtn:'계속', chooseNameEmpty:'이름을 입력하세요.', authRedirectFailed:'로그인을 마치지 못했어요.', passwordPwned:'이 비밀번호는 유출된 적이 있어요. 다른 비밀번호를 골라 주세요.', settingsWrongPasswordProvider:'비밀번호가 맞지 않아요. Google이나 Apple로 가입했다면 먼저 "비밀번호 재설정 이메일 보내기"로 비밀번호를 만드세요.', accountPopTitle:'내 계정과 색상',
     guestModeBtn:'게스트로 둘러보기', guestBannerText:'게스트 모드예요. 일부 기능이 제한되고, 추가한 내용은 계정에 저장되지 않아요.', guestDisplayName:'게스트',
     hAddCourse:'수업 추가', courseTitle:'수업명', courseCode:'수업 코드', courseProfessor:'교수', courseClassroom:'강의실',
     courseTime:'시간', courseConcentration:'전공/트랙', courseStatus:'상태', courseSyllabus:'강의계획서',
@@ -19811,6 +19848,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    oauthNaver:'Tiếp tục với Naver', providerKakao:'Kakao', providerNaver:'Naver', ownLoginUnverified:'Không thể đăng nhập bằng {p}. Hãy xác minh địa chỉ email với {p}, hoặc đăng nhập cách khác.', ownLoginNoEmail:'{p} chưa chia sẻ địa chỉ email của bạn. Hãy cho phép khi {p} hỏi, rồi thử lại.',
     impReplaceLossOnly:'Việc này xóa {what}.',
     impAddTo:'Thêm vào {name}', impAddSub:'Sau ngày {n}', impReplace:'Thay lịch trình của {name}', impByDates:'Vào các chuyến đi của tôi theo ngày', impTrip:'Chuyến đi', impReplaceQ:'Thay lịch trình của {name}?', impReplaceMore:'Việc này xóa {stops} và {books}.', impReplaceBtn:'Thay', impReplaced:'Đã thay lịch trình của {name}', tripOpsStops:'{n} điểm dừng', tripOpsBooks:'{n} đặt chỗ', tripOpsBtn:'Gộp hoặc tách', tripOpsMerge:'Gộp', tripOpsSplit:'Tách', tripMergeWith:'Gộp với', tripMergeNone:'Bạn không có chuyến đi nào khác có thể sửa.', tripMergeOrder:'Thứ tự các ngày', tripMergeFirst:'{name} trước', tripMergeManual:'Tự sắp xếp các ngày', tripMergeDayOf:'{name} | Ngày {n}', tripMergeName:'Tên chuyến đi đã gộp', tripMergeKeepBoth:'Giữ cả hai chuyến đi và thêm chuyến đã gộp', tripMergeOnly:'Chỉ giữ chuyến đi đã gộp', tripMergeQ:'Xóa {a} và {b} sau khi gộp?', tripMergeMore:'Các khoản chi chuyển sang chuyến đi đã gộp.', tripMergeShared:'{name} đang được chia sẻ với {names}. Họ sẽ không xem được nữa.', tripMergeDel:'Gộp và xóa', tripMerged:'Đã gộp vào {name}', tripSplitHow:'Cách tách', tripSplitAfter:'Sau một ngày', tripSplitPick:'Chọn các điểm dừng', tripSplitAfterLbl:'Tách sau', tripSplitPickHead:'Mục đã đánh dấu sẽ sang {name}', tripSplitName1:'Chuyến đi thứ nhất', tripSplitName2:'Chuyến đi thứ hai', tripSplitKeep:'Giữ chuyến đi này và thêm hai chuyến mới', tripSplitReplace:'Thay chuyến đi này bằng hai chuyến', tripSplitQ:'Tách {name} làm hai?', tripSplitMore:'{name} trở thành {a}. Phần còn lại chuyển sang {b}.', tripSplitStay:'Thành viên và khoản chi ở lại với {a}.', tripSplitDone:'Đã tách thành {a} và {b}',
     vpOnceQ:'Bạn chỉ dùng được tính năng này một lần. Bạn có muốn tiếp tục không?', vpOnceYes:'Tiếp tục',
@@ -20034,6 +20072,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    oauthNaver:'Naverで続ける', providerKakao:'Kakao', providerNaver:'Naver', ownLoginUnverified:'{p}でログインできませんでした。{p}でメールアドレスを確認するか、別の方法でログインしてください。', ownLoginNoEmail:'{p}からメールアドレスが共有されませんでした。{p}で求められたら許可して、もう一度お試しください。',
     impReplaceLossOnly:'{what}が削除されます。',
     impAddTo:'{name}に追加', impAddSub:'{n}日目のあとに', impReplace:'{name}の旅程を置き換える', impByDates:'日付の合う旅行に入れる', impTrip:'旅行', impReplaceQ:'{name}の旅程を置き換えますか？', impReplaceMore:'{stops}と{books}が削除されます。', impReplaceBtn:'置き換える', impReplaced:'{name}の旅程を置き換えました', tripOpsStops:'{n}か所', tripOpsBooks:'予約{n}件', tripOpsBtn:'まとめる・分ける', tripOpsMerge:'まとめる', tripOpsSplit:'分ける', tripMergeWith:'まとめる相手', tripMergeNone:'ほかに編集できる旅行がありません。', tripMergeOrder:'日の順番', tripMergeFirst:'{name}を先に', tripMergeManual:'順番を自分で決める', tripMergeDayOf:'{name} | {n}日目', tripMergeName:'まとめた旅行の名前', tripMergeKeepBoth:'両方の旅行を残して、まとめた旅行を追加', tripMergeOnly:'まとめた旅行だけ残す', tripMergeQ:'まとめたあと、{a}と{b}を削除しますか？', tripMergeMore:'支出はまとめた旅行に移ります。', tripMergeShared:'{name}は{names}さんと共有しています。その人たちは見られなくなります。', tripMergeDel:'まとめて削除', tripMerged:'{name}にまとめました', tripSplitHow:'分け方', tripSplitAfter:'日で区切る', tripSplitPick:'場所を選ぶ', tripSplitAfterLbl:'この日のあとで分ける', tripSplitPickHead:'チェックしたものは{name}へ', tripSplitName1:'1つ目の旅行', tripSplitName2:'2つ目の旅行', tripSplitKeep:'この旅行を残して、新しい旅行を2つ追加', tripSplitReplace:'この旅行を2つに置き換える', tripSplitQ:'{name}を2つに分けますか？', tripSplitMore:'{name}は{a}になり、残りは{b}に移ります。', tripSplitStay:'メンバーと支出は{a}に残ります。', tripSplitDone:'{a}と{b}に分けました',
     vpOnceQ:'この機能は1回しか使えません。続けますか？', vpOnceYes:'続ける',
@@ -20531,6 +20570,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    oauthNaver:'通过 Naver 继续', providerKakao:'Kakao', providerNaver:'Naver', ownLoginUnverified:'无法通过 {p} 登录。请先在 {p} 验证邮箱地址，或用其他方式登录。', ownLoginNoEmail:'{p} 没有提供你的邮箱地址。{p} 询问时请允许，然后再试一次。',
     impReplaceLossOnly:'这会删除{what}。',
     impAddTo:'加到{name}', impAddSub:'接在第 {n} 天之后', impReplace:'替换{name}的行程', impByDates:'按日期放进我的旅行', impTrip:'旅行', impReplaceQ:'要替换{name}的行程吗？', impReplaceMore:'这会删除{stops}和{books}。', impReplaceBtn:'替换', impReplaced:'已替换{name}的行程', tripOpsStops:'{n} 个地点', tripOpsBooks:'{n} 项预订', tripOpsBtn:'合并或拆分', tripOpsMerge:'合并', tripOpsSplit:'拆分', tripMergeWith:'和哪个旅行合并', tripMergeNone:'你没有其他可以编辑的旅行。', tripMergeOrder:'日子的顺序', tripMergeFirst:'{name}在前', tripMergeManual:'自己安排日子', tripMergeDayOf:'{name} | 第 {n} 天', tripMergeName:'合并后的旅行名称', tripMergeKeepBoth:'保留两个旅行，另加合并后的旅行', tripMergeOnly:'只保留合并后的旅行', tripMergeQ:'合并后删除{a}和{b}吗？', tripMergeMore:'它们的支出会移到合并后的旅行。', tripMergeShared:'{name}和{names}共享。他们将看不到这个旅行。', tripMergeDel:'合并并删除', tripMerged:'已合并为{name}', tripSplitHow:'怎么拆分', tripSplitAfter:'按某一天', tripSplitPick:'挑选地点', tripSplitAfterLbl:'从这天之后拆分', tripSplitPickHead:'勾选的会放进{name}', tripSplitName1:'第一个旅行', tripSplitName2:'第二个旅行', tripSplitKeep:'保留这个旅行，另加两个新旅行', tripSplitReplace:'用两个新旅行替换这个旅行', tripSplitQ:'把{name}拆成两个吗？', tripSplitMore:'{name}会变成{a}，其余的移到{b}。', tripSplitStay:'成员和支出留在{a}。', tripSplitDone:'已拆分为{a}和{b}',
     vpOnceQ:'此功能只能使用一次。要继续吗？', vpOnceYes:'继续',
@@ -20982,6 +21022,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    oauthNaver:'使用 Naver 繼續', providerKakao:'Kakao', providerNaver:'Naver', ownLoginUnverified:'無法透過 {p} 登入。請先在 {p} 驗證電子郵件地址，或改用其他方式登入。', ownLoginNoEmail:'{p} 沒有提供你的電子郵件地址。{p} 詢問時請允許，然後再試一次。',
     impReplaceLossOnly:'這會刪除{what}。',
     impAddTo:'加到{name}', impAddSub:'接在第 {n} 天之後', impReplace:'取代{name}的行程', impByDates:'依日期放進我的旅行', impTrip:'旅行', impReplaceQ:'要取代{name}的行程嗎？', impReplaceMore:'這會刪除{stops}和{books}。', impReplaceBtn:'取代', impReplaced:'已取代{name}的行程', tripOpsStops:'{n} 個地點', tripOpsBooks:'{n} 筆預訂', tripOpsBtn:'合併或分開', tripOpsMerge:'合併', tripOpsSplit:'分開', tripMergeWith:'要和哪個旅行合併', tripMergeNone:'你沒有其他可以編輯的旅行。', tripMergeOrder:'日子的順序', tripMergeFirst:'{name}在前', tripMergeManual:'自己排日子', tripMergeDayOf:'{name} | 第 {n} 天', tripMergeName:'合併後的旅行名稱', tripMergeKeepBoth:'保留兩個旅行，另外新增合併後的旅行', tripMergeOnly:'只保留合併後的旅行', tripMergeQ:'合併後要刪除{a}和{b}嗎？', tripMergeMore:'它們的支出會移到合併後的旅行。', tripMergeShared:'{name}和{names}共用。他們將看不到這個旅行。', tripMergeDel:'合併並刪除', tripMerged:'已合併成{name}', tripSplitHow:'分開的方式', tripSplitAfter:'依某一天', tripSplitPick:'挑選地點', tripSplitAfterLbl:'從這天之後分開', tripSplitPickHead:'勾選的會放進{name}', tripSplitName1:'第一個旅行', tripSplitName2:'第二個旅行', tripSplitKeep:'保留這個旅行，另外新增兩個旅行', tripSplitReplace:'用兩個新旅行取代這個旅行', tripSplitQ:'要把{name}分成兩個嗎？', tripSplitMore:'{name}會變成{a}，其餘的移到{b}。', tripSplitStay:'成員和支出留在{a}。', tripSplitDone:'已分成{a}和{b}',
     vpOnceQ:'此功能只能使用一次。要繼續嗎？', vpOnceYes:'繼續',
@@ -21434,6 +21475,7 @@ const I18N = {
     
   },
   fr: {
+    oauthNaver:'Continuer avec Naver', providerKakao:'Kakao', providerNaver:'Naver', ownLoginUnverified:'Impossible de vous connecter avec {p}. Confirmez votre adresse e-mail auprès de {p}, ou connectez-vous autrement.', ownLoginNoEmail:'{p} n\'a pas partagé votre adresse e-mail. Autorisez-la quand {p} vous le demande, puis réessayez.',
     impReplaceLossOnly:'Cela supprime {what}.',
     impAddTo:'Ajouter à {name}', impAddSub:'Après le jour {n}', impReplace:'Remplacer le programme de {name}', impByDates:'Dans mes voyages selon leurs dates', impTrip:'Voyage', impReplaceQ:'Remplacer le programme de {name} ?', impReplaceMore:'Cela supprime {stops} et {books}.', impReplaceBtn:'Remplacer', impReplaced:'Programme de {name} remplacé', tripOpsStops:'{n} étapes', tripOpsStopsOne:'{n} étape', tripOpsBooks:'{n} réservations', tripOpsBooksOne:'{n} réservation', tripOpsBtn:'Fusionner ou diviser', tripOpsMerge:'Fusionner', tripOpsSplit:'Diviser', tripMergeWith:'Fusionner avec', tripMergeNone:'Vous n\'avez aucun autre voyage modifiable.', tripMergeOrder:'Ordre des jours', tripMergeFirst:'{name} d\'abord', tripMergeManual:'Ordonner les jours moi-même', tripMergeDayOf:'{name} | Jour {n}', tripMergeName:'Nom du voyage fusionné', tripMergeKeepBoth:'Garder les deux voyages et ajouter le voyage fusionné', tripMergeOnly:'Garder seulement le voyage fusionné', tripMergeQ:'Supprimer {a} et {b} après la fusion ?', tripMergeMore:'Leurs dépenses passent au voyage fusionné.', tripMergeShared:'{name} est partagé avec {names}. Ces personnes n\'y auront plus accès.', tripMergeDel:'Fusionner et supprimer', tripMerged:'Fusionné dans {name}', tripSplitHow:'Où diviser', tripSplitAfter:'Après un jour', tripSplitPick:'Choisir les étapes', tripSplitAfterLbl:'Diviser après', tripSplitPickHead:'Les éléments cochés vont dans {name}', tripSplitName1:'Premier voyage', tripSplitName2:'Deuxième voyage', tripSplitKeep:'Garder ce voyage et ajouter les deux nouveaux', tripSplitReplace:'Remplacer ce voyage par les deux', tripSplitQ:'Diviser {name} en deux ?', tripSplitMore:'{name} devient {a}. Le reste passe dans {b}.', tripSplitStay:'Ses membres et ses dépenses restent dans {a}.', tripSplitDone:'Divisé en {a} et {b}',
     vpOnceQ:'Vous ne pouvez utiliser cette fonction qu\'une seule fois. Voulez-vous continuer ?', vpOnceYes:'Continuer',
@@ -21873,6 +21915,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    oauthNaver:'Mit Naver fortfahren', providerKakao:'Kakao', providerNaver:'Naver', ownLoginUnverified:'Die Anmeldung mit {p} hat nicht geklappt. Bestätige deine E-Mail-Adresse bei {p} oder melde dich anders an.', ownLoginNoEmail:'{p} hat deine E-Mail-Adresse nicht geteilt. Erlaube es, wenn {p} fragt, und versuch es noch einmal.',
     impReplaceLossOnly:'Das löscht {what}.',
     impAddTo:'Zu {name} hinzufügen', impAddSub:'Nach Tag {n}', impReplace:'Plan von {name} ersetzen', impByDates:'In meine Reisen nach ihren Daten', impTrip:'Reise', impReplaceQ:'Plan von {name} ersetzen?', impReplaceMore:'Dabei werden {stops} und {books} gelöscht.', impReplaceBtn:'Ersetzen', impReplaced:'Plan von {name} ersetzt', tripOpsStops:'{n} Stopps', tripOpsStopsOne:'{n} Stopp', tripOpsBooks:'{n} Buchungen', tripOpsBooksOne:'{n} Buchung', tripOpsBtn:'Zusammenführen oder teilen', tripOpsMerge:'Zusammenführen', tripOpsSplit:'Teilen', tripMergeWith:'Zusammenführen mit', tripMergeNone:'Du hast keine andere Reise, die du bearbeiten kannst.', tripMergeOrder:'Reihenfolge der Tage', tripMergeFirst:'{name} zuerst', tripMergeManual:'Tage selbst ordnen', tripMergeDayOf:'{name} | Tag {n}', tripMergeName:'Name der neuen Reise', tripMergeKeepBoth:'Beide Reisen behalten und die zusammengeführte hinzufügen', tripMergeOnly:'Nur die zusammengeführte Reise behalten', tripMergeQ:'{a} und {b} nach dem Zusammenführen löschen?', tripMergeMore:'Ihre Ausgaben wandern in die zusammengeführte Reise.', tripMergeShared:'{name} ist mit {names} geteilt. Sie verlieren den Zugriff darauf.', tripMergeDel:'Zusammenführen und löschen', tripMerged:'Zusammengeführt in {name}', tripSplitHow:'Wo teilen', tripSplitAfter:'Nach einem Tag', tripSplitPick:'Stopps auswählen', tripSplitAfterLbl:'Teilen nach', tripSplitPickHead:'Angehakte kommen in {name}', tripSplitName1:'Erste Reise', tripSplitName2:'Zweite Reise', tripSplitKeep:'Diese Reise behalten und die zwei neuen hinzufügen', tripSplitReplace:'Diese Reise durch die zwei ersetzen', tripSplitQ:'{name} in zwei teilen?', tripSplitMore:'{name} wird zu {a}. Der Rest kommt in {b}.', tripSplitStay:'Mitglieder und Ausgaben bleiben bei {a}.', tripSplitDone:'Geteilt in {a} und {b}',
     vpOnceQ:'Du kannst diese Funktion nur einmal nutzen. Möchtest du fortfahren?', vpOnceYes:'Fortfahren',
@@ -22312,6 +22355,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    oauthNaver:'Continuar con Naver', providerKakao:'Kakao', providerNaver:'Naver', ownLoginUnverified:'No pudimos iniciar tu sesión con {p}. Confirma tu correo electrónico en {p} o inicia sesión de otra forma.', ownLoginNoEmail:'{p} no compartió tu correo electrónico. Permítelo cuando {p} te lo pida y vuelve a intentarlo.',
     impReplaceLossOnly:'Esto borra {what}.',
     impAddTo:'Añadir a {name}', impAddSub:'Después del día {n}', impReplace:'Sustituir el plan de {name}', impByDates:'En mis viajes según sus fechas', impTrip:'Viaje', impReplaceQ:'¿Sustituir el plan de {name}?', impReplaceMore:'Esto borra {stops} y {books}.', impReplaceBtn:'Sustituir', impReplaced:'Plan de {name} sustituido', tripOpsStops:'{n} paradas', tripOpsStopsOne:'{n} parada', tripOpsBooks:'{n} reservas', tripOpsBooksOne:'{n} reserva', tripOpsBtn:'Unir o dividir', tripOpsMerge:'Unir', tripOpsSplit:'Dividir', tripMergeWith:'Unir con', tripMergeNone:'No tienes otro viaje que puedas editar.', tripMergeOrder:'Orden de los días', tripMergeFirst:'Primero {name}', tripMergeManual:'Ordenar los días yo', tripMergeDayOf:'{name} | Día {n}', tripMergeName:'Nombre del viaje unido', tripMergeKeepBoth:'Conservar los dos viajes y añadir el unido', tripMergeOnly:'Conservar solo el viaje unido', tripMergeQ:'¿Borrar {a} y {b} después de unirlos?', tripMergeMore:'Sus gastos pasan al viaje unido.', tripMergeShared:'{name} está compartido con {names}. Dejarán de tener acceso.', tripMergeDel:'Unir y borrar', tripMerged:'Unido en {name}', tripSplitHow:'Dónde dividir', tripSplitAfter:'Después de un día', tripSplitPick:'Elegir las paradas', tripSplitAfterLbl:'Dividir después de', tripSplitPickHead:'Lo marcado va a {name}', tripSplitName1:'Primer viaje', tripSplitName2:'Segundo viaje', tripSplitKeep:'Conservar este viaje y añadir los dos nuevos', tripSplitReplace:'Sustituir este viaje por los dos', tripSplitQ:'¿Dividir {name} en dos?', tripSplitMore:'{name} pasa a ser {a}. El resto va a {b}.', tripSplitStay:'Sus miembros y gastos se quedan en {a}.', tripSplitDone:'Dividido en {a} y {b}',
     vpOnceQ:'Solo puedes usar esta función una vez. ¿Quieres continuar?', vpOnceYes:'Continuar',
@@ -22751,6 +22795,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    oauthNaver:'Lanjutkan dengan Naver', providerKakao:'Kakao', providerNaver:'Naver', ownLoginUnverified:'Tidak bisa masuk dengan {p}. Konfirmasi alamat email Anda di {p}, atau masuk dengan cara lain.', ownLoginNoEmail:'{p} tidak membagikan alamat email Anda. Izinkan saat {p} meminta, lalu coba lagi.',
     impReplaceLossOnly:'Ini menghapus {what}.',
     impAddTo:'Tambahkan ke {name}', impAddSub:'Setelah hari {n}', impReplace:'Ganti rencana {name}', impByDates:'Ke perjalananku sesuai tanggalnya', impTrip:'Perjalanan', impReplaceQ:'Ganti rencana {name}?', impReplaceMore:'Ini menghapus {stops} dan {books}.', impReplaceBtn:'Ganti', impReplaced:'Rencana {name} sudah diganti', tripOpsStops:'{n} tempat', tripOpsBooks:'{n} pemesanan', tripOpsBtn:'Gabung atau pisah', tripOpsMerge:'Gabung', tripOpsSplit:'Pisah', tripMergeWith:'Gabung dengan', tripMergeNone:'Tidak ada perjalanan lain yang bisa kamu ubah.', tripMergeOrder:'Urutan hari', tripMergeFirst:'{name} dulu', tripMergeManual:'Atur sendiri urutan harinya', tripMergeDayOf:'{name} | Hari {n}', tripMergeName:'Nama perjalanan gabungan', tripMergeKeepBoth:'Simpan kedua perjalanan dan tambahkan gabungannya', tripMergeOnly:'Simpan perjalanan gabungannya saja', tripMergeQ:'Hapus {a} dan {b} setelah digabung?', tripMergeMore:'Pengeluarannya pindah ke perjalanan gabungan.', tripMergeShared:'{name} dibagikan dengan {names}. Mereka tidak bisa membukanya lagi.', tripMergeDel:'Gabung dan hapus', tripMerged:'Digabung menjadi {name}', tripSplitHow:'Cara memisah', tripSplitAfter:'Setelah satu hari', tripSplitPick:'Pilih tempatnya', tripSplitAfterLbl:'Pisah setelah', tripSplitPickHead:'Yang dicentang masuk ke {name}', tripSplitName1:'Perjalanan pertama', tripSplitName2:'Perjalanan kedua', tripSplitKeep:'Simpan perjalanan ini dan tambahkan dua yang baru', tripSplitReplace:'Ganti perjalanan ini dengan keduanya', tripSplitQ:'Pisah {name} menjadi dua?', tripSplitMore:'{name} menjadi {a}. Sisanya pindah ke {b}.', tripSplitStay:'Anggota dan pengeluarannya tetap di {a}.', tripSplitDone:'Dipisah menjadi {a} dan {b}',
     vpOnceQ:'Fitur ini hanya bisa dipakai sekali. Lanjutkan?', vpOnceYes:'Lanjutkan',
@@ -23180,6 +23225,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    oauthNaver:'Teruskan dengan Naver', providerKakao:'Kakao', providerNaver:'Naver', ownLoginUnverified:'Tidak dapat log masuk dengan {p}. Sahkan alamat e-mel anda di {p}, atau log masuk dengan cara lain.', ownLoginNoEmail:'{p} tidak berkongsi alamat e-mel anda. Benarkan apabila {p} bertanya, kemudian cuba lagi.',
     impReplaceLossOnly:'Ini memadam {what}.',
     impAddTo:'Tambah ke {name}', impAddSub:'Selepas hari {n}', impReplace:'Ganti rancangan {name}', impByDates:'Ke dalam perjalanan saya mengikut tarikh', impTrip:'Perjalanan', impReplaceQ:'Ganti rancangan {name}?', impReplaceMore:'Ini memadam {stops} dan {books}.', impReplaceBtn:'Ganti', impReplaced:'Rancangan {name} telah diganti', tripOpsStops:'{n} tempat', tripOpsBooks:'{n} tempahan', tripOpsBtn:'Gabung atau pisah', tripOpsMerge:'Gabung', tripOpsSplit:'Pisah', tripMergeWith:'Gabung dengan', tripMergeNone:'Tiada perjalanan lain yang boleh anda ubah.', tripMergeOrder:'Susunan hari', tripMergeFirst:'{name} dahulu', tripMergeManual:'Susun sendiri hari-harinya', tripMergeDayOf:'{name} | Hari {n}', tripMergeName:'Nama perjalanan gabungan', tripMergeKeepBoth:'Simpan kedua-dua perjalanan dan tambah gabungannya', tripMergeOnly:'Simpan perjalanan gabungan sahaja', tripMergeQ:'Padam {a} dan {b} selepas digabungkan?', tripMergeMore:'Perbelanjaannya berpindah ke perjalanan gabungan.', tripMergeShared:'{name} dikongsi dengan {names}. Mereka tidak dapat membukanya lagi.', tripMergeDel:'Gabung dan padam', tripMerged:'Digabungkan menjadi {name}', tripSplitHow:'Cara memisah', tripSplitAfter:'Selepas satu hari', tripSplitPick:'Pilih tempatnya', tripSplitAfterLbl:'Pisah selepas', tripSplitPickHead:'Yang ditanda masuk ke {name}', tripSplitName1:'Perjalanan pertama', tripSplitName2:'Perjalanan kedua', tripSplitKeep:'Simpan perjalanan ini dan tambah dua yang baharu', tripSplitReplace:'Ganti perjalanan ini dengan kedua-duanya', tripSplitQ:'Pisahkan {name} kepada dua?', tripSplitMore:'{name} menjadi {a}. Selebihnya berpindah ke {b}.', tripSplitStay:'Ahli dan perbelanjaannya kekal di {a}.', tripSplitDone:'Dipisahkan menjadi {a} dan {b}',
     vpOnceQ:'Ciri ini hanya boleh digunakan sekali. Teruskan?', vpOnceYes:'Teruskan',
@@ -24044,12 +24090,25 @@ const OAUTH_PROVIDERS = [
 ];
 // Hidden for now (real-user request, 29 Sep: "hide kakao, github, linkedin for
 // now. we dont use it"). Kept with their marks, so offering one again is moving
-// its line back into the list above and switching it on in Supabase.
+// its line back into the list above and switching it on in Supabase. Kakao has
+// come back since, through our own function instead (OWN_LOGIN_PROVIDERS).
 const OAUTH_PROVIDERS_PARKED = [
-  { id:'kakao', labelKey:'oauthKakao', icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#FEE500"/><path fill="#191919" d="M12 5.5c-4.14 0-7.5 2.62-7.5 5.86 0 2.08 1.39 3.9 3.48 4.94l-.71 2.6c-.06.23.2.41.4.28l3.08-2.04c.41.05.83.08 1.25.08 4.14 0 7.5-2.62 7.5-5.86S16.14 5.5 12 5.5z"/></svg>' },
   { id:'github', labelKey:'oauthGithub', icon:'<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>' },
   { id:'linkedin_oidc', labelKey:'oauthLinkedin', icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#0A66C2"/><path fill="#fff" d="M7.1 9.6H4.6V19h2.5V9.6zM5.85 5a1.45 1.45 0 1 0 0 2.9 1.45 1.45 0 0 0 0-2.9zM19.4 13.6c0-2.5-1.3-4.2-3.6-4.2-1.3 0-2.1.7-2.5 1.3V9.6h-2.4V19h2.5v-4.9c0-1.3.5-2.3 1.8-2.3 1.2 0 1.7.9 1.7 2.3V19h2.5v-5.4z"/></svg>' },
 ];
+/* SIGN IN WITH KAKAO (16 Dec), and Naver in the same code, off until its keys
+   exist. Not Supabase's Kakao provider (that one returns to the project's
+   supabase.co address): our edge function own-login does the provider's own
+   login, back to https://kristoffergt.com/ itself, then opens or makes the
+   account and hands the page a one-time sign-in token. A button shows only
+   while the function says its provider has keys (ownLoginsOn, kept on the
+   device 10 minutes). The marks are the providers' own, as their button guides
+   ask: Kakao's black speech bubble on its yellow, Naver's white N on its green. */
+const OWN_LOGIN_PROVIDERS = [
+  { id:'kakao', labelKey:'oauthKakao', own:true, icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#000" d="M12 3.6c-5.08 0-9.2 3.22-9.2 7.2 0 2.56 1.71 4.8 4.28 6.08l-.87 3.2c-.08.28.25.5.49.34l3.78-2.5c.5.06 1.01.09 1.52.09 5.08 0 9.2-3.22 9.2-7.2S17.08 3.6 12 3.6z"/></svg>' },
+  { id:'naver', labelKey:'oauthNaver', own:true, icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M15.1 12.6 8.6 3.5H3.5v17h5.4v-9.1l6.5 9.1h5.1v-17h-5.4z"/></svg>' },
+];
+var ownLoginsOn = (()=>{ try { const v = JSON.parse(localStorage.getItem('ownLogins_v1') || 'null'); return v && Array.isArray(v.on) ? v.on : []; } catch(e){ return []; } })();
 let oauthEnabled = (()=>{ try { const v = JSON.parse(localStorage.getItem('oauthProviders') || '[]'); return Array.isArray(v) ? v : []; } catch(e){ return []; } })();
 // 'gate' is the ordinary site PIN before sign-in; 'redeem' is the same screen
 // asking a new provider account for the PIN that unlocks it.
@@ -26056,14 +26115,17 @@ function showAuthMsg(text, type){
   document.getElementById('authMsg').innerHTML = `<div class="auth-msg-inner ${type}">${text}</div>`;
 }
 // Apple first on an iPhone or iPad (the app included), Google first on
-// everything else (Kristoffer, 30 Nov).
+// everything else (Kristoffer, 30 Nov). Kakao and Naver, the Korean ways in,
+// go first while the page is in Korean, and after the other two otherwise.
 function oauthOrder(list){
-  const order = (IN_APP || isIosDevice()) ? ['apple', 'google'] : ['google', 'apple'];
+  const base = (IN_APP || isIosDevice()) ? ['apple', 'google'] : ['google', 'apple'];
+  const order = currentLang === 'ko' ? ['kakao', 'naver'].concat(base) : base.concat(['kakao', 'naver']);
   const rank = id => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   return list.slice().sort((a, b)=> rank(a.id) - rank(b.id));
 }
 function renderOauthButtons(){
-  const shown = oauthOrder(OAUTH_PROVIDERS.filter(p => oauthEnabled.includes(p.id) && (p.id !== 'apple' || appleUsable())));
+  const shown = oauthOrder(OAUTH_PROVIDERS.filter(p => oauthEnabled.includes(p.id) && (p.id !== 'apple' || appleUsable()))
+    .concat(OWN_LOGIN_PROVIDERS.filter(p => ownLoginsOn.includes(p.id) && ownLoginUsable())));
   if(shown.some(p => p.id === 'apple')) ensureAppleJs();
   document.getElementById('oauthBlock').classList.toggle('hidden', !shown.length);
   // The button on screen is always ours. Where Google's script has loaded its
@@ -26095,6 +26157,7 @@ async function loadOauthProviders(){
 document.getElementById('oauthList').addEventListener('click', async (e)=>{
   const btn = e.target.closest('.oauth-btn');
   if(!btn) return;
+  if(btn.dataset.provider === 'kakao' || btn.dataset.provider === 'naver'){ ownLoginStart(btn.dataset.provider, btn); return; }
   if(IN_APP){ appOAuthSignIn(btn.dataset.provider, btn); return; }
   if(btn.dataset.provider === 'apple'){ appleWebSignIn(btn); return; }
   // Google, with its script loaded: press Google's own button, which Google
@@ -26117,6 +26180,120 @@ document.getElementById('oauthList').addEventListener('click', async (e)=>{
   // The page is leaving for the provider, so the way is noted on the way out.
   else noteSignInMethod(btn.dataset.provider);
 });
+/* ---------- SIGN IN WITH KAKAO (AND NAVER), THE PAGE'S HALF ----------
+   The button asks own-login for the provider's sign-in page with a state made
+   here (own.<provider>.<web|app>.<hex>, kept in localStorage: sessionStorage
+   does not always survive the trip in a home-screen app), and the whole page
+   goes there. The provider comes back to https://kristoffergt.com/ with
+   ?code=&state=, which OWN_LOGIN_RETURN took out of the address before the
+   client existed. The state must be the one kept here, from the last
+   10 minutes; then own-login turns the code into a one-time sign-in token,
+   verifyOtp spends it, and the sign-in takes the road every sign-in takes
+   (a second factor first, where the account has one). In the iPhone app the
+   provider's page runs in the app's sign-in sheet instead ('oauth' with
+   reply), and the sheet's answer comes back through appOAuthResult. */
+var OWN_LOGIN_FN = SUPABASE_URL + '/functions/v1/own-login';
+var OWN_LOGIN_ASK_KEY = 'ownLoginAsk_v1';
+var OWN_LOGIN_TTL_MS = 10 * 60 * 1000;
+var ownLoginsAsked = null;
+function ownLoginUsable(){ return !!(window.crypto && crypto.getRandomValues && window.fetch); }
+async function ownLoginCall(body){
+  const ctrl = new AbortController();
+  const timer = setTimeout(()=> ctrl.abort(), 15000);
+  try {
+    const res = await fetch(OWN_LOGIN_FN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
+    return await res.json().catch(()=> null);
+  } finally { clearTimeout(timer); }
+}
+function ownLoginsSave(on){
+  ownLoginsOn = on;
+  try { localStorage.setItem('ownLogins_v1', JSON.stringify({ at: Date.now(), on })); } catch(e){}
+}
+// Which providers have their keys, asked at most every 10 minutes per device.
+function loadOwnLogins(){
+  if(ownLoginsAsked) return ownLoginsAsked;
+  let fresh = false;
+  try { const v = JSON.parse(localStorage.getItem('ownLogins_v1') || 'null'); fresh = !!(v && Date.now() - v.at < OWN_LOGIN_TTL_MS && Date.now() >= v.at); } catch(e){}
+  if(fresh) return Promise.resolve(ownLoginsOn);
+  ownLoginsAsked = ownLoginCall({ action: 'status' }).then(out=>{
+    if(!out || typeof out !== 'object') return ownLoginsOn;
+    const on = ['kakao', 'naver'].filter(p => out[p] === true);
+    const changed = on.join() !== ownLoginsOn.join();
+    ownLoginsSave(on);
+    if(changed) renderOauthButtons();
+    return on;
+  }).catch(()=> ownLoginsOn).finally(()=>{ ownLoginsAsked = null; });
+  return ownLoginsAsked;
+}
+async function ownLoginStart(p, btn){
+  if(!ownLoginUsable() || (currentUser && !guestMode)) return;
+  btn.disabled = true;
+  const state = 'own.' + p + '.' + (IN_APP ? 'app' : 'web') + '.' + randomHex(16);
+  try { localStorage.setItem(OWN_LOGIN_ASK_KEY, JSON.stringify({ p, state, at: Date.now() })); } catch(e){}
+  let out = null;
+  try { out = await ownLoginCall({ action: 'start', provider: p, state }); } catch(e){}
+  const url = out && typeof out.url === 'string' ? out.url : '';
+  const home = p === 'naver' ? 'https://nid.naver.com/' : 'https://kauth.kakao.com/';
+  if(url.indexOf(home) !== 0){
+    btn.disabled = false;
+    // Its keys are gone: the button goes with them.
+    if(out && out.error === 'off'){ ownLoginsSave(ownLoginsOn.filter(x => x !== p)); renderOauthButtons(); }
+    showAuthMsg(escapeHtml(t('authRedirectFailed')), 'error');
+    return;
+  }
+  if(IN_APP){ appPost('oauth', { url, reply: true }); return; }
+  window.location.assign(url);
+}
+// The kept ask, used once: it must be this state and provider, and recent.
+function ownLoginTakeAsk(p, state){
+  let ask = null;
+  try { ask = JSON.parse(localStorage.getItem(OWN_LOGIN_ASK_KEY) || 'null'); localStorage.removeItem(OWN_LOGIN_ASK_KEY); } catch(e){}
+  return !!(ask && ask.p === p && ask.state === state && Date.now() - ask.at < OWN_LOGIN_TTL_MS);
+}
+function ownLoginErrorText(p, err){
+  const name = t(p === 'naver' ? 'providerNaver' : 'providerKakao');
+  if(err === 'unverified') return t('ownLoginUnverified').replace(/\{p\}/g, name);
+  if(err === 'no_email') return t('ownLoginNoEmail').replace(/\{p\}/g, name);
+  return t('authRedirectFailed');
+}
+// The provider's answer -> { user } signed in, { message } why not, or null
+// (the person pressed Cancel there, which is not an error to report).
+async function ownLoginSpend(back){
+  if(!ownLoginTakeAsk(back.provider, back.state)) return { message: t('authRedirectFailed') };
+  if(back.error || !back.code) return back.error === 'access_denied' ? null : { message: t('authRedirectFailed') };
+  let out = null;
+  try {
+    out = await ownLoginCall({ action: 'finish', provider: back.provider, code: back.code, state: back.state,
+      lang: currentLang, brand: currentBrand === 'ygsis' ? 'ygsis' : 'pt' });
+  } catch(e){ return { message: t('authNetworkError') }; }
+  if(!out || !out.token_hash) return { message: ownLoginErrorText(back.provider, out && out.error) };
+  const { data, error } = await supabaseClient.auth.verifyOtp({ token_hash: out.token_hash, type: 'magiclink' });
+  if(error || !data || !data.session) return { message: error ? authErrorText(error) : t('authRedirectFailed') };
+  noteSignInMethod(back.provider);
+  return { user: data.user };
+}
+// The website's return, spent at start-up before the session is read.
+async function ownLoginFinishReturn(){
+  const back = OWN_LOGIN_RETURN;
+  OWN_LOGIN_RETURN = null;
+  if(!back) return null;
+  try { return await ownLoginSpend(back); } catch(e){ return { message: t('authRedirectFailed') }; }
+}
+// The app's sheet ended on kristoffergt://auth?code=&state=own.<p>.app....
+async function ownLoginAppResult(url){
+  const reopen = ()=> document.querySelectorAll('#oauthList .oauth-btn').forEach(b=>{ b.disabled = false; });
+  let q;
+  try { q = new URL(url).searchParams; } catch(e){ reopen(); return; }
+  const state = q.get('state') || '';
+  const m = /^own\.(kakao|naver)\.app\.[0-9a-f]+$/.exec(state);
+  if(!m || (currentUser && !guestMode)){ reopen(); return; }
+  let got;
+  try { got = await ownLoginSpend({ provider: m[1], state, code: q.get('code') || '', error: q.get('error') || '' }); }
+  catch(e){ got = { message: t('authRedirectFailed') }; }
+  reopen();
+  if(got && got.user){ checkMfaAndProceed(got.user); return; }
+  if(got && got.message) showAuthMsg(escapeHtml(got.message), 'error');
+}
 /* ---------- GOOGLE'S OWN BUTTON ----------
    Google's screen names the site a sign-in goes back to, and the redirect
    above goes back through Supabase, so it said "continue to
@@ -26359,6 +26536,7 @@ async function appleRevokeTokens(){
 new MutationObserver(()=>{
   if(document.getElementById('authScreen').classList.contains('hidden')) return;
   if(!gisLoad) renderOauthButtons(); else paintLastUsed();
+  loadOwnLogins();
   if(oauthEnabled.includes('apple')) ensureAppleJs();
 }).observe(document.getElementById('authScreen'), { attributes: true, attributeFilter: ['class'] });
 // A provider that refuses, or a sign-in link that has expired, comes back with
@@ -27327,7 +27505,9 @@ async function proceedToApp(user){
 function suggestedDisplayName(user){
   const m = user.user_metadata || {};
   const raw = String(m.full_name || m.name || m.preferred_username || m.user_name || m.nickname || '');
-  return raw.replace(/[^\p{L}\p{N} '-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 12).trim();
+  const name = raw.replace(/[^\p{L}\p{N} '-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 12).trim();
+  // Only a name the site would take is offered (a Kakao nickname can be anything).
+  return name && isValidDisplayName(name) && isCleanDisplayName(name) ? name : '';
 }
 function showChooseName(user){
   pendingNameUser = user;
@@ -29121,6 +29301,7 @@ async function appOAuthSignIn(provider, btn){
 // Only the answer to the sheet this page opened counts (the state), and the
 // nonce Google signed must be the one kept here.
 async function appOAuthResult(url){
+  if(/[?#&]state=own\./.test(url)){ ownLoginAppResult(url); return; }
   const ask = appGoogleAsk;
   appGoogleAsk = null;
   const reopen = ()=> document.querySelectorAll('#oauthList .oauth-btn').forEach(b=>{ b.disabled = false; });
@@ -95413,16 +95594,18 @@ function closeAppSearch(){ document.getElementById('appSearchModal').classList.a
   renderTopikCountdown();
   renderMonthGrid();
   loadOauthProviders();
+  loadOwnLogins();
   // Offline, the page opens on the session this device kept, for an account
   // whose to-do list is kept here too (TO-DOS WITHOUT A CONNECTION). Without
   // a network getSession() spends 25 s retrying an expired session's refresh
   // and then answers nothing, so it is not asked when the device already
   // says it is offline, and not waited on past 8 s when it may be.
   const offlineUser = offlineEntryUser();
-  let session = null, openOffline = false, emailLink = null;
+  let session = null, openOffline = false, emailLink = null, ownBack = null;
   if(offlineUser && navigator.onLine === false){
     openOffline = true;
   } else {
+    ownBack = await ownLoginFinishReturn();
     emailLink = await redeemEmailLink();
     const got = await (offlineUser
       ? Promise.race([supabaseClient.auth.getSession(), new Promise(r=> setTimeout(()=> r(null), 8000))])
@@ -95458,6 +95641,7 @@ function closeAppSearch(){ document.getElementById('appSearchModal').classList.a
     if(redirectErrorHtml) showAuthMsg(redirectErrorHtml, 'error');
     else if(emailLinkMsg) showAuthMsg(emailLinkMsg, emailLink.half ? 'info' : 'error');
     else if(googleBack && googleBack.failed) showAuthMsg(escapeHtml(googleBack.message || t('authRedirectFailed')), 'error');
+    else if(ownBack && ownBack.message) showAuthMsg(escapeHtml(ownBack.message), 'error');
   }
   if('serviceWorker' in navigator){
     // The worker now serves this document out of its cache and revalidates
