@@ -71,8 +71,8 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         let rows = [
             Self.row(L("Show calendar on desktop"), L("This month's dates under your desktop icons."), calendarSwitch),
             Self.row(L("Show sticky notes"), L("Notes on the desktop, saved to your account."), notesSwitch),
-            Self.row(L("Snap files to dates"), L("A file dropped on a date moves into it. macOS asks to let Desk control Finder."), filesSwitch),
-            Self.row(L("Mac calendars"), L("Your Mac's calendars on the site, both ways. macOS asks first."), macSwitch),
+            Self.row(L("Snap files to dates"), L("Allow Desk to control your Finder when prompted."), filesSwitch),
+            Self.row(L("Mac calendars"), L("Sync Apple's Calendar app with the site and your desktop calendar. Allow Desk full access to your calendars when prompted."), macSwitch),
         ]
 
         let cont = NSButton(title: L("Continue"), target: self, action: #selector(continuePressed))
