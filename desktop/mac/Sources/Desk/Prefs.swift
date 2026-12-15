@@ -58,7 +58,7 @@ enum Prefs {
 /// double-click's decision, every icon it moves and every calendar sync go
 /// here. Kept under about a megabyte: the older half goes when it grows past.
 enum Log {
-    nonisolated(unsafe) private static let queue = DispatchQueue(label: "desk.log")
+    private static let queue = DispatchQueue(label: "desk.log")
     static let url: URL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Logs/Desk.log")
 
