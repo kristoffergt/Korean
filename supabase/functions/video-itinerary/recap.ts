@@ -125,8 +125,10 @@ export function cleanRecap(raw: unknown, videoId: string): Recap | null {
     if (!type || !name) continue;
     const day = kind === "itinerary" && typeof o.day === "number" && Number.isInteger(o.day) && o.day >= 0 && o.day <= 60 ? o.day : null;
     const row: RecapRow = { type, name, day };
+    // A Korean name has Korean letters: Flash-Lite still puts a Latin-only
+    // sign ("MALIC COFFEE", "bhc") there now and then (real run, 16 Dec).
     const ko = str(o.name_ko, 120);
-    if (ko && ko !== name) row.name_ko = ko;
+    if (ko && ko !== name && /[\u3131-\u318E\uAC00-\uD7A3]/.test(ko)) row.name_ko = ko;
     for (const [k, n] of [["near", 120], ["city", 80], ["inside", 200], ["note", 500]] as const) {
       const v = str(o[k], n);
       if (v) row[k] = v;
