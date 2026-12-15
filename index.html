@@ -47293,8 +47293,9 @@ function yonseiPartOf(src){ return src === 'unotices' ? 'yonsei' : YONSEI_EVENT_
 var yonseiSrcCaches = {}; // source -> { items, error, at } (notices keep yonseiBoardsCache below)
 var yonseiSrcLoading = {};
 var yonseiWhenPending = {};
-function yonseiSrc(){ return yonseiBoardPart === 'yonsei' ? 'unotices' : yonseiBoardPart === 'events' ? yonseiEventSource : 'notices'; }
-function yonseiCurCache(){ return yonseiSrc() === 'notices' ? yonseiBoardsCache : (yonseiSrcCaches[yonseiSrc()] || null); }
+// applyLanguage reaches this before the lines above have run: undefined reads as GSIS Board.
+function yonseiSrc(){ return yonseiBoardPart === 'yonsei' ? 'unotices' : yonseiBoardPart === 'events' ? (yonseiEventSource || 'uevents') : 'notices'; }
+function yonseiCurCache(){ return yonseiSrc() === 'notices' ? yonseiBoardsCache : ((yonseiSrcCaches || {})[yonseiSrc()] || null); }
 function yonseiItemNo(it){ return (it && it.no) || bpArticleNo(it && it.link); }
 function yonseiItemSrc(it){ return (it && it.src) || 'notices'; }
 // Opens whichever list is chosen, the first time it is shown.
@@ -47356,6 +47357,7 @@ function rebuildYonseiSourceFilter(){
   if(!sel) return;
   const field = document.getElementById('yonseiBoardsSourceField');
   if(field) field.classList.toggle('hidden', yonseiBoardPart !== 'events');
+  if(!YONSEI_EVENT_SOURCES) return;
   sel.innerHTML = YONSEI_EVENT_SOURCES.map(k=> `<option value="${k}">${escapeHtml(t(YONSEI_SOURCE_KEYS[k]))}</option>`).join('');
   sel.value = yonseiEventSource;
   yonseiOwnMenu(sel);
