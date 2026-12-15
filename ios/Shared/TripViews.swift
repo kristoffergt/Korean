@@ -22,7 +22,10 @@ func tripWhenText(_ phase: TripPhase, lang: String) -> String {
 /// small size is the next stop alone, and pressing it opens the directions.
 struct TripTodayView: View {
     let entry: DayEntry
-    @Environment(\.widgetFamily) private var family
+    /// Drawn outside a widget (Desk's desktop widgets): the size to draw as.
+    var size: WidgetFamily?
+    @Environment(\.widgetFamily) private var widgetFamily
+    private var family: WidgetFamily { size ?? widgetFamily }
 
     var body: some View {
         let trip = entry.snapshot?.tripWithTicks
@@ -38,8 +41,12 @@ struct TripTodayView: View {
     }
 
     private func link(_ trip: Snapshot.Trip?, next: Snapshot.Stop?) -> URL {
-        if family == .systemSmall || family == .accessoryRectangular || family == .accessoryInline, let trip, let next {
-            return WidgetLink.directions(next, dest: trip.dest)
+        // A switch, not ==: accessoryInline does not exist on the Mac (Desk).
+        switch family {
+        case .systemSmall, .accessoryRectangular, .accessoryInline:
+            if let trip, let next { return WidgetLink.directions(next, dest: trip.dest) }
+        default:
+            break
         }
         return WidgetLink.trip(trip?.id)
     }
@@ -258,7 +265,10 @@ struct StopMark: View {
 /// it has none); during the trip, which day it is.
 struct TripCountdownView: View {
     let entry: DayEntry
-    @Environment(\.widgetFamily) private var family
+    /// Drawn outside a widget (Desk's desktop widgets): the size to draw as.
+    var size: WidgetFamily?
+    @Environment(\.widgetFamily) private var widgetFamily
+    private var family: WidgetFamily { size ?? widgetFamily }
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
     var body: some View {

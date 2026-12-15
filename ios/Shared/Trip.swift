@@ -1,7 +1,11 @@
 import AppIntents
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import WidgetKit
 
 // MARK: - The trip in the widgets' data
