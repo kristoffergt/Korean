@@ -2,9 +2,10 @@ using System.Globalization;
 
 namespace Desk;
 
-/// Words shown by the app, English and Korean, worded as the Mac's
+/// Words shown by the app, worded as the Mac's
 /// (desktop/mac/Resources/Localizable.xcstrings). English is the key and
-/// the fallback; Korean when Windows' display language is Korean.
+/// the fallback; Korean when Windows' display language is Korean, and the
+/// newer words (eleven) in all the site's languages.
 internal static class Strings
 {
     static readonly bool korean = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko";
@@ -60,6 +61,51 @@ internal static class Strings
         ["A file dropped on a date moves into it."] = "날짜 위에 놓은 파일이 그 날짜 칸으로 옮겨져요.",
     };
 
-    public static string L(string key) => korean && ko.TryGetValue(key, out var v) ? v : key;
+    /// Windows' display language among the site's eleven (en when none).
+    static readonly string lang = Pick();
+    static readonly string[] order = { "ko", "ja", "vi", "zh-Hans", "zh-Hant", "fr", "de", "es", "id", "ms" };
+
+    static string Pick()
+    {
+        var c = CultureInfo.CurrentUICulture;
+        var two = c.TwoLetterISOLanguageName;
+        if (two == "zh")
+        {
+            var n = c.Name;
+            return n.Contains("Hant") || n.EndsWith("TW") || n.EndsWith("HK") || n.EndsWith("MO") ? "zh-Hant" : "zh-Hans";
+        }
+        return Array.IndexOf(order, two) >= 0 ? two : "en";
+    }
+
+    /// The widgets' and Open at login's words, in all eleven (order above).
+    static readonly Dictionary<string, string[]> eleven = new()
+    {
+        ["Open at login"] = new[] { "로그인할 때 열기", "ログイン時に開く", "Mở khi đăng nhập", "登录时打开", "登入時開啟", "Ouvrir à l'ouverture de session", "Beim Anmelden öffnen", "Abrir al iniciar sesión", "Buka saat masuk", "Buka semasa log masuk" },
+        ["Desk starts when you sign in to Windows."] = new[] { "Windows에 로그인하면 Desk가 켜져요.", "WindowsにサインインするとDeskが起動します。", "Desk tự mở khi bạn đăng nhập Windows.", "登录 Windows 时，Desk 会自动打开。", "登入 Windows 時，Desk 會自動開啟。", "Desk démarre quand vous ouvrez une session Windows.", "Desk startet, wenn du dich bei Windows anmeldest.", "Desk se abre al iniciar sesión en Windows.", "Desk terbuka saat Anda masuk ke Windows.", "Desk dibuka apabila anda log masuk ke Windows." },
+        ["Widgets"] = new[] { "위젯", "ウィジェット", "Tiện ích", "小组件", "小工具", "Widgets", "Widgets", "Widgets", "Widget", "Widget" },
+        ["Size"] = new[] { "크기", "サイズ", "Kích thước", "大小", "大小", "Taille", "Größe", "Tamaño", "Ukuran", "Saiz" },
+        ["Small"] = new[] { "작게", "小", "Nhỏ", "小", "小", "Petit", "Klein", "Pequeño", "Kecil", "Kecil" },
+        ["Medium"] = new[] { "중간", "中", "Vừa", "中", "中", "Moyen", "Mittel", "Mediano", "Sedang", "Sederhana" },
+        ["Large"] = new[] { "크게", "大", "Lớn", "大", "大", "Grand", "Groß", "Grande", "Besar", "Besar" },
+        ["Where it sits"] = new[] { "놓는 위치", "置く場所", "Vị trí", "位置", "位置", "Emplacement", "Position", "Posición", "Posisi", "Kedudukan" },
+        ["Behind icons"] = new[] { "아이콘 뒤", "アイコンの後ろ", "Sau biểu tượng", "图标后面", "圖示後面", "Derrière les icônes", "Hinter den Symbolen", "Detrás de los iconos", "Di belakang ikon", "Di belakang ikon" },
+        ["In front of icons"] = new[] { "아이콘 앞", "アイコンの前", "Trước biểu tượng", "图标前面", "圖示前面", "Devant les icônes", "Vor den Symbolen", "Delante de los iconos", "Di depan ikon", "Di hadapan ikon" },
+        ["Above windows"] = new[] { "창 위", "ウインドウの上", "Trên cửa sổ", "窗口上方", "視窗上方", "Au-dessus des fenêtres", "Über den Fenstern", "Sobre las ventanas", "Di atas jendela", "Di atas tetingkap" },
+        ["Look"] = new[] { "모양", "見た目", "Giao diện", "外观", "外觀", "Apparence", "Aussehen", "Aspecto", "Tampilan", "Rupa" },
+        ["Glass"] = new[] { "유리", "ガラス", "Kính", "玻璃", "玻璃", "Verre", "Glas", "Cristal", "Kaca", "Kaca" },
+        ["Paper"] = new[] { "종이", "紙", "Giấy", "纸张", "紙張", "Papier", "Papier", "Papel", "Kertas", "Kertas" },
+        ["Minimal"] = new[] { "미니멀", "ミニマル", "Tối giản", "极简", "極簡", "Minimal", "Schlicht", "Mínimo", "Minimal", "Minimal" },
+        ["See-through"] = new[] { "투명도", "透明度", "Độ trong suốt", "透明度", "透明度", "Transparence", "Transparenz", "Transparencia", "Transparansi", "Lutsinar" },
+        ["List"] = new[] { "목록", "リスト", "Danh sách", "列表", "列表", "Liste", "Liste", "Lista", "Daftar", "Senarai" },
+        ["Hide this widget"] = new[] { "이 위젯 숨기기", "このウィジェットを隠す", "Ẩn tiện ích này", "隐藏此小组件", "隱藏此小工具", "Masquer ce widget", "Dieses Widget ausblenden", "Ocultar este widget", "Sembunyikan widget ini", "Sembunyikan widget ini" },
+        ["Sign in from the taskbar."] = new[] { "작업 표시줄에서 로그인해 주세요.", "タスクバーからサインインしてください。", "Hãy đăng nhập từ thanh tác vụ.", "请从任务栏登录。", "請從工作列登入。", "Connectez-vous depuis la barre des tâches.", "Melde dich über die Taskleiste an.", "Inicia sesión desde la barra de tareas.", "Masuk lewat bilah tugas.", "Log masuk melalui bar tugas." },
+    };
+
+    public static string L(string key)
+    {
+        if (korean && ko.TryGetValue(key, out var v)) return v;
+        var i = Array.IndexOf(order, lang);
+        return i >= 0 && eleven.TryGetValue(key, out var row) ? row[i] : key;
+    }
     public static string F(string key, params object[] args) => string.Format(CultureInfo.CurrentCulture, L(key), args);
 }

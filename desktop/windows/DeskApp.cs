@@ -18,6 +18,7 @@ internal sealed class DeskApp : ApplicationContext
     readonly FileDates files;
     readonly DoubleClickWatcher clicks;
     readonly SiteWindow site;
+    readonly WidgetStore widgets;
     bool quitting;
 
     static Icon LoadIcon(string name, Icon fallback)
@@ -48,10 +49,13 @@ internal sealed class DeskApp : ApplicationContext
             if (changed || s != calendar.SignedIn) calendar.Load();
         };
         site.Closed += () => calendar.Load();
+        widgets = new WidgetStore(calendar, go => site.Open(go));
+        calendar.SnapshotArrived += widgets.Receive;
         clicks = new DoubleClickWatcher(calendar, (date, entry, p) => EntryForm.Show(date, entry, p, calendar, OpenSite));
         calendar.StateChanged += s =>
         {
             notes.PageState(s);
+            widgets.PageState(s);
             files.Sync();
             SetupForm.SignedInChanged(s);
         };
@@ -67,6 +71,7 @@ internal sealed class DeskApp : ApplicationContext
             NotesStore.SelfTest();
             EntryForm.SelfTest(calendar);
             Toast.SelfTest();
+            WidgetStore.SelfTest(calendar);
             site.MakeOnly();
             using var pop = new Popup();
             _ = pop.Handle;
@@ -75,9 +80,11 @@ internal sealed class DeskApp : ApplicationContext
 
         tray.Visible = true;
         calendar.Start();
+        widgets.Start();
+        LoginItem.Launch();
         if (Prefs.CalendarOn) clicks.Start();
         if (Prefs.NotesOn) notes.ShowVisible();
-        Log.Write($"launch: Desk {Application.ProductVersion}, site {Prefs.BaseUrl.Host}, calendar {(Prefs.CalendarOn ? "on" : "off")}, sticky notes {(Prefs.NotesOn ? "on" : "off")} ({notes.Count} on this PC), snap files {(Prefs.FilesOn ? "on" : "off")}, Windows {Environment.OSVersion.Version}");
+        Log.Write($"launch: Desk {Application.ProductVersion}, site {Prefs.BaseUrl.Host}, calendar {(Prefs.CalendarOn ? "on" : "off")}, sticky notes {(Prefs.NotesOn ? "on" : "off")} ({notes.Count} on this PC), snap files {(Prefs.FilesOn ? "on" : "off")}, open at login {(LoginItem.IsOn ? "on" : "off")}, Windows {Environment.OSVersion.Version}");
         // Desk has no window, so a start showed nothing: a bubble says it runs.
         var t = new System.Windows.Forms.Timer { Interval = 800 };
         t.Tick += (_, _) =>
@@ -114,8 +121,12 @@ internal sealed class DeskApp : ApplicationContext
         Item(L("Show sticky notes"), ToggleNotes, Prefs.NotesOn);
         Item(L("New sticky note"), NewNote);
         menu.Items.Add(new ToolStripSeparator());
+        // Desktop widgets and Open at login (their own block).
+        menu.Items.Add(widgets.MenuItem());
+        menu.Items.Add(new ToolStripSeparator());
         Item(calendar.SignedIn ? L("Open the site") : L("Sign in"), OpenSite);
         Item(L("Setup..."), () => ShowSetup(false));
+        Item(L("Open at login"), ToggleLogin, LoginItem.IsOn);
         menu.Items.Add(new ToolStripSeparator());
         Item(L("Quit Desk"), Quit);
     }
@@ -160,6 +171,13 @@ internal sealed class DeskApp : ApplicationContext
 
     void OpenSite() => site.Open();
 
+    void ToggleLogin()
+    {
+        Prefs.OpenAtLogin = !LoginItem.IsOn;
+        Log.Write($"menu: open at login {(Prefs.OpenAtLogin ? "on" : "off")}");
+        LoginItem.Apply(Prefs.OpenAtLogin, "menu");
+    }
+
     void ShowSetup(bool first) => SetupForm.ShowSetup(first, calendar.SignedIn, OpenSite, ApplySetup);
 
     /// Continue in the setup window: each switch as chosen.
@@ -182,6 +200,11 @@ internal sealed class DeskApp : ApplicationContext
             if (!c.Files) Prefs.FileDates = new();
         }
         files.Sync();
+        if (c.Login != Prefs.OpenAtLogin)
+        {
+            Prefs.OpenAtLogin = c.Login;
+            LoginItem.Apply(c.Login, "setup");
+        }
     }
 
     /// A delete still waiting for its Undo goes now, before the page closes
@@ -215,9 +238,16 @@ internal sealed class SiteWindow
     public event Action<bool, bool>? StateChanged;
     public event Action? Closed;
 
-    public async void Open()
+    /// go: a widget's link (go=todos, go=tab&top=jobs...), opened by the page's appGo.
+    public async void Open(string? go = null)
     {
-        if (form != null) { form.Activate(); return; }
+        if (form != null)
+        {
+            form.Activate();
+            if (!string.IsNullOrEmpty(go) && web != null)
+                try { await web.Call("if (typeof appGo === 'function') appGo(q)", new JsonObject { ["q"] = go }); } catch { }
+            return;
+        }
         var w = new DeskWeb();
         var f = new Form
         {
@@ -249,7 +279,7 @@ internal sealed class SiteWindow
         try
         {
             await w.InitAsync(transparent: false);
-            w.Navigate(Prefs.BaseUrl);
+            w.Navigate(string.IsNullOrEmpty(go) ? Prefs.BaseUrl : new Uri(Prefs.BaseUrl, "?" + go));
         }
         catch (Exception e)
         {

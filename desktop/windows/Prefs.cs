@@ -112,6 +112,17 @@ internal static class Prefs
         }
     }
 
+    /// "Open at login": on unless switched off.
+    public static bool OpenAtLogin { get => Bool("openAtLogin", true); set => Set("openAtLogin", value); }
+    /// The desktop widgets that are open (a JSON array, Widgets.cs).
+    public static JsonArray Widgets
+    {
+        get => data["widgets"] is JsonArray a ? (JsonArray)a.DeepClone() : new JsonArray();
+        set => Set("widgets", value.DeepClone());
+    }
+    /// The first run's two widgets (To-do and Up next) have been put out.
+    public static bool WidgetsSeeded { get => Bool("widgetsSeeded", false); set => Set("widgetsSeeded", value); }
+
     /// The sticky notes kept on this PC (a JSON array of note objects).
     public static JsonArray Notes
     {
