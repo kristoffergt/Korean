@@ -54,6 +54,11 @@ internal static class Prefs
         }
     }
 
+    /// "updateFeedURL": another desk-windows.json for testing (Updater).
+    public static Uri? UpdateFeedUrl =>
+        data["updateFeedURL"] is JsonValue v && v.TryGetValue<string>(out var s) && Uri.TryCreate(s, UriKind.Absolute, out var u)
+            && (u.Scheme == "https" || u.Scheme == "http") ? u : null;
+
     public static bool CalendarOn { get => Bool("calendarOn", true); set => Set("calendarOn", value); }
     /// "Snap files to dates": off until switched on.
     public static bool FilesOn { get => Bool("filesOn", false); set => Set("filesOn", value); }

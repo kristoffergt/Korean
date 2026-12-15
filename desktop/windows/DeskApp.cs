@@ -19,6 +19,7 @@ internal sealed class DeskApp : ApplicationContext
     readonly DoubleClickWatcher clicks;
     readonly SiteWindow site;
     readonly WidgetStore widgets;
+    readonly Updater updater;
     bool quitting;
 
     static Icon LoadIcon(string name, Icon fallback)
@@ -62,6 +63,7 @@ internal sealed class DeskApp : ApplicationContext
             SetupForm.SignedInChanged(s);
         };
         calendar.NotesChanged += notes.RemoteChange;
+        updater = new Updater(Quit);
 
         if (selfTest)
         {
@@ -73,6 +75,7 @@ internal sealed class DeskApp : ApplicationContext
             NotesStore.SelfTest();
             EntryForm.SelfTest(calendar);
             Toast.SelfTest();
+            Updater.SelfTest();
             WidgetStore.SelfTest(calendar);
             site.MakeOnly();
             using var pop = new Popup();
@@ -84,12 +87,13 @@ internal sealed class DeskApp : ApplicationContext
         calendar.Start();
         widgets.Start();
         LoginItem.Launch();
+        updater.Start();
         if (Prefs.CalendarOn) clicks.Start();
         if (Prefs.NotesOn) notes.ShowVisible();
         hotKeys = new HotKeys();
         hotKeys.Register(1, 'C', ToggleCalendar);
         hotKeys.Register(2, 'N', ToggleNotes);
-        Log.Write($"launch: Desk {Application.ProductVersion}, site {Prefs.BaseUrl.Host}, calendar {(Prefs.CalendarOn ? "on" : "off")}, sticky notes {(Prefs.NotesOn ? "on" : "off")} ({notes.Count} on this PC), snap files {(Prefs.FilesOn ? "on" : "off")}, open at login {(LoginItem.IsOn ? "on" : "off")}, Windows {Environment.OSVersion.Version}");
+        Log.Write($"launch: Desk {Updater.Current}, site {Prefs.BaseUrl.Host}, calendar {(Prefs.CalendarOn ? "on" : "off")}, sticky notes {(Prefs.NotesOn ? "on" : "off")} ({notes.Count} on this PC), snap files {(Prefs.FilesOn ? "on" : "off")}, open at login {(LoginItem.IsOn ? "on" : "off")}, Windows {Environment.OSVersion.Version}");
         // Desk has no window, so a start showed nothing: a bubble says it runs.
         var t = new System.Windows.Forms.Timer { Interval = 800 };
         t.Tick += (_, _) =>
@@ -134,6 +138,7 @@ internal sealed class DeskApp : ApplicationContext
         Item(calendar.SignedIn ? L("Open the site") : L("Sign in"), OpenSite);
         Item(L("Setup..."), () => ShowSetup(false));
         Item(L("Open at login"), ToggleLogin, LoginItem.IsOn);
+        Item(L("Check for updates..."), () => _ = updater.Check(userAsked: true));
         menu.Items.Add(new ToolStripSeparator());
         Item(L("Quit Desk"), Quit);
     }
