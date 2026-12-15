@@ -84,7 +84,7 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
 
     nonisolated func updater(_ updater: SPUUpdater, didExtractUpdate item: SUAppcastItem) {
         let v = item.displayVersionString
-        MainActor.assumeIsolated { Log.write("updates: extracted and verified \(v)") }
+        MainActor.assumeIsolated { Log.write("updates: extracted \(v)") }
     }
 
     nonisolated func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
