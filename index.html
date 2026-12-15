@@ -2097,22 +2097,21 @@ button.tab-popped > *{animation:tabPop 0.34s cubic-bezier(.34,1.56,.64,1);}
    if it is expanded it goes left"). */
 .sub-dock.sd-shut .sd-toggle svg{transform:rotate(180deg);}
 @media (prefers-reduced-motion: reduce){ .sd-toggle svg{transition:none;} }
-/* OUT OF THE WAY WHILE SCROLLING DOWN (real-user request: "when you scroll on
-   app, it should hide the chat option, and also the collapsed menu that also
-   sits in the right corner. they can show up again when the screen is still
-   or if scrolling upwards"). body.corner-away is set by wireCornerAway, phone
-   only. The launcher slides off by `translate`, which is free: its own
-   `transform` is the press. The shut strip only fades, because its
-   `translate` and `scale` belong to the bar's shrink. */
-/* Opacity and translate only on the strip: transitioning its transform would
-   ease the bar's own shrink, which is driven frame by frame. The launcher keeps
-   its 140ms press on transform (declared with it further down). */
-@media (prefers-reduced-motion: no-preference){
-  .sub-dock.sd-shut{transition:opacity 200ms ease;}
-}
+/* THE RIGHT CORNER GOES WITH THE BAR. The chat button and the folded tab
+   strip once hid on scrolling down by a timer of their own (real-user
+   request: "when you scroll on app, it should hide the chat option, and also
+   the collapsed menu"), and came back after 700 ms of stillness while the bar
+   stayed a pill (16 Dec, his phone: "make sure the chat box disappears at the
+   same time as the bottom bar goes into itself so it doesnt float alone. they
+   should move together basically"). Now writeCornerTuck sets --corner-tuck
+   (0 = bar open, 1 = pill) from the bar's own dockK, frame by frame, so the
+   two move as one: the launcher fades and drops toward the bar, the shut strip
+   fades. No transition on those two properties: dockK is already eased. */
 @media (max-width: 640px){
-  body.corner-away #chatDock:not(.chat-full) #chatLauncher{opacity:0;translate:72px 0;pointer-events:none;}
-  body.corner-away .sub-dock.sd-shut{opacity:0;pointer-events:none;}
+  #chatDock:not(.chat-full) #chatLauncher{opacity:calc(1 - 2 * var(--corner-tuck, 0));translate:0 calc(var(--corner-tuck, 0) * 56px);}
+  body.corner-tucked #chatDock:not(.chat-full) #chatLauncher{pointer-events:none;}
+  .sub-dock.sd-shut{opacity:calc(1 - 2 * var(--corner-tuck, 0));}
+  body.corner-tucked .sub-dock.sd-shut{pointer-events:none;}
 }
 /* Promoted only while the follower is running -- a layer kept on the
    compositor for the whole session is memory for nothing, and a bar that is
@@ -4139,7 +4138,7 @@ body.no-anim-ui select{transition:none;}
 }
 /* The bubble gives a little under the press, so the panel reads as coming
    out of it rather than merely appearing near it. */
-#chatLauncher{transition:transform 140ms cubic-bezier(0.18,0.9,0.28,1.22), opacity 200ms ease, translate 200ms ease;}
+#chatLauncher{transition:transform 140ms cubic-bezier(0.18,0.9,0.28,1.22);}
 /* Lifted above the tour's bar for the chat step (tourChatLift). */
 body.tour-chat-lift #chatDock{translate:0 calc(-1 * var(--tour-lift, 0px));transition:translate .25s cubic-bezier(.2,.9,.3,1);}
 @media (prefers-reduced-motion: reduce){ body.tour-chat-lift #chatDock{transition:none;} }
@@ -38130,25 +38129,6 @@ document.addEventListener('pointerover', e=>{
     el = el.parentElement ? el.parentElement.closest(GROW_ALL_SEL) : null;
   }
 }, { passive: true });
-// ---------- THE RIGHT CORNER STEPS ASIDE WHILE YOU SCROLL DOWN ----------
-// Down past a few pixels hides the chat button and the folded tab strip; up,
-// or holding still for CORNER_BACK_MS, brings them back. Not near the top,
-// where there is nothing for them to be in the way of.
-var CORNER_BACK_MS = 700;
-(function wireCornerAway(){
-  const mq = window.matchMedia('(max-width: 640px)');
-  let lastY = window.scrollY, timer = null;
-  const back = ()=>{ document.body.classList.remove('corner-away'); };
-  window.addEventListener('scroll', ()=>{
-    const y = window.scrollY, dy = y - lastY;
-    lastY = y;
-    if(!mq.matches || chatPanelOpen()){ back(); return; }
-    if(dy > 4 && y > 60) document.body.classList.add('corner-away');
-    else if(dy < -4) back();
-    clearTimeout(timer);
-    timer = setTimeout(back, CORNER_BACK_MS);
-  }, { passive: true });
-})();
 // ---------- SWIPE FROM THE LEFT EDGE TO GO BACK ----------
 // The phone's own back gesture (real-user request, 27 Oct: "You need to be
 // able to swipe right to go back (and exit tabs like messages). That's the
@@ -40600,6 +40580,17 @@ function dockWriteK(dock){
     dock.classList.toggle('dock-morphing', k > 0);
   }
   writeSubDockShrink(dock);
+  writeCornerTuck();
+}
+// The chat button and the folded strip ride the same dockK as the bar (see
+// --corner-tuck in the CSS): gone while the bar is a pill, back as it opens.
+// An open chat keeps its button.
+function writeCornerTuck(){
+  const tuck = chatPanelOpen() ? 0 : Math.max(0, Math.min(1, 1 - dockK));
+  const b = document.body;
+  if(tuck) b.style.setProperty('--corner-tuck', tuck.toFixed(4));
+  else b.style.removeProperty('--corner-tuck');
+  b.classList.toggle('corner-tucked', tuck > 0.5);
 }
 // The glass shrinks about its bottom edge, so its top comes down by the height
 // it gives up; the strip follows it down by exactly that. Open, the strip also
@@ -88864,8 +88855,10 @@ async function foodMapSync(){
   foodMap.markers.forEach(m=>{ m.map = null; });
   foodMap.markers = [];
   tripMapsUse('map', 1);
+  // No + and - on a touch screen, where two fingers zoom (his ask, 16 Dec,
+  // a circled screenshot from his phone: "Remove this + - on app").
   foodMap.map = new lib.maps.Map(host, {
-    mapId: tripMaps.cfg.mapId, colorScheme: scheme, disableDefaultUI: true, zoomControl: true,
+    mapId: tripMaps.cfg.mapId, colorScheme: scheme, disableDefaultUI: true, zoomControl: !window.matchMedia('(pointer: coarse)').matches,
     fullscreenControl: true, gestureHandling: 'cooperative', clickableIcons: false,
   });
   foodMap.scheme = scheme;
