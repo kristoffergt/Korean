@@ -89,6 +89,11 @@ final class CalendarController: NSObject, WKNavigationDelegate {
             MainActor.assumeIsolated { self?.message(type, data) }
         }
         web.setValue(false, forKey: "drawsBackground")
+        // Covered by other windows most of the day: without this WebKit
+        // treats the page as hidden and slows its timers and sockets.
+        if web.responds(to: Selector(("_setWindowOcclusionDetectionEnabled:"))) {
+            web.setValue(false, forKey: "windowOcclusionDetectionEnabled")
+        }
         web.underPageBackgroundColor = .clear
         web.navigationDelegate = self
         window.contentView = web
@@ -108,17 +113,18 @@ final class CalendarController: NSObject, WKNavigationDelegate {
     func load() {
         pageReady = false
         var c = URLComponents(url: Prefs.baseURL.appendingPathComponent("index.html"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [URLQueryItem(name: "desk", value: "calendar")] + grid.dict.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: String($0.value)) }
+        c.queryItems = [URLQueryItem(name: "desk", value: "calendar")] + (Prefs.calendarOn ? [] : [URLQueryItem(name: "off", value: "1")]) + grid.dict.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: String($0.value)) }
         web.load(URLRequest(url: c.url!))
     }
 
+    /// With the calendar switched off the window stays where it is and the
+    /// page draws nothing: the page keeps running as a page on screen, so
+    /// the sign-in, the sticky notes' saves and their realtime go on
+    /// (an ordered-out window's page is a hidden page, which WebKit slows).
     func setShown(_ on: Bool) {
-        if on {
-            window.orderFront(nil)
-            if pageReady { window.alphaValue = 1 }
-        } else {
-            window.orderOut(nil)
-        }
+        window.orderFront(nil)
+        if pageReady { window.alphaValue = 1 }
+        send("shown", ["on": on])
     }
 
     @objc private func screensChanged() { fit() }
@@ -169,16 +175,22 @@ final class CalendarController: NSObject, WKNavigationDelegate {
         call("return typeof deskDateAt === 'function' ? deskDateAt(x, y) : null", ["x": p.x, "y": p.y]) { v in done(v as? String) }
     }
 
+    /// The date under a page point and the entry drawn there, if any:
+    /// {date, entry: {kind, id, title, date, time, done, editable, ...}}.
+    func hit(_ p: CGPoint, done: @escaping ([String: Any]?) -> Void) {
+        call("return typeof deskHitAt === 'function' ? deskHitAt(x, y) : (typeof deskDateAt === 'function' && deskDateAt(x, y) ? {date: deskDateAt(x, y)} : null)",
+             ["x": p.x, "y": p.y]) { v in done(v as? [String: Any]) }
+    }
+
     private func message(_ type: String, _ data: [String: Any]) {
         switch type {
         case "state":
             pageReady = true
             let s = data["signedIn"] as? Bool ?? false
-            if Prefs.calendarOn {
-                window.orderFront(nil)
-                NSAnimationContext.runAnimationGroup { $0.duration = 0.4; window.animator().alphaValue = 1 }
-            }
+            window.orderFront(nil)
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.4; window.animator().alphaValue = 1 }
             send("grid", grid.dict)
+            send("shown", ["on": Prefs.calendarOn])
             signedIn = s
             onState?(s)
         case "notesChanged":

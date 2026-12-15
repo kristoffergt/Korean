@@ -8163,6 +8163,7 @@ button.search-clear:active{transform:scale(0.92);}
 html.desk-cal, html.desk-cal body{background:transparent !important;overflow:hidden !important;}
 html.desk-cal body{padding:0 !important;margin:0 !important;}
 html.desk-cal body > *:not(#deskCal){display:none !important;}
+html.desk-off #deskCal{visibility:hidden !important;}
 #deskCal{display:none;}
 html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;
   --dk-panel:rgba(255,255,255,.62);--dk-panel-out:rgba(255,255,255,.34);--dk-ink:#1d2320;--dk-soft:rgba(29,35,32,.62);
@@ -10951,6 +10952,9 @@ if(IN_APP) document.documentElement.classList.add('in-app');
 var IN_DESK = !!(window.trackerDesk && window.trackerDesk.platform === 'mac' && typeof window.trackerDesk.post === 'function');
 var DESK_VIEW = (function(){ try { return new URLSearchParams(location.search).get('desk') || ''; } catch(e){ return ''; } })();
 if(DESK_VIEW === 'calendar') document.documentElement.classList.add('desk-cal');
+// The Mac app's calendar switched off: the page still runs (sign-in, sticky
+// notes) and draws nothing.
+if(DESK_VIEW === 'calendar' && /[?&]off=1(&|$)/.test(location.search)) document.documentElement.classList.add('desk-off');
 // iOS has no navigator.vibrate, so the page's little buzzes (a row picked up,
 // a message held, a swipe ready to reply) were silent on an iPhone. In the
 // app they become the phone's own taps: the shortest a selection tick, the
@@ -53948,8 +53952,12 @@ function renderStickyHome(){
    the grid starts) so every date is a whole number of Finder's slots and an
    icon dropped on a date sits inside it. The window takes no clicks: the app
    watches for a double-click on the empty desktop and asks deskDateAt which
-   date is there, then deskAdd saves what was typed. Files sitting on a date
-   come from the app (deskSetFiles). The app's sticky notes are written
+   date is there (deskHitAt: the date, and the entry under the point if
+   any), then deskAdd saves what was typed, or deskEntrySave/Delete change
+   the entry. The app moves icons into dates itself (deskCells gives it the
+   dates' rectangles). Files sitting on a date come from the app
+   (deskSetFiles). The app's Mac calendar sync reads and writes its own
+   events here too (deskExtRows, deskSyncApply). The app's sticky notes are written
    through this page as well (deskNotesList/Save/Delete). */
 var deskGrid = null;
 var deskFiles = [];
@@ -53964,7 +53972,7 @@ function deskReadGridFromQuery(){
   try {
     const q = new URLSearchParams(location.search);
     const n = (k, d)=>{ const v = parseFloat(q.get(k)); return isFinite(v) ? v : d; };
-    if(!q.get('slot')) return null;
+    if(!q.get('sw') && !q.get('slot')) return null;
     return { sw: n('sw', n('slot', 112)), sh: n('sh', n('slot', 126)), cols: n('cols', 1), rows: n('rows', 1), head: n('head', 126), slotsY: n('slotsY', 0), x: n('x', 0), y: n('y', 0) };
   } catch(e){ return null; }
 }
@@ -54028,11 +54036,11 @@ function deskRender(){
     const items = [];
     (evs[d.key] || []).slice().sort((a, b)=> calDaySortKey(a).localeCompare(calDaySortKey(b))).forEach(ev=>{
       const time = ev.event_time ? `<span class="dk-time">${escapeHtml(formatTime12h(ev.event_time))}</span>` : '';
-      items.push(`<div class="dk-item"><span class="dk-dot" style="background:${safeColor(ev.color, '#4F7563')}"></span>${time}<span class="dk-t">${escapeHtml(ev.title)}</span></div>`);
+      items.push(`<div class="dk-item" data-kind="event" data-id="${escapeHtml(ev.id)}"><span class="dk-dot" style="background:${safeColor(ev.color, '#4F7563')}"></span>${time}<span class="dk-t">${escapeHtml(ev.title)}</span></div>`);
     });
     (tds[d.key] || []).forEach(td=>{
       const time = td.due_time ? `<span class="dk-time">${escapeHtml(formatTime12h(td.due_time))}</span>` : '';
-      items.push(`<div class="dk-item"><span class="dk-box-mark"></span>${time}<span class="dk-t">${escapeHtml(td.title)}</span></div>`);
+      items.push(`<div class="dk-item" data-kind="todo" data-id="${escapeHtml(td.id)}"><span class="dk-box-mark"></span>${time}<span class="dk-t">${escapeHtml(td.title)}</span></div>`);
     });
     (files[d.key] || []).forEach(name=>{
       items.push(`<div class="dk-item dk-file">${svgIcon(ICON_PATHS.doc, 11)}<span class="dk-t">${escapeHtml(name)}</span></div>`);
@@ -54075,6 +54083,191 @@ function deskDateAt(x, y){
 }
 function deskDatesAt(points){
   return (Array.isArray(points) ? points : []).map(p=> ({ name: p.name, date: deskDateAt(p.x, p.y) }));
+}
+// Every date's rectangle in the window, for the app's icon snapping.
+function deskCells(){
+  return Array.from(document.querySelectorAll('#deskCal .dk-cell')).map(c=> ({
+    date: c.dataset.date, l: parseFloat(c.style.left), t: parseFloat(c.style.top), w: parseFloat(c.style.width), h: parseFloat(c.style.height)
+  }));
+}
+function deskFindEvent(id){
+  for(const uid of Object.keys(allEvents || {})){
+    const ev = (allEvents[uid] || []).find(x=> x.id === id);
+    if(ev) return ev;
+  }
+  return null;
+}
+// What the app's edit window needs about one drawn entry. editable: the
+// person's own, not made by a course or the TOPIK countdown (those are
+// changed where they come from).
+function deskEntryInfo(kind, id, day){
+  const mine = currentUser && !guestMode;
+  const hm = v=> v ? String(v).slice(0, 5) : '';
+  if(kind === 'todo'){
+    const td = allTodos.find(x=> x.id === id);
+    if(!td) return null;
+    return { kind, id, title: td.title || '', date: td.due_date || day, time: hm(td.due_time), done: !!td.done,
+      editable: !!(mine && td.user_id === currentUser.id), repeating: !!td.repeat };
+  }
+  const ev = deskFindEvent(id);
+  if(!ev) return null;
+  return { kind: 'event', id, title: ev.title || '', date: ev.event_date, day, time: hm(ev.event_time), endTime: hm(ev.event_end_time),
+    endDate: ev.event_end_date || '', location: ev.location || '', fromMac: ev.ext_source === 'mac',
+    editable: !!(mine && ev.user_id === currentUser.id && !ev.course_id && !ev.topik_key), repeating: !!ev.recur_freq };
+}
+// The date under a point, and the drawn entry there if the point is on one.
+function deskHitAt(x, y){
+  const date = deskDateAt(x, y);
+  if(!date) return null;
+  let entry = null;
+  const cell = document.querySelector(`#deskCal .dk-cell[data-date="${date}"]`);
+  if(cell) cell.querySelectorAll('.dk-item[data-id]').forEach(el=>{
+    const r = el.getBoundingClientRect();
+    if(x >= r.left && x <= r.right && y >= r.top - 1 && y <= r.bottom + 1) entry = deskEntryInfo(el.dataset.kind, el.dataset.id, date);
+  });
+  return { date, entry };
+}
+function deskHm(min){
+  const m = Math.max(0, Math.min(1439, Math.round(min)));
+  return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
+// The app's edit window saved: title, date, time, and done for a to-do.
+async function deskEntrySave(e){
+  if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
+  const title = String(e && e.title || '').trim().slice(0, 500);
+  const date = String(e && e.date || '');
+  const time = /^\d\d:\d\d$/.test(e && e.time || '') ? e.time : null;
+  if(!title || !/^\d{4}-\d\d-\d\d$/.test(date)) return { ok: false, reason: 'empty' };
+  if(e.kind === 'todo'){
+    const td = allTodos.find(x=> x.id === e.id);
+    if(!td || td.user_id !== currentUser.id) return { ok: false, reason: 'gone' };
+    const patch = { title, due_date: date, due_time: time };
+    const before = { title: td.title, due_date: td.due_date, due_time: td.due_time };
+    Object.assign(td, patch);
+    const { error } = await todoTable().update(patch).eq('id', td.id);
+    if(error){ Object.assign(td, before); return { ok: false, reason: String(error.message || 'error') }; }
+    if(typeof e.done === 'boolean' && e.done !== !!td.done) await toggleTodoDone(td.id);
+  } else {
+    const ev = deskFindEvent(e.id);
+    if(!ev || ev.user_id !== currentUser.id) return { ok: false, reason: 'gone' };
+    const patch = { title, event_time: time };
+    if(!time) patch.event_end_time = null;
+    else if(ev.event_time && ev.event_end_time && !ev.event_end_date){
+      // The end keeps the length it had.
+      const len = timeToMinutes(String(ev.event_end_time).slice(0, 5)) - timeToMinutes(String(ev.event_time).slice(0, 5));
+      patch.event_end_time = len > 0 ? deskHm(timeToMinutes(time) + len) : null;
+    }
+    if(!ev.recur_freq && date !== ev.event_date){
+      patch.event_date = date;
+      if(ev.event_end_date) patch.event_end_date = dateKeyAddDays(ev.event_end_date, dateKeyDiffDays(ev.event_date, date));
+    }
+    const { data, error } = await supabaseClient.from('events').update(patch).eq('id', ev.id).select();
+    if(error || !data || !data[0]) return { ok: false, reason: String(error && error.message || 'error') };
+    const list = allEvents[ev.user_id] || [];
+    const at = list.findIndex(x=> x.id === ev.id);
+    if(at >= 0) list[at] = data[0];
+  }
+  try { renderAll(); } catch(err){ deskRender(); }
+  return { ok: true };
+}
+// Delete from the app's edit window: gone at once, the real delete after the
+// usual few seconds unless the app's Undo (deskEntryUndo) comes first.
+function deskEntryDelete(e){
+  if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
+  if(e && e.kind === 'todo'){
+    const td = allTodos.find(x=> x.id === e.id);
+    if(!td || td.user_id !== currentUser.id) return { ok: false, reason: 'gone' };
+    deleteTodo(td.id);
+  } else {
+    const ev = deskFindEvent(e && e.id);
+    if(!ev || ev.user_id !== currentUser.id || ev.recur_freq) return { ok: false, reason: 'gone' };
+    deleteEventWithUndo(ev);
+  }
+  deskRender();
+  return { ok: true };
+}
+function deskEntryUndo(){
+  if(undoPending) undoCancel(undoPending);
+  deskRender();
+  return true;
+}
+// The app is quitting: a delete still waiting goes now.
+async function deskFlush(){
+  const p = undoPending;
+  if(!p) return true;
+  undoPending = null;
+  clearTimeout(p.timer);
+  undoHideToast();
+  try { await p.commit(); } catch(e){}
+  return true;
+}
+// The Mac calendar sync. Events that came from a Mac calendar carry
+// ext_source 'mac' and ext_id (the Mac's own id, with the date for one
+// repeat of a series); the app matches on it, so a sync updates and removes
+// instead of adding twice, and writes changes made here back to the Mac.
+const DESK_EXT_COLS = 'id,user_id,title,event_date,event_time,event_end_date,event_end_time,location,ext_id,ext_calendar,ext_updated,updated_at';
+async function deskExtRows(){
+  if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
+  const rows = [];
+  for(let from = 0; ; from += 1000){
+    const { data, error } = await Promise.resolve(supabaseClient.from('events').select(DESK_EXT_COLS)
+      .eq('user_id', currentUser.id).eq('ext_source', 'mac').order('id').range(from, from + 999));
+    if(error) return { ok: false, reason: String(error.message || 'error'), code: String(error.code || '') };
+    rows.push(...(data || []));
+    if(!data || data.length < 1000) break;
+  }
+  const hm = v=> v ? String(v).slice(0, 5) : null;
+  return { ok: true, user: currentUser.id, rows: rows.map(r=> Object.assign({}, r, { event_time: hm(r.event_time), event_end_time: hm(r.event_end_time) })) };
+}
+function deskExtRow(x){
+  const t = v=> /^\d\d:\d\d$/.test(v || '') ? v : null;
+  const d = v=> /^\d{4}-\d\d-\d\d$/.test(v || '') ? v : null;
+  return {
+    title: String(x.title || '').trim().slice(0, 500) || '-', kind: 'event',
+    event_date: d(x.date), event_time: t(x.time), event_end_date: d(x.end_date), event_end_time: t(x.end_time),
+    location: String(x.location || '').trim().slice(0, 500) || null,
+    ext_source: 'mac', ext_id: String(x.ext_id || '').slice(0, 500), ext_calendar: String(x.ext_calendar || '').slice(0, 200) || null,
+    ext_updated: x.ext_updated || null,
+  };
+}
+async function deskSyncApply(ch){
+  if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
+  const uid = currentUser.id;
+  const done = {}, failed = [];
+  const mine = allEvents[uid] = allEvents[uid] || [];
+  const ins = (ch && ch.inserts || []).filter(x=> x.ext_id && /^\d{4}-\d\d-\d\d$/.test(x.date || ''));
+  for(let i = 0; i < ins.length; i += 200){
+    const rows = ins.slice(i, i + 200).map(x=> Object.assign(deskExtRow(x), {
+      user_id: uid, color: /^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : '#4F7563', is_private: true,
+      recur_freq: null, recur_interval: 1, recur_end_type: 'never', recur_end_date: null }));
+    const { data, error } = await supabaseClient.from('events').insert(rows).select();
+    if(error || !data){ rows.forEach(r=> failed.push(r.ext_id)); console.error('Desk sync insert refused:', error); continue; }
+    data.forEach(r=>{ mine.push(r); done[r.ext_id] = { id: r.id, updated_at: r.updated_at || null }; });
+  }
+  const ups = (ch && ch.updates || []).filter(x=> x.id && /^\d{4}-\d\d-\d\d$/.test(x.date || ''));
+  for(let i = 0; i < ups.length; i += 10){
+    await Promise.all(ups.slice(i, i + 10).map(async x=>{
+      const patch = deskExtRow(x);
+      delete patch.kind;
+      const { data, error } = await supabaseClient.from('events').update(patch).eq('id', x.id).eq('user_id', uid).select();
+      if(error || !data || !data[0]){ failed.push(x.ext_id); return; }
+      const at = mine.findIndex(r=> r.id === x.id);
+      if(at >= 0) mine[at] = data[0]; else mine.push(data[0]);
+      done[data[0].ext_id] = { id: data[0].id, updated_at: data[0].updated_at || null };
+    }));
+  }
+  const dels = (ch && ch.deletes || []).filter(Boolean);
+  let removed = 0;
+  for(let i = 0; i < dels.length; i += 100){
+    const ids = dels.slice(i, i + 100);
+    const { error } = await supabaseClient.from('events').delete().in('id', ids).eq('user_id', uid).eq('ext_source', 'mac');
+    if(error){ console.error('Desk sync delete refused:', error); continue; }
+    removed += ids.length;
+    await supabaseClient.from('event_subscriptions').delete().in('event_id', ids).eq('user_id', uid);
+    allEvents[uid] = (allEvents[uid] || []).filter(r=> !ids.includes(r.id));
+  }
+  try { renderAll(); } catch(e){ deskRender(); }
+  return { ok: true, done, failed, removed };
 }
 // What was typed in the app's small window over a date: a to-do on that day
 // or an event, written the way the site writes them.
@@ -54135,6 +54328,7 @@ window.trackerDeskShell = Object.freeze({ receive: (m)=>{
   if(!m || typeof m !== 'object') return;
   if(m.type === 'grid') deskSetGrid(m.data);
   else if(m.type === 'files') deskSetFiles(m.data);
+  else if(m.type === 'shown') document.documentElement.classList.toggle('desk-off', !(m.data && m.data.on));
 }});
 if(DESK_VIEW === 'calendar'){
   // A new day (the Mac stays on overnight) and a new month redraw the grid.

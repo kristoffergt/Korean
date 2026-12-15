@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var notes: NotesStore!
     private var files: FileDates!
     private var clicks: DoubleClickWatcher!
+    private var macCals: MacCalendars!
+    private var syncedOnce = false
     private var siteWindow: NSWindow?
     private var siteWeb: WKWebView?
     private var siteSignedIn: Bool?
@@ -27,18 +29,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         notes = NotesStore(calendar: calendar)
         files = FileDates(calendar: calendar)
         files.onDenied = { [weak self] in self?.finderDenied() }
+        macCals = MacCalendars(calendar: calendar)
         calendar.onState = { [weak self] signedIn in
-            self?.notes.pageState(signedIn: signedIn)
-            self?.files.sync()
+            guard let self else { return }
+            self.notes.pageState(signedIn: signedIn)
+            self.files.sync()
+            // Signed in: the first sync of this run (later ones every 15 minutes).
+            if signedIn && !self.syncedOnce && self.macCals.ready {
+                self.syncedOnce = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.macCals.sync(reason: "start") }
+            }
         }
         calendar.onNotesChanged = { [weak self] data in self?.notes.remoteChange(data) }
-        clicks = DoubleClickWatcher(calendar: calendar, icons: { [weak self] in self?.files.iconRects ?? [] }) { [weak self] date, p in
+        clicks = DoubleClickWatcher(calendar: calendar, icons: { [weak self] in self?.files.iconRects ?? [] }) { [weak self] date, entry, p in
             guard let self else { return }
-            AddPanel.show(date: date, at: p, calendar: self.calendar) { [weak self] in self?.openSite() }
+            EntryPanel.show(date: date, entry: entry, at: p, calendar: self.calendar) { [weak self] in self?.openSite() }
         }
         calendar.start()
+        macCals.start()
         if Prefs.calendarOn { clicks.start() }
-        if Prefs.d.object(forKey: "notesAllHidden") as? Bool != true { notes.showVisible() }
+        if Prefs.notesOn { notes.showVisible() }
+        // The two switches stand alone: the calendar's web view carries the
+        // sign-in and the notes' sync whether the calendar shows or not.
+        let access: String
+        switch MacCalendars.access {
+        case .fullAccess: access = "full"
+        case .notDetermined: access = "not asked"
+        case .denied: access = "denied"
+        case .restricted: access = "restricted"
+        case .writeOnly: access = "write only"
+        @unknown default: access = "unknown"
+        }
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        Log.write("launch: Desk \(version), site \(Prefs.baseURL.host ?? "?"), calendar \(Prefs.calendarOn ? "on" : "off"), sticky notes \(Prefs.notesOn ? "on" : "off") (\(notes.notes.count) on this Mac), snap files \(Prefs.filesOn ? "on" : "off"), Mac calendars \(Prefs.macCalendarIds.count) chosen, calendar access \(access), Finder space \(FinderSpace.name)")
         // Testing: `open Desk.app --args -snapshotDir /some/dir` writes pictures
         // of the app's own windows there after 12 seconds (no screen recording
         // permission needed: each window draws itself).
@@ -70,6 +93,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         notes.finishUndo()
     }
 
+    /// A delete made from the edit window is still waiting for its Undo:
+    /// it goes now, before the page closes (at most two seconds).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard calendar.pageReady else { return .terminateNow }
+        var answered = false
+        let reply = { if !answered { answered = true; NSApp.reply(toApplicationShouldTerminate: true) } }
+        calendar.call("return typeof deskFlush === 'function' ? await deskFlush() : true") { _ in reply() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { reply() }
+        return .terminateLater
+    }
+
     // MARK: menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -82,13 +116,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             return i
         }
         _ = item(L("Show calendar on desktop"), #selector(toggleCalendar), on: Prefs.calendarOn)
-        let f = item(L("Read which file sits on which date"), #selector(toggleFiles), on: Prefs.filesOn)
+        let f = item(L("Snap files to dates"), #selector(toggleFiles), on: Prefs.filesOn)
         f.isEnabled = Prefs.calendarOn
         menu.addItem(.separator())
-        _ = item(L("New sticky note"), #selector(newNote))
-        if !notes.notes.isEmpty {
-            _ = item(notes.anyShown ? L("Hide notes") : L("Show notes"), #selector(toggleNotes))
+        let mc = item(L("Mac calendars..."), #selector(chooseCalendars))
+        mc.toolTip = L("Google calendars show here once your Google account is in System Settings > Internet Accounts.")
+        if macCals.ready {
+            let s = item(L("Sync now"), #selector(syncNow))
+            s.isEnabled = calendar.signedIn
+            if let err = Prefs.lastSyncError {
+                let e = NSMenuItem(title: err, action: nil, keyEquivalent: ""); e.isEnabled = false; menu.addItem(e)
+            } else if let at = Prefs.lastSync {
+                let f = DateFormatter(); f.dateStyle = Calendar.current.isDateInToday(at) ? .none : .short; f.timeStyle = .short
+                let e = NSMenuItem(title: String(format: L("Synced %@"), f.string(from: at)), action: nil, keyEquivalent: ""); e.isEnabled = false; menu.addItem(e)
+            }
         }
+        menu.addItem(.separator())
+        _ = item(L("Show sticky notes"), #selector(toggleNotes), on: Prefs.notesOn)
+        _ = item(L("New sticky note"), #selector(newNote))
         menu.addItem(.separator())
         _ = item(calendar.signedIn ? L("Open the site") : L("Sign in"), #selector(openSite))
         menu.addItem(.separator())
@@ -97,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func toggleCalendar() {
         Prefs.calendarOn.toggle()
+        Log.write("menu: calendar \(Prefs.calendarOn ? "on" : "off")")
         calendar.setShown(Prefs.calendarOn)
         if Prefs.calendarOn { clicks.start() } else { clicks.stop() }
         files.sync()
@@ -110,8 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             return
         }
         let a = NSAlert()
-        a.messageText = L("Read which file sits on which date")
-        a.informativeText = L("Desk reads where your desktop icons sit and shows each file on its date. macOS will ask to let Desk control Finder.")
+        a.messageText = L("Snap files to dates")
+        a.informativeText = L("A file you drop on a date moves into a free spot of that date, and the date shows its name. Desk asks Finder where the icons sit and moves only icons dropped on a date. macOS will ask to let Desk control Finder.")
         a.addButton(withTitle: L("Turn on"))
         a.addButton(withTitle: L("Cancel"))
         NSApp.activate()
@@ -119,6 +165,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         Prefs.filesOn = true
         FileDates.askForNotifications()
         files.sync()
+    }
+
+    @objc private func chooseCalendars() {
+        macCals.askAccess { [weak self] ok in
+            guard let self else { return }
+            if ok { CalendarsPanel.show(sync: self.macCals); return }
+            let a = NSAlert()
+            a.messageText = L("Desk may not read your calendars.")
+            a.informativeText = L("You can allow Desk in System Settings > Privacy & Security > Calendars.")
+            a.addButton(withTitle: L("Open Settings"))
+            a.addButton(withTitle: L("Cancel"))
+            NSApp.activate()
+            if a.runModal() == .alertFirstButtonReturn,
+               let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
+                NSWorkspace.shared.open(u)
+            }
+        }
+    }
+
+    @objc private func syncNow() {
+        macCals.sync(reason: "Sync now") { err in
+            guard let err else { return }
+            let a = NSAlert()
+            a.messageText = err
+            NSApp.activate()
+            a.runModal()
+        }
     }
 
     private func finderDenied() {
@@ -130,18 +203,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc private func newNote() {
-        Prefs.d.set(false, forKey: "notesAllHidden")
+        if !Prefs.notesOn { Prefs.notesOn = true; notes.setShown(true) }
         notes.create()
     }
 
     @objc private func toggleNotes() {
-        if notes.anyShown {
-            notes.hideAll()
-            Prefs.d.set(true, forKey: "notesAllHidden")
-        } else {
-            notes.showAll()
-            Prefs.d.set(false, forKey: "notesAllHidden")
-        }
+        Prefs.notesOn.toggle()
+        Log.write("menu: sticky notes \(Prefs.notesOn ? "on" : "off")")
+        notes.setShown(Prefs.notesOn)
     }
 
     @objc private func quit() { NSApp.terminate(nil) }

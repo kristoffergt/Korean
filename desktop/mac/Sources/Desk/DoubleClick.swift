@@ -6,17 +6,24 @@ import CoreGraphics
 /// presses, which macOS allows without any permission. It acts only when the
 /// press landed on the empty desktop: Finder in front, no window of any app
 /// at that point, no icon there, and nothing opened by it a moment later.
+/// Each decision goes to Desk.log, with the test that refused it.
+///
+/// "Click wallpaper to reveal desktop" (on by default since macOS 14): the
+/// first click on the wallpaper slides the windows aside, so at the second
+/// press a window may still be on its way out. The tests run 0.45 s after
+/// the press, when they have gone; a window that covered the point at the
+/// press and has gone by then counts as moved aside.
 @MainActor
 final class DoubleClickWatcher {
     private var monitor: Any?
     private let calendar: CalendarController
     private let icons: () -> [CGRect]
-    private let onDate: (String, NSPoint) -> Void
+    private let onHit: (String, [String: Any]?, NSPoint) -> Void
 
-    init(calendar: CalendarController, icons: @escaping () -> [CGRect], onDate: @escaping (String, NSPoint) -> Void) {
+    init(calendar: CalendarController, icons: @escaping () -> [CGRect], onHit: @escaping (String, [String: Any]?, NSPoint) -> Void) {
         self.calendar = calendar
         self.icons = icons
-        self.onDate = onDate
+        self.onHit = onHit
     }
 
     func start() {
@@ -26,6 +33,7 @@ final class DoubleClickWatcher {
             let p = NSEvent.mouseLocation
             MainActor.assumeIsolated { self?.pressed(at: p) }
         }
+        Log.write("double-click: watching")
     }
 
     func stop() {
@@ -33,19 +41,37 @@ final class DoubleClickWatcher {
         monitor = nil
     }
 
+    private func refuse(_ why: String, _ p: NSPoint) {
+        Log.write("double-click at \(Int(p.x)),\(Int(p.y)): refused, \(why)")
+    }
+
     private func pressed(at p: NSPoint) {
-        guard Prefs.calendarOn, calendar.window.isVisible, calendar.window.frame.contains(p) else { return }
-        guard Self.finderInFront(), Self.emptyDesktop(at: p) else { return }
+        guard Prefs.calendarOn else { refuse("the calendar is switched off", p); return }
+        guard calendar.window.isVisible else { refuse("the calendar window is not on screen", p); return }
+        guard calendar.window.frame.contains(p) else { refuse("outside the calendar (menu bar, Dock or another screen)", p); return }
         let pp = calendar.pagePoint(p)
         // A known icon under the press: that double-click opens the file.
-        if icons().contains(where: { $0.contains(pp) }) { return }
+        if icons().contains(where: { $0.contains(pp) }) { refuse("on a desktop icon (Finder opens it)", p); return }
         let before = Self.finderWindowCount()
-        // A double-click on an icon opens it: another app comes forward or a
-        // Finder window opens. Wait a moment and leave it alone if so.
+        let coveredAtPress = Self.coveringWindow(at: p)
+        let frontAtPress = Self.frontName()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
-            guard let self, Self.finderInFront(), Self.finderWindowCount() == before else { return }
-            self.calendar.dateAt(pp) { date in
-                if let date { self.onDate(date, p) }
+            guard let self else { return }
+            guard Self.finderInFront() else {
+                self.refuse("\(Self.frontName()) is in front, not Finder (at the press: \(frontAtPress))", p); return
+            }
+            if let w = Self.coveringWindow(at: p) { self.refuse("a window of \(w) covers the point", p); return }
+            guard Self.finderWindowCount() == before else { self.refuse("a Finder window opened (the press was on a file or folder)", p); return }
+            self.calendar.hit(pp) { hit in
+                guard let hit, let date = hit["date"] as? String else {
+                    self.refuse(self.calendar.pageReady ? "no date under page point \(Int(pp.x)),\(Int(pp.y))" : "the calendar page is not loaded", p)
+                    return
+                }
+                let entry = hit["entry"] as? [String: Any]
+                let what = entry.map { "\($0["kind"] ?? "?") \($0["id"] ?? "?")" } ?? "empty part"
+                let moved = coveredAtPress.map { ", \($0) moved aside first" } ?? ""
+                Log.write("double-click at \(Int(p.x)),\(Int(p.y)): accepted, \(date), \(what)\(moved)")
+                self.onHit(date, entry, p)
             }
         }
     }
@@ -54,15 +80,21 @@ final class DoubleClickWatcher {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
     }
 
+    static func frontName() -> String {
+        let a = NSWorkspace.shared.frontmostApplication
+        return a?.bundleIdentifier ?? a?.localizedName ?? "nothing"
+    }
+
     private static func windows() -> [[String: Any]] {
         (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
     }
 
-    /// No ordinary window (layers 0 to 19: normal, floating, modal, pop-up
-    /// menus' owners) of any app covers the point. The Dock's full-screen
-    /// layer (20), the menu bar and the desktop's own layers do not count.
-    static func emptyDesktop(at p: NSPoint) -> Bool {
-        guard let top = NSScreen.screens.first?.frame.maxY else { return false }
+    /// The owner of an ordinary window (layers 0 to 19: normal, floating,
+    /// modal, pop-up menus' owners) over the point, or nil. The Dock's
+    /// full-screen layer (20), the menu bar and the desktop's own layers do
+    /// not count. Window titles are not read (that needs screen recording).
+    static func coveringWindow(at p: NSPoint) -> String? {
+        guard let top = NSScreen.screens.first?.frame.maxY else { return "no screen" }
         let cg = CGPoint(x: p.x, y: top - p.y)
         for w in windows() {
             let layer = w[kCGWindowLayer as String] as? Int ?? 0
@@ -70,9 +102,9 @@ final class DoubleClickWatcher {
             let alpha = w[kCGWindowAlpha as String] as? Double ?? 1
             guard alpha > 0.01, let b = w[kCGWindowBounds as String] as? NSDictionary,
                   let r = CGRect(dictionaryRepresentation: b), r.width > 4, r.height > 4 else { continue }
-            if r.contains(cg) { return false }
+            if r.contains(cg) { return (w[kCGWindowOwnerName as String] as? String) ?? "an app" }
         }
-        return true
+        return nil
     }
 
     static func finderWindowCount() -> Int {
@@ -80,31 +112,50 @@ final class DoubleClickWatcher {
     }
 }
 
-/// The small window over a date: a title, to-do or event, a time if wanted.
-/// Saved through the page, which writes it the way the site does.
+/// The small window over a date. Adding: a title, to-do or event, a time if
+/// wanted. Editing an entry drawn on the calendar: its title, date and time,
+/// Done for a to-do, Delete (with Undo). Enter saves, Escape closes. Saved
+/// through the page, which writes it the way the site does.
 @MainActor
-final class AddPanel: NSObject, NSWindowDelegate {
-    private static var open: AddPanel?
+final class EntryPanel: NSObject, NSWindowDelegate {
+    private static var open: EntryPanel?
     private let panel: NSPanel
     private let date: String
+    private let entry: [String: Any]?
     private let calendar: CalendarController
     private let onSignIn: () -> Void
     private let titleField = NSTextField()
     private let kind = NSSegmentedControl(labels: [L("To-do"), L("Event")], trackingMode: .selectOne, target: nil, action: nil)
+    private let datePicker = NSDatePicker()
     private let timeBox = NSButton(checkboxWithTitle: L("At a time"), target: nil, action: nil)
     private let timePicker = NSDatePicker()
+    private let doneBox = NSButton(checkboxWithTitle: L("Done"), target: nil, action: nil)
     private let message = NSTextField(labelWithString: "")
     private let save = NSButton(title: L("Save"), target: nil, action: nil)
 
-    static func show(date: String, at p: NSPoint, calendar: CalendarController, onSignIn: @escaping () -> Void) {
+    private var editing: Bool { entry != nil }
+    private var editable: Bool { entry?["editable"] as? Bool ?? true }
+    private var isTodo: Bool { (entry?["kind"] as? String) == "todo" }
+    private var repeating: Bool { entry?["repeating"] as? Bool ?? false }
+
+    static func show(date: String, entry: [String: Any]?, at p: NSPoint, calendar: CalendarController, onSignIn: @escaping () -> Void) {
         open?.panel.close()
-        let a = AddPanel(date: date, calendar: calendar, onSignIn: onSignIn)
+        let a = EntryPanel(date: date, entry: entry, calendar: calendar, onSignIn: onSignIn)
         open = a
         a.present(at: p)
     }
 
-    private init(date: String, calendar: CalendarController, onSignIn: @escaping () -> Void) {
+    private static let keyFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private init(date: String, entry: [String: Any]?, calendar: CalendarController, onSignIn: @escaping () -> Void) {
         self.date = date
+        self.entry = entry
         self.calendar = calendar
         self.onSignIn = onSignIn
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
@@ -114,37 +165,79 @@ final class AddPanel: NSObject, NSWindowDelegate {
         panel.level = .floating
         panel.titlebarAppearsTransparent = true
         panel.delegate = self
-        panel.title = Self.dateTitle(date)
+        let headDate = (entry?["date"] as? String) ?? date
+        panel.title = Self.dateTitle(headDate)
 
-        let heading = NSTextField(labelWithString: Self.dateTitle(date))
+        let heading = NSTextField(labelWithString: Self.dateTitle(entry == nil ? date : headDate))
         heading.font = .boldSystemFont(ofSize: 15)
         titleField.placeholderString = L("Title")
         titleField.font = .systemFont(ofSize: 14)
+        titleField.stringValue = entry?["title"] as? String ?? ""
         kind.selectedSegment = 0
-        kind.target = self; kind.action = #selector(changed)
         timeBox.target = self; timeBox.action = #selector(changed)
         timePicker.datePickerElements = .hourMinute
         timePicker.datePickerStyle = .textFieldAndStepper
+        datePicker.datePickerElements = .yearMonthDay
+        datePicker.datePickerStyle = .textFieldAndStepper
+        datePicker.dateValue = Self.keyFormat.date(from: headDate) ?? Date()
+        let time = (entry?["time"] as? String) ?? ""
         var start = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-        start.hour = 9; start.minute = 0
+        let hm = time.split(separator: ":").compactMap { Int($0) }
+        start.hour = hm.count == 2 ? hm[0] : 9
+        start.minute = hm.count == 2 ? hm[1] : 0
         timePicker.dateValue = Calendar.current.date(from: start) ?? Date()
-        timePicker.isEnabled = false
+        timeBox.state = hm.count == 2 ? .on : .off
+        timePicker.isEnabled = timeBox.state == .on
+        doneBox.state = (entry?["done"] as? Bool ?? false) ? .on : .off
         message.textColor = .systemRed
         message.font = .systemFont(ofSize: 12)
         message.isHidden = true
         message.lineBreakMode = .byWordWrapping
         message.maximumNumberOfLines = 3
 
-        let cancel = NSButton(title: L("Cancel"), target: self, action: #selector(cancelPressed))
+        let cancel = NSButton(title: editable ? L("Cancel") : L("Close"), target: self, action: #selector(cancelPressed))
         cancel.keyEquivalent = "\u{1b}"
-        cancel.contentTintColor = .systemRed
+        if editable { cancel.contentTintColor = .systemRed }
         save.target = self; save.action = #selector(savePressed)
         save.keyEquivalent = "\r"
         save.bezelColor = .systemGreen
-        let buttons = NSStackView(views: [NSView(), cancel, save])
+        var row: [NSView] = []
+        // Delete: one entry goes at once, with Undo. A repeating event is
+        // deleted on the site, which asks this one or all.
+        if editing && editable && !(repeating && !isTodo) {
+            let del = NSButton(title: L("Delete"), target: self, action: #selector(deletePressed))
+            del.bezelColor = .systemRed
+            del.contentTintColor = .white
+            row.append(del)
+        }
+        row.append(NSView())
+        if editable {
+            row += [cancel, save]
+        } else {
+            let site = NSButton(title: L("Open the site"), target: self, action: #selector(sitePressed))
+            row += [site, cancel]
+        }
+        let buttons = NSStackView(views: row)
         buttons.distribution = .fill
-        let time = NSStackView(views: [timeBox, timePicker])
-        let stack = NSStackView(views: [heading, titleField, kind, time, message, buttons])
+
+        var views: [NSView] = [heading, titleField]
+        if !editing { views.append(kind) }
+        // The date moves only on a one-off entry (a repeating event's dates
+        // come from its pattern).
+        if editing && !(repeating && !isTodo) {
+            let label = NSTextField(labelWithString: L("Date"))
+            views.append(NSStackView(views: [label, datePicker]))
+        }
+        views.append(NSStackView(views: [timeBox, timePicker]))
+        if editing && isTodo { views.append(doneBox) }
+        if editing && !editable {
+            message.stringValue = L("Change this one on the site.")
+            message.textColor = .secondaryLabelColor
+            message.isHidden = false
+            ([titleField, datePicker, timeBox, timePicker, doneBox] as [NSControl]).forEach { $0.isEnabled = false }
+        }
+        views += [message, buttons]
+        let stack = NSStackView(views: views)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
@@ -165,9 +258,7 @@ final class AddPanel: NSObject, NSWindowDelegate {
     }
 
     private static func dateTitle(_ key: String) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        guard let d = f.date(from: key) else { return key }
+        guard let d = keyFormat.date(from: key) else { return key }
         let out = DateFormatter()
         out.setLocalizedDateFormatFromTemplate("EEEE d MMMM")
         return out.string(from: d)
@@ -183,7 +274,8 @@ final class AddPanel: NSObject, NSWindowDelegate {
         panel.setFrameOrigin(origin)
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
-        panel.makeFirstResponder(titleField)
+        panel.makeFirstResponder(editable ? titleField : nil)
+        if editing, editable { titleField.currentEditor()?.selectAll(nil) }
     }
 
     @objc private func changed() {
@@ -192,32 +284,69 @@ final class AddPanel: NSObject, NSWindowDelegate {
 
     @objc private func cancelPressed() { panel.close() }
 
+    @objc private func sitePressed() { panel.close(); onSignIn() }
+
+    private func fail(_ r: [String: Any]?) {
+        save.isEnabled = true
+        message.isHidden = false
+        message.textColor = .systemRed
+        if r?["reason"] as? String == "signedOut" {
+            message.stringValue = L("Sign in from the menu bar first.")
+            onSignIn()
+        } else {
+            message.stringValue = L("That could not be saved. Try again.")
+        }
+        Log.write("entry: not saved (\(r?["reason"] ?? "no answer from the page"))")
+    }
+
     @objc private func savePressed() {
+        guard editable else { panel.close(); return }
         let title = titleField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { panel.makeFirstResponder(titleField); return }
-        var time: String? = nil
+        var time = ""
         if timeBox.state == .on {
             let c = Calendar.current.dateComponents([.hour, .minute], from: timePicker.dateValue)
             time = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
         }
-        let entry: [String: Any] = ["date": date, "title": title, "kind": kind.selectedSegment == 1 ? "event" : "todo", "time": time ?? ""]
         save.isEnabled = false
-        calendar.call("return typeof deskAdd === 'function' ? await deskAdd(e) : {ok:false, reason:'old'}", ["e": entry]) { [weak self] v in
+        if let entry {
+            let day = Self.keyFormat.string(from: datePicker.dateValue)
+            var e: [String: Any] = ["kind": entry["kind"] ?? "event", "id": entry["id"] ?? "", "title": title, "date": day, "time": time]
+            if isTodo { e["done"] = doneBox.state == .on }
+            calendar.call("return typeof deskEntrySave === 'function' ? await deskEntrySave(e) : {ok:false, reason:'old'}", ["e": e]) { [weak self] v in
+                guard let self else { return }
+                let r = v as? [String: Any]
+                if r?["ok"] as? Bool == true { Log.write("entry: saved \(e["kind"] ?? "") \(e["id"] ?? "") on \(day)"); self.panel.close() } else { self.fail(r) }
+            }
+            return
+        }
+        let e: [String: Any] = ["date": date, "title": title, "kind": kind.selectedSegment == 1 ? "event" : "todo", "time": time]
+        calendar.call("return typeof deskAdd === 'function' ? await deskAdd(e) : {ok:false, reason:'old'}", ["e": e]) { [weak self] v in
             guard let self else { return }
-            self.save.isEnabled = true
             let r = v as? [String: Any]
-            if r?["ok"] as? Bool == true { self.panel.close(); return }
-            self.message.isHidden = false
-            if r?["reason"] as? String == "signedOut" {
-                self.message.stringValue = L("Sign in from the menu bar first.")
-                self.onSignIn()
-            } else {
-                self.message.stringValue = L("That could not be saved. Try again.")
+            if r?["ok"] as? Bool == true { Log.write("entry: added \(e["kind"] ?? "") on \(self.date)"); self.panel.close() } else { self.fail(r) }
+        }
+    }
+
+    @objc private func deletePressed() {
+        guard let entry else { return }
+        let name = entry["title"] as? String ?? ""
+        let e: [String: Any] = ["kind": entry["kind"] ?? "event", "id": entry["id"] ?? ""]
+        let calendar = self.calendar
+        calendar.call("return typeof deskEntryDelete === 'function' ? deskEntryDelete(e) : {ok:false, reason:'old'}", ["e": e]) { [weak self] v in
+            let r = v as? [String: Any]
+            guard r?["ok"] as? Bool == true else { self?.fail(r); return }
+            Log.write("entry: deleted \(e["kind"] ?? "") \(e["id"] ?? "") (Undo for 5 s)")
+            self?.panel.close()
+            let shown = name.count > 40 ? String(name.prefix(39)) + "\u{2026}" : name
+            Toast.show(String(format: L("Deleted \"%@\""), shown), action: L("Undo")) {
+                calendar.call("return typeof deskEntryUndo === 'function' ? deskEntryUndo() : false") { _ in }
+                Log.write("entry: delete undone")
             }
         }
     }
 
     func windowWillClose(_ notification: Notification) {
-        if AddPanel.open === self { AddPanel.open = nil }
+        if EntryPanel.open === self { EntryPanel.open = nil }
     }
 }

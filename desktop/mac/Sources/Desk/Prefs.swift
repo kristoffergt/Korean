@@ -22,9 +22,16 @@ enum Prefs {
         get { d.object(forKey: "calendarOn") as? Bool ?? true }
         set { d.set(newValue, forKey: "calendarOn") }
     }
+    /// "Snap files to dates" (once "Read which file sits on which date": the
+    /// same switch under the same key, now also moving icons into dates).
     static var filesOn: Bool {
         get { d.bool(forKey: "filesOn") }
         set { d.set(newValue, forKey: "filesOn") }
+    }
+    /// "Show sticky notes" (on unless switched off; the old key, inverted).
+    static var notesOn: Bool {
+        get { d.object(forKey: "notesAllHidden") as? Bool != true }
+        set { d.set(!newValue, forKey: "notesAllHidden") }
     }
     /// One id per Mac, so each Mac keeps its own place for every note.
     static var deviceId: String {
@@ -43,5 +50,51 @@ enum Prefs {
     static var gridCalibration: [String: Double]? {
         get { d.dictionary(forKey: "gridCalibration") as? [String: Double] }
         set { d.set(newValue, forKey: "gridCalibration") }
+    }
+}
+
+/// Desk's own record of what it did, for the next look at a problem:
+/// ~/Library/Logs/Desk.log (Console.app shows it under Log Reports). Every
+/// double-click's decision, every icon it moves and every calendar sync go
+/// here. Kept under about a megabyte: the older half goes when it grows past.
+enum Log {
+    private static let queue = DispatchQueue(label: "desk.log")
+    static let url: URL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Logs/Desk.log")
+
+    static func write(_ line: String) {
+        let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withInternetDateTime])
+        let text = "\(stamp) \(line)\n"
+        queue.async {
+            let fm = FileManager.default
+            if !fm.fileExists(atPath: url.path) {
+                try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                fm.createFile(atPath: url.path, contents: nil)
+            }
+            if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 1_000_000,
+               let data = try? Data(contentsOf: url) {
+                try? data.suffix(from: data.count / 2).write(to: url)
+            }
+            guard let h = try? FileHandle(forWritingTo: url) else { return }
+            h.seekToEndOfFile()
+            h.write(Data(text.utf8))
+            try? h.close()
+        }
+    }
+}
+
+extension Prefs {
+    /// The Mac calendars chosen for the sync (EKCalendar.calendarIdentifier).
+    static var macCalendarIds: [String] {
+        get { d.stringArray(forKey: "macCalendarIds") ?? [] }
+        set { d.set(newValue, forKey: "macCalendarIds") }
+    }
+    static var lastSync: Date? {
+        get { d.object(forKey: "macLastSync") as? Date }
+        set { d.set(newValue, forKey: "macLastSync") }
+    }
+    static var lastSyncError: String? {
+        get { d.string(forKey: "macLastSyncError") }
+        set { d.set(newValue, forKey: "macLastSyncError") }
     }
 }

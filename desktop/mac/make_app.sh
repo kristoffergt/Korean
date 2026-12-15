@@ -5,7 +5,7 @@
 # Usage: desktop/mac/make_app.sh   (run it under the Mac's heavy-job lock)
 set -euo pipefail
 cd "$(dirname "$0")"
-swift build -c release --arch arm64 2>&1 | tail -20
+swift build -c release --arch arm64 -j 2 2>&1 | tail -20
 BIN="$(swift build -c release --arch arm64 --show-bin-path)/Desk"
 APP=build/Desk.app
 rm -rf "$APP"
