@@ -68,6 +68,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let dir = Prefs.d.string(forKey: "snapshotDir") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in self?.snapshot(to: dir) }
         }
+        // Desk has no window and no Dock icon, so a start showed nothing
+        // (his first try, 15 Dec: "it should actually display something").
+        // A short bubble under its menu bar icon says it is running.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.showRunning() }
+    }
+
+    /// Opening Desk.app again while it runs: the same bubble, not a second copy.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showRunning()
+        return false
+    }
+
+    private var runningBubble: NSPopover?
+    private func showRunning() {
+        guard let button = status.button, button.window != nil else { return }
+        runningBubble?.close()
+        let label = NSTextField(labelWithString: L("Desk is running"))
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.sizeToFit()
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: ceil(label.frame.width) + 28, height: 36))
+        label.setFrameOrigin(NSPoint(x: 14, y: floor((36 - label.frame.height) / 2)))
+        v.addSubview(label)
+        let vc = NSViewController()
+        vc.view = v
+        let bubble = NSPopover()
+        bubble.contentViewController = vc
+        bubble.behavior = .transient
+        bubble.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        runningBubble = bubble
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self, weak bubble] in
+            bubble?.close()
+            if let self, self.runningBubble === bubble { self.runningBubble = nil }
+        }
     }
 
     private func snapshot(to dir: String) {

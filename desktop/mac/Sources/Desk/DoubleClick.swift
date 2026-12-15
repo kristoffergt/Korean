@@ -89,20 +89,35 @@ final class DoubleClickWatcher {
         (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
     }
 
+    /// macOS's own see-through layers, which are not windows a person put
+    /// there: WindowManager draws one over the whole desktop once "Click
+    /// wallpaper to reveal desktop" has moved the windows aside (his first
+    /// try, 15 Dec: every double-click on a date was refused over it).
+    static let systemOwners: Set<String> = ["com.apple.WindowManager", "com.apple.dock", "com.apple.controlcenter",
+        "com.apple.notificationcenterui", "com.apple.Spotlight", "com.apple.systemuiserver", "com.apple.TextInputMenuAgent"]
+    static func ownerBundle(_ w: [String: Any]) -> String? {
+        guard let pid = w[kCGWindowOwnerPID as String] as? Int32 else { return nil }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+    }
+
     /// The owner of an ordinary window (layers 0 to 19: normal, floating,
     /// modal, pop-up menus' owners) over the point, or nil. The Dock's
-    /// full-screen layer (20), the menu bar and the desktop's own layers do
-    /// not count. Window titles are not read (that needs screen recording).
+    /// full-screen layer (20), the menu bar, the desktop's own layers and
+    /// macOS's system layers (systemOwners) do not count. Window titles are
+    /// not read (that needs screen recording).
     static func coveringWindow(at p: NSPoint) -> String? {
         guard let top = NSScreen.screens.first?.frame.maxY else { return "no screen" }
         let cg = CGPoint(x: p.x, y: top - p.y)
         for w in windows() {
             let layer = w[kCGWindowLayer as String] as? Int ?? 0
             guard layer >= 0 && layer < 20 else { continue }
+            let bundle = ownerBundle(w)
+            if let bundle, systemOwners.contains(bundle) { continue }
+            if (w[kCGWindowOwnerName as String] as? String) == "WindowManager" { continue }
             let alpha = w[kCGWindowAlpha as String] as? Double ?? 1
             guard alpha > 0.01, let b = w[kCGWindowBounds as String] as? NSDictionary,
                   let r = CGRect(dictionaryRepresentation: b), r.width > 4, r.height > 4 else { continue }
-            if r.contains(cg) { return (w[kCGWindowOwnerName as String] as? String) ?? "an app" }
+            if r.contains(cg) { return "\((w[kCGWindowOwnerName as String] as? String) ?? "an app") (\(bundle ?? "?"), layer \(layer))" }
         }
         return nil
     }

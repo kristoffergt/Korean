@@ -13,5 +13,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Desk"
 cp Info.plist "$APP/Contents/Info.plist"
 xcrun xcstringstool compile Resources/Localizable.xcstrings --output-directory "$APP/Contents/Resources" >/dev/null
+# The repo sits in iCloud Drive, which tags the bundle with Finder/file
+# provider attributes that strict verification refuses: drop them first.
+xattr -cr "$APP"
 codesign --force --sign - --timestamp=none "$APP"
 codesign --verify --strict "$APP" && echo "built $APP"
