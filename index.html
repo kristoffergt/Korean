@@ -8199,7 +8199,7 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 .dk-item.dk-file .ui-icon{flex:none;}
 .dk-item span.dk-t{overflow:hidden;text-overflow:ellipsis;}
 .dk-more{font-size:10.5px;color:var(--dk-soft);}
-.dk-signin{position:absolute;right:24px;top:24px;max-width:340px;padding:12px 16px;border-radius:12px;background:var(--dk-panel);
+.dk-signin{position:absolute;transform:translateX(-50%);text-align:center;width:max-content;max-width:340px;padding:12px 16px;border-radius:12px;background:var(--dk-panel);
   border:1px solid var(--dk-line);font-size:13px;line-height:1.4;}
 .dk-cell.dk-skel .dk-item{height:9px;border-radius:5px;background:var(--dk-line);margin-top:4px;}
 /* Sticky notes on Home and in Settings (the Mac app writes them; a note
@@ -54088,7 +54088,13 @@ function deskRender(){
     const dow = side && row === 0 ? `<span class="dk-dow-in">${escapeHtml(dows[col])}</span>` : '';
     html += `<div class="${cls}" data-date="${d.key}" style="left:${g.x + col * cw}px;top:${g.y + head + row * ch}px;width:${cw}px;height:${ch}px"><div class="dk-box"><div class="dk-num">${dow}${d.day}</div>${body}</div></div>`;
   });
-  if(!signed) html += `<div class="dk-signin">${escapeHtml(t('deskSignIn'))}</div>`;
+  // Centred right below the month (his ask, 15 Dec: "the sign in should
+  // probably be centered right below the calendar"), kept on screen when the
+  // month reaches the bottom.
+  if(!signed){
+    const below = g.y + head + cal.weeks * ch + 14, mid = g.x + cw * 7 / 2;
+    html += `<div class="dk-signin" style="left:${mid}px;top:min(${below}px, calc(100vh - 76px))">${escapeHtml(t('deskSignIn'))}</div>`;
+  }
   root.innerHTML = html;
   deskSendState();
 }
@@ -86073,7 +86079,19 @@ async function foodMapSync(){
     foodMap.markers.push(m);
     bounds.extend({ lat: sp.lat, lng: sp.lng });
   });
-  foodMap.map.fitBounds(bounds, 28);
+  // His view (15 Dec, a screenshot: "can the map be zoomed in to exactly this
+  // degree?"): zoom 14 on the 230px map, centred on the spots, where they run
+  // about 200px north to south. A shorter map (a phone's 200px) zooms out
+  // just enough to keep that same stretch in view.
+  // A map drawn without WebGL takes whole zoom levels only and would round
+  // 13.8 up to 14, cutting the outer spots; it steps out to 13 instead.
+  const h = host.clientHeight || 230, z = 14 + Math.log2(Math.min(1, h / 230));
+  const fmap = foodMap.map;
+  fmap.setCenter(bounds.getCenter());
+  fmap.setZoom(z);
+  google.maps.event.addListenerOnce(fmap, 'renderingtype_changed', ()=>{
+    if(z % 1 && fmap.getRenderingType && fmap.getRenderingType() !== 'VECTOR') fmap.setZoom(Math.floor(z));
+  });
 }
 function foodFlash(key){
   const el = [...document.querySelectorAll('#yonseiFoodSection .food-place')].find(x=> (x.dataset.name || '').startsWith(key));
