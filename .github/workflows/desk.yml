@@ -3,7 +3,17 @@
 # site's download links stay the same:
 #   https://github.com/kristoffergt/Korean/releases/download/desk-latest/Desk-Windows.exe
 #   https://github.com/kristoffergt/Korean/releases/download/desk-latest/Desk-Mac.zip
-# Both are unsigned for now (no Developer ID, no code signing certificate).
+# The Mac build is signed with the Developer ID and notarized here only when
+# the repository has the five secrets below; without them the Mac app is still
+# built (as a check) but the release's Desk-Mac.zip is left as it is, since
+# that copy was signed and notarized on the Mac.
+#   MAC_CERT_P12       the Developer ID Application certificate with its key,
+#                      exported from Keychain Access as .p12, then base64
+#   MAC_CERT_PASSWORD  the password chosen for that .p12
+#   NOTARY_KEY         the App Store Connect API key file (.p8), whole
+#   NOTARY_KEY_ID      its Key ID
+#   NOTARY_ISSUER      the Issuer ID of the Team Keys page
+# Desk-Windows.exe is not code signed yet.
 name: Desk
 
 on:
@@ -54,13 +64,45 @@ jobs:
 
   mac:
     runs-on: macos-latest
+    env:
+      SIGNING: ${{ secrets.MAC_CERT_P12 != '' && secrets.NOTARY_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build Desk.app
+      - name: Build Desk.app (unsigned check)
+        if: env.SIGNING != 'true'
         run: desktop/mac/make_app.sh
-      - name: Zip it
-        run: ditto -c -k --keepParent desktop/mac/build/Desk.app Desk-Mac.zip
+      - name: Load the Developer ID into a keychain of its own
+        if: env.SIGNING == 'true'
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/desk.keychain-db"
+          KCPW="$(uuidgen)"
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          echo "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/desk.p12"
+          security import "$RUNNER_TEMP/desk.p12" -k "$KC" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/desk.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+      - name: Build, sign and notarize Desk.app
+        if: env.SIGNING == 'true'
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          printf '%s' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          export NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8"
+          export DESK_SIGN_ID="$(security find-identity -v -p codesigning | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')"
+          desktop/mac/make_app.sh
+          desktop/mac/notarize.sh
+          rm -f "$NOTARY_KEY_PATH"
+          cp desktop/mac/build/Desk-Mac.zip Desk-Mac.zip
       - uses: actions/upload-artifact@v4
+        if: env.SIGNING == 'true'
         with:
           name: Desk-Mac
           path: Desk-Mac.zip
@@ -84,4 +126,7 @@ jobs:
             gh release create desk-latest --title "Desk" --target "$GITHUB_SHA" \
               --notes "Desk puts the calendar from kristoffergt.com on your desktop and keeps sticky notes. Desk-Mac.zip is for a Mac, Desk-Windows.exe for Windows. Built from every change to desktop/."
           fi
-          gh release upload desk-latest Desk-Windows.exe Desk-Mac.zip --clobber
+          # Desk-Mac.zip only when this run signed and notarized it.
+          files="Desk-Windows.exe"
+          if [ -f Desk-Mac.zip ]; then files="$files Desk-Mac.zip"; fi
+          gh release upload desk-latest $files --clobber
