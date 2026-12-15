@@ -86282,6 +86282,8 @@ const wkNum = v=> typeof v === 'number' && isFinite(v) ? v : null;
 const wkLocal = v=>{ const m = typeof v === 'string' && v.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/); return m ? m[1] + 'T' + m[2] + ':00' : null; };
 // Welcome Korea's kinds (sent 9 Dec): attraction, culture, food, cafe,
 // nightlife, shopping, nature, lodging, transit, flight, other.
+// WK's activity types on this site's (TRIP_ACTS); the rest are 'other'.
+const WK_ACT_KIND = { tour:'tour', show:'show', class:'class', hike:'hike', spa:'spa', event:'event' };
 const WK_STOP_KIND = { attraction:'sight', culture:'museum', food:'food', cafe:'cafe', nightlife:'bar', shopping:'shop', nature:'park',
   lodging:'stay', transit:'transport', flight:'transport', other:'other' };
 const WK_BOOK_KIND = { train:'train', bus:'bus', car:'car' };
@@ -86298,14 +86300,26 @@ function wkStopRow(st, day, order){
   const time = wkTime(st.time), end = wkTime(st.end);
   const mins = x=> +x.slice(0, 2) * 60 + +x.slice(3);
   const link = typeof st.link === 'string' && /^https?:\/\//i.test(st.link.trim()) ? st.link.trim().slice(0, 1000) : null;
-  return Object.assign({
+  // Added by WK on 15 Dec, all optional: `entry` 'activity' with its
+  // `activity` type and `placeNote`, `hasPlace` false when the place is not
+  // known (its lat/lng are then the stop before it: not a place to pin), and
+  // `minutes` there.
+  const isAct = st.entry === 'activity';
+  const given = wkNum(st.minutes);
+  const minutes = given != null && given > 0 && given <= 1440 ? Math.round(given) : null;
+  const placeNote = isAct ? wkStr(st.placeNote, 300) : null;
+  const note = [placeNote, wkStr(st.note, 4000)].filter(Boolean).join('\n').slice(0, 4000) || null;
+  const where = isAct && st.hasPlace === false ? { lat: null, lng: null, coords_at: null, place_id: null } : wkWhere(st);
+  const row = Object.assign({
     import_id: id, day, sort_order: order,
     title: (ko && ko !== name ? name + ' (' + ko + ')' : name).slice(0, 200),
     start_time: time ? time + ':00' : null,
-    duration_min: time && end && mins(end) > mins(time) ? mins(end) - mins(time) : null,
-    kind: WK_STOP_KIND[String(st.kind || '').toLowerCase()] || null,
-    link, note: wkStr(st.note, 4000),
-  }, wkWhere(st));
+    duration_min: time && end && mins(end) > mins(time) ? mins(end) - mins(time) : minutes,
+    kind: isAct ? null : WK_STOP_KIND[String(st.kind || '').toLowerCase()] || null,
+    link, note,
+  }, where);
+  if(isAct) row.activity = WK_ACT_KIND[String(st.activity || '').toLowerCase()] || 'other';
+  return row;
 }
 function wkBookRow(kind, b, extra){
   const id = wkStr(b && b.id, 100);
