@@ -2628,7 +2628,36 @@ body.no-anim-ui .trip-card-grip{transition:none;}
 .trip-today-badge{align-self:center;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:2px 8px;border-radius:999px;background:var(--day);color:#fff;}
 .trip-dayhead-meta{font-family:'Space Grotesk',monospace;font-size:12px;color:var(--ink-soft);}
 .trip-dayhead-chev{color:var(--ink-soft);}
-.trip-dayblock.drop-target > .trip-dayhead{background:rgba(127,127,127,.22);box-shadow:inset 0 0 0 1.5px var(--day);}
+.trip-dayblock.drop-target > .trip-dayhead-row > .trip-dayhead{background:rgba(127,127,127,.22);box-shadow:inset 0 0 0 1.5px var(--day);}
+/* A day's head row: the grip (a mouse), the fold's own button, and the delete
+   a swipe shows (a pointer sees its cross on hover or focus). The hover band
+   covers the whole row. */
+.trip-dayhead-row{display:flex;align-items:center;border-radius:12px;}
+.trip-dayhead-row > .trip-dayhead{flex:1 1 auto;min-width:0;}
+@media (hover: hover){
+  .trip-dayhead-row:hover{background:rgba(127,127,127,.10);}
+  .trip-dayhead-row > .trip-dayhead:hover{background:none;}
+}
+.trip-dayhead-row > .sw-acts{margin:0 4px 0 0;}
+.trip-day-grip{flex:0 0 auto;width:18px;height:28px;padding:0;margin:0 -6px 0 -2px;border:none;border-radius:5px;background:none;color:var(--ink-soft);cursor:grab;opacity:.55;display:flex;align-items:center;justify-content:center;touch-action:none;}
+.trip-day-grip:hover,.trip-day-grip:focus{background:none;opacity:1;color:var(--ink);}
+.trip-day-grip:focus-visible{outline:2px solid var(--celadon-4);outline-offset:1px;}
+@media not all and (pointer: coarse){
+  /* The Ideas, and a day off the trip's dates, line up with the days that
+     have a grip. */
+  #tripStopList:has(.trip-day-grip) .trip-dayhead-row:not(:has(> .trip-day-grip)) > .trip-dayhead{padding-left:16px;}
+}
+/* A finger lifts a day by holding its head or chip: no grip, and no callout
+   or text selection under the held finger. */
+@media (pointer: coarse){
+  .trip-day-grip{display:none;}
+  .trip-dayhead-row, .trip-day-pill{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
+}
+.trip-dayblock.day-dragging, .trip-day-pill.day-dragging{opacity:.4;}
+body.trip-dragging .trip-dayhead-row > .sw-acts{visibility:hidden;}
+.trip-day-drop-line{position:relative;z-index:2;height:3px;margin:-1.5px 0;border-radius:2px;background:var(--ink);pointer-events:none;}
+.trip-drag-ghost .trip-day-dot{flex:0 0 auto;}
+.trip-day-warn{margin:2px 0 12px;}
 .trip-daybody{padding:0 0 14px;}
 .trip-sort-btn{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin:0 0 6px;}
 .trip-addslot{margin-top:10px;}
@@ -19608,6 +19637,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    tripDayDelOf:'Delete {day}', tripDayMoveOf:'Move {day}', tripDayDelQ:'Delete {day}?', tripDayDelBtn:'Delete day', tripDayMoved:'{from} is now {to}',
     idocBtn:'Import an itinerary', lblIdocText:'Itinerary text', idocChoose:'Choose a file', idocKinds:'Word, PDF, or text file', idocGo:'Read the text', idocEmpty:'Paste the itinerary or choose a file.', idocNothing:'No days with dates were found.', idocBadFile:'That file cannot be read. Choose a Word (.docx), PDF, or text file.', idocTooBig:'That file is over 15 MB.', idocNoText:'That PDF has no text in it.', idocLeftLetter:'The letter is not copied.', idocLeftId:'{n} lines with personal details are not copied.', idocLeftIdOne:'{n} line with personal details is not copied.', idocLeftBoth:'The letter and {n} lines with personal details are not copied.', idocLeftBothOne:'The letter and {n} line with personal details are not copied.', idocDefaultName:'Imported itinerary',
     lbHideCorner:'Hide me from the leaderboard', lbHideMe:'Hide me', lbHideQ:'Hide yourself from all leaderboards?',
     fdNmMatna:'Tasty Fountain', fdNmBureul:'Full-Belly Fountain', fdNmGoreul:'Choice Fountain', fdNmEoul:'Gathering Fountain', fdNmBoston:'Boston Burger', fdNmMuak:'Muak Dormitory 2', fdNmJejung:'Jejung Dormitory', plWhSuAnnex:'Student Union Annex', plWhMuak2:'Muak Dormitory 2, B1',
@@ -19843,6 +19873,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    tripDayDelOf:'{day} 삭제', tripDayMoveOf:'{day} 옮기기', tripDayDelQ:'{day}를 삭제할까요?', tripDayDelBtn:'삭제', tripDayMoved:'{from} 일정을 {to}로 옮겼어요',
     idocBtn:'일정표 가져오기', lblIdocText:'일정표 내용', idocChoose:'파일 선택', idocKinds:'Word, PDF, 텍스트 파일', idocGo:'내용 읽기', idocEmpty:'일정표를 붙여넣거나 파일을 선택하세요.', idocNothing:'날짜가 있는 일정을 찾지 못했어요.', idocBadFile:'이 파일은 읽을 수 없어요. Word(.docx), PDF, 텍스트 파일을 선택하세요.', idocTooBig:'15MB가 넘는 파일이에요.', idocNoText:'이 PDF에는 글자가 없어요.', idocLeftLetter:'편지 글은 옮기지 않아요.', idocLeftId:'개인 정보 {n}줄은 옮기지 않아요.', idocLeftBoth:'편지 글과 개인 정보 {n}줄은 옮기지 않아요.', idocDefaultName:'가져온 일정',
     lbHideCorner:'순위표에서 나를 숨기기', lbHideMe:'나 숨기기', lbHideQ:'모든 순위표에서 나를 숨길까요?',
     fdNmMatna:'맛나샘', fdNmBureul:'부를샘', fdNmGoreul:'고를샘', fdNmEoul:'어울샘', fdNmBoston:'보스턴 수제버거', fdNmMuak:'무악2학사', fdNmJejung:'제중학사', plWhSuAnnex:'학생회관 별관', plWhMuak2:'무악2학사 지하 1층',
@@ -20074,6 +20105,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    tripDayDelOf:'Xóa {day}', tripDayMoveOf:'Di chuyển {day}', tripDayDelQ:'Xóa {day}?', tripDayDelBtn:'Xóa ngày', tripDayMoved:'{from} giờ là {to}',
     idocBtn:'Nhập lịch trình', lblIdocText:'Nội dung lịch trình', idocChoose:'Chọn tệp', idocKinds:'Tệp Word, PDF hoặc văn bản', idocGo:'Đọc nội dung', idocEmpty:'Hãy dán lịch trình hoặc chọn một tệp.', idocNothing:'Không tìm thấy ngày nào có ghi ngày tháng.', idocBadFile:'Không đọc được tệp này. Hãy chọn tệp Word (.docx), PDF hoặc văn bản.', idocTooBig:'Tệp này lớn hơn 15 MB.', idocNoText:'Tệp PDF này không có chữ.', idocLeftLetter:'Phần thư không được sao chép.', idocLeftId:'{n} dòng thông tin cá nhân không được sao chép.', idocLeftBoth:'Phần thư và {n} dòng thông tin cá nhân không được sao chép.', idocDefaultName:'Lịch trình đã nhập',
     lbHideCorner:'Ẩn tôi khỏi bảng xếp hạng', lbHideMe:'Ẩn tôi', lbHideQ:'Bạn muốn ẩn mình khỏi mọi bảng xếp hạng?',
     fdNmMatna:'Suối Ngon', fdNmBureul:'Suối No Bụng', fdNmGoreul:'Suối Lựa Chọn', fdNmEoul:'Suối Sum Vầy', fdNmBoston:'Boston Burger', fdNmMuak:'Ký túc xá Muak 2', fdNmJejung:'Ký túc xá Jejung', plWhSuAnnex:'Tòa nhà phụ Hội sinh viên', plWhMuak2:'Ký túc xá Muak 2, tầng hầm 1',
@@ -20306,6 +20338,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    tripDayDelOf:'{day}を削除', tripDayMoveOf:'{day}を移動', tripDayDelQ:'{day}を削除しますか？', tripDayDelBtn:'削除する', tripDayMoved:'{from}を{to}に移動しました',
     idocBtn:'旅程表を取り込む', lblIdocText:'旅程表のテキスト', idocChoose:'ファイルを選択', idocKinds:'Word、PDF、テキストファイル', idocGo:'テキストを読み取る', idocEmpty:'旅程表を貼り付けるか、ファイルを選んでください。', idocNothing:'日付のある日程が見つかりませんでした。', idocBadFile:'このファイルは読み取れません。Word（.docx）、PDF、テキストファイルを選んでください。', idocTooBig:'15MBを超えるファイルです。', idocNoText:'このPDFには文字がありません。', idocLeftLetter:'手紙の部分は取り込みません。', idocLeftId:'個人情報の{n}行は取り込みません。', idocLeftBoth:'手紙の部分と個人情報の{n}行は取り込みません。', idocDefaultName:'取り込んだ旅程',
     lbHideCorner:'ランキングに表示しない', lbHideMe:'非表示にする', lbHideQ:'すべてのランキングで自分を非表示にしますか？',
     fdNmMatna:'美味の泉', fdNmBureul:'満腹の泉', fdNmGoreul:'選びの泉', fdNmEoul:'集いの泉', fdNmBoston:'Boston Burger', fdNmMuak:'ムアク第2学舎', fdNmJejung:'チェジュン学舎', plWhSuAnnex:'学生会館 別館', plWhMuak2:'ムアク第2学舎 地下1階',
@@ -20812,6 +20845,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    tripDayDelOf:'删除{day}', tripDayMoveOf:'移动{day}', tripDayDelQ:'要删除{day}吗？', tripDayDelBtn:'删除这一天', tripDayMoved:'{from}已改为{to}',
     idocBtn:'导入行程表', lblIdocText:'行程表文字', idocChoose:'选择文件', idocKinds:'Word、PDF 或文本文件', idocGo:'读取文字', idocEmpty:'请粘贴行程表或选择文件。', idocNothing:'没有找到带日期的日程。', idocBadFile:'无法读取这个文件。请选择 Word（.docx）、PDF 或文本文件。', idocTooBig:'这个文件超过 15 MB。', idocNoText:'这个 PDF 里没有文字。', idocLeftLetter:'信件部分不会导入。', idocLeftId:'{n} 行个人信息不会导入。', idocLeftBoth:'信件部分和 {n} 行个人信息不会导入。', idocDefaultName:'导入的行程',
     lbHideCorner:'在排行榜中隐藏我', lbHideMe:'隐藏我', lbHideQ:'要在所有排行榜中隐藏你吗？',
     fdNmMatna:'美味泉', fdNmBureul:'饱腹泉', fdNmGoreul:'自选泉', fdNmEoul:'相聚泉', fdNmBoston:'Boston Burger', fdNmMuak:'Muak 第二宿舍', fdNmJejung:'Jejung 宿舍', plWhSuAnnex:'学生会馆 别馆', plWhMuak2:'Muak 第二宿舍 地下1楼',
@@ -21272,6 +21306,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    tripDayDelOf:'刪除{day}', tripDayMoveOf:'移動{day}', tripDayDelQ:'要刪除{day}嗎？', tripDayDelBtn:'刪除這一天', tripDayMoved:'{from}已改為{to}',
     idocBtn:'匯入行程表', lblIdocText:'行程表文字', idocChoose:'選擇檔案', idocKinds:'Word、PDF 或文字檔', idocGo:'讀取文字', idocEmpty:'請貼上行程表或選擇檔案。', idocNothing:'找不到有日期的行程。', idocBadFile:'無法讀取這個檔案。請選擇 Word（.docx）、PDF 或文字檔。', idocTooBig:'這個檔案超過 15 MB。', idocNoText:'這個 PDF 裡沒有文字。', idocLeftLetter:'信件部分不會匯入。', idocLeftId:'{n} 行個人資料不會匯入。', idocLeftBoth:'信件部分和 {n} 行個人資料不會匯入。', idocDefaultName:'匯入的行程',
     lbHideCorner:'在排行榜中隱藏我', lbHideMe:'隱藏我', lbHideQ:'要在所有排行榜中隱藏你嗎？',
     fdNmMatna:'美味泉', fdNmBureul:'飽腹泉', fdNmGoreul:'自選泉', fdNmEoul:'相聚泉', fdNmBoston:'Boston Burger', fdNmMuak:'Muak 第二宿舍', fdNmJejung:'Jejung 宿舍', plWhSuAnnex:'學生會館 別館', plWhMuak2:'Muak 第二宿舍 地下1樓',
@@ -21733,6 +21768,7 @@ const I18N = {
     
   },
   fr: {
+    tripDayDelOf:'Supprimer {day}', tripDayMoveOf:'Déplacer {day}', tripDayDelQ:'Supprimer {day} ?', tripDayDelBtn:'Supprimer le jour', tripDayMoved:'Le {from} devient le {to}',
     idocBtn:'Importer un itinéraire', lblIdocText:'Texte de l\'itinéraire', idocChoose:'Choisir un fichier', idocKinds:'Fichier Word, PDF ou texte', idocGo:'Lire le texte', idocEmpty:'Collez l\'itinéraire ou choisissez un fichier.', idocNothing:'Aucun jour daté n\'a été trouvé.', idocBadFile:'Ce fichier ne peut pas être lu. Choisissez un fichier Word (.docx), PDF ou texte.', idocTooBig:'Ce fichier dépasse 15 Mo.', idocNoText:'Ce PDF ne contient pas de texte.', idocLeftLetter:'La lettre n\'est pas copiée.', idocLeftId:'{n} lignes de données personnelles ne sont pas copiées.', idocLeftIdOne:'{n} ligne de données personnelles n\'est pas copiée.', idocLeftBoth:'La lettre et {n} lignes de données personnelles ne sont pas copiées.', idocLeftBothOne:'La lettre et {n} ligne de données personnelles ne sont pas copiées.', idocDefaultName:'Itinéraire importé',
     lbHideCorner:'Me masquer du classement', lbHideMe:'Me masquer', lbHideQ:'Vous masquer de tous les classements ?',
     fdNmMatna:'Fontaine Gourmande', fdNmBureul:'Fontaine du Ventre Plein', fdNmGoreul:'Fontaine du Choix', fdNmEoul:'Fontaine des Rencontres', fdNmBoston:'Boston Burger', fdNmMuak:'Résidence Muak 2', fdNmJejung:'Résidence Jejung', plWhSuAnnex:'Annexe de la Maison des étudiants', plWhMuak2:'Résidence Muak 2, sous-sol 1',
@@ -22181,6 +22217,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    tripDayDelOf:'{day} löschen', tripDayMoveOf:'{day} verschieben', tripDayDelQ:'{day} löschen?', tripDayDelBtn:'Tag löschen', tripDayMoved:'{from} ist jetzt {to}',
     idocBtn:'Reiseplan importieren', lblIdocText:'Text des Reiseplans', idocChoose:'Datei auswählen', idocKinds:'Word-, PDF- oder Textdatei', idocGo:'Text lesen', idocEmpty:'Füg den Reiseplan ein oder wähl eine Datei.', idocNothing:'Es wurden keine Tage mit Datum gefunden.', idocBadFile:'Diese Datei kann nicht gelesen werden. Wähl eine Word- (.docx), PDF- oder Textdatei.', idocTooBig:'Diese Datei ist größer als 15 MB.', idocNoText:'Dieses PDF enthält keinen Text.', idocLeftLetter:'Das Anschreiben wird nicht übernommen.', idocLeftId:'{n} Zeilen mit persönlichen Angaben werden nicht übernommen.', idocLeftIdOne:'{n} Zeile mit persönlichen Angaben wird nicht übernommen.', idocLeftBoth:'Das Anschreiben und {n} Zeilen mit persönlichen Angaben werden nicht übernommen.', idocLeftBothOne:'Das Anschreiben und {n} Zeile mit persönlichen Angaben werden nicht übernommen.', idocDefaultName:'Importierter Reiseplan',
     lbHideCorner:'Mich in der Bestenliste ausblenden', lbHideMe:'Mich ausblenden', lbHideQ:'Dich in allen Bestenlisten ausblenden?',
     fdNmMatna:'Genussbrunnen', fdNmBureul:'Sattmacherbrunnen', fdNmGoreul:'Brunnen der Wahl', fdNmEoul:'Brunnen der Begegnung', fdNmBoston:'Boston Burger', fdNmMuak:'Wohnheim Muak 2', fdNmJejung:'Wohnheim Jejung', plWhSuAnnex:'Nebengebäude des Studierendenhauses', plWhMuak2:'Wohnheim Muak 2, Untergeschoss 1',
@@ -22629,6 +22666,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    tripDayDelOf:'Eliminar {day}', tripDayMoveOf:'Mover {day}', tripDayDelQ:'¿Eliminar {day}?', tripDayDelBtn:'Eliminar el día', tripDayMoved:'El {from} ahora es el {to}',
     idocBtn:'Importar un itinerario', lblIdocText:'Texto del itinerario', idocChoose:'Elegir un archivo', idocKinds:'Archivo de Word, PDF o texto', idocGo:'Leer el texto', idocEmpty:'Pega el itinerario o elige un archivo.', idocNothing:'No se encontró ningún día con fecha.', idocBadFile:'No se puede leer ese archivo. Elige un archivo de Word (.docx), PDF o texto.', idocTooBig:'Ese archivo pesa más de 15 MB.', idocNoText:'Ese PDF no tiene texto.', idocLeftLetter:'La carta no se copia.', idocLeftId:'No se copian {n} líneas con datos personales.', idocLeftIdOne:'No se copia {n} línea con datos personales.', idocLeftBoth:'No se copian la carta ni {n} líneas con datos personales.', idocLeftBothOne:'No se copian la carta ni {n} línea con datos personales.', idocDefaultName:'Itinerario importado',
     lbHideCorner:'Ocultarme de la clasificación', lbHideMe:'Ocultarme', lbHideQ:'¿Ocultarte de todas las clasificaciones?',
     fdNmMatna:'Fuente del Sabor', fdNmBureul:'Fuente de la Barriga Llena', fdNmGoreul:'Fuente de la Elección', fdNmEoul:'Fuente del Encuentro', fdNmBoston:'Boston Burger', fdNmMuak:'Residencia Muak 2', fdNmJejung:'Residencia Jejung', plWhSuAnnex:'Anexo del Centro de estudiantes', plWhMuak2:'Residencia Muak 2, sótano 1',
@@ -23077,6 +23115,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    tripDayDelOf:'Hapus {day}', tripDayMoveOf:'Pindahkan {day}', tripDayDelQ:'Hapus {day}?', tripDayDelBtn:'Hapus hari', tripDayMoved:'{from} sekarang menjadi {to}',
     idocBtn:'Impor rencana perjalanan', lblIdocText:'Teks rencana perjalanan', idocChoose:'Pilih berkas', idocKinds:'Berkas Word, PDF, atau teks', idocGo:'Baca teks', idocEmpty:'Tempel rencana perjalanan atau pilih berkas.', idocNothing:'Tidak ada hari bertanggal yang ditemukan.', idocBadFile:'Berkas ini tidak bisa dibaca. Pilih berkas Word (.docx), PDF, atau teks.', idocTooBig:'Berkas ini lebih dari 15 MB.', idocNoText:'PDF ini tidak berisi teks.', idocLeftLetter:'Suratnya tidak disalin.', idocLeftId:'{n} baris data pribadi tidak disalin.', idocLeftBoth:'Surat dan {n} baris data pribadi tidak disalin.', idocDefaultName:'Rencana perjalanan impor',
     lbHideCorner:'Sembunyikan saya dari papan peringkat', lbHideMe:'Sembunyikan saya', lbHideQ:'Sembunyikan diri Anda dari semua papan peringkat?',
     fdNmMatna:'Mata Air Lezat', fdNmBureul:'Mata Air Kenyang', fdNmGoreul:'Mata Air Pilihan', fdNmEoul:'Mata Air Kebersamaan', fdNmBoston:'Boston Burger', fdNmMuak:'Asrama Muak 2', fdNmJejung:'Asrama Jejung', plWhSuAnnex:'Gedung Tambahan Mahasiswa', plWhMuak2:'Asrama Muak 2, lantai bawah tanah 1',
@@ -23515,6 +23554,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    tripDayDelOf:'Padam {day}', tripDayMoveOf:'Alihkan {day}', tripDayDelQ:'Padam {day}?', tripDayDelBtn:'Padam hari', tripDayMoved:'{from} kini menjadi {to}',
     idocBtn:'Import jadual perjalanan', lblIdocText:'Teks jadual perjalanan', idocChoose:'Pilih fail', idocKinds:'Fail Word, PDF atau teks', idocGo:'Baca teks', idocEmpty:'Tampal jadual perjalanan atau pilih fail.', idocNothing:'Tiada hari bertarikh ditemui.', idocBadFile:'Fail ini tidak dapat dibaca. Pilih fail Word (.docx), PDF atau teks.', idocTooBig:'Fail ini melebihi 15 MB.', idocNoText:'PDF ini tiada teks.', idocLeftLetter:'Surat itu tidak disalin.', idocLeftId:'{n} baris maklumat peribadi tidak disalin.', idocLeftBoth:'Surat dan {n} baris maklumat peribadi tidak disalin.', idocDefaultName:'Jadual perjalanan diimport',
     lbHideCorner:'Sembunyikan saya daripada papan pendahulu', lbHideMe:'Sembunyikan saya', lbHideQ:'Sembunyikan diri anda daripada semua papan pendahulu?',
     fdNmMatna:'Mata Air Sedap', fdNmBureul:'Mata Air Kenyang', fdNmGoreul:'Mata Air Pilihan', fdNmEoul:'Mata Air Kebersamaan', fdNmBoston:'Boston Burger', fdNmMuak:'Asrama Muak 2', fdNmJejung:'Asrama Jejung', plWhSuAnnex:'Bangunan Tambahan Kesatuan Pelajar', plWhMuak2:'Asrama Muak 2, tingkat bawah tanah 1',
@@ -92517,7 +92557,7 @@ function tripRenderSoon(){
   tripRenderQueued = true;
   setTimeout(()=>{
     tripRenderQueued = false;
-    if(tripDrag){ tripRenderSoon(); return; }
+    if(tripDrag || tripDayDrag){ tripRenderSoon(); return; }
     renderTripPlan();
     tripSaveCopySoon();
   }, 80);
@@ -92664,7 +92704,7 @@ function renderTripDays(vac){
     // request, 10 Dec: "dont show ideas if the trip is already over").
     + (over ? '' : chip('ideas', ' trip-ideas-pill', `<span class="trip-day-top">${ICON.pin(12)}${escapeHtml(t('tripIdeas'))}</span>${ideas ? `<span class="trip-day-date">${ideas}</span>` : ''}`));
   wrap.querySelectorAll('.trip-day-pill').forEach(b=> b.addEventListener('click', ()=>{
-    if(tripDrag) return;
+    if(tripDrag || tripDayDrag) return;
     const k = b.dataset.day;
     // The chip already chosen goes back to the whole trip.
     tripDaySel = (k === tripDaySel && k !== 'all') ? 'all' : k;
@@ -92756,14 +92796,22 @@ function tripDayBlockHtml(vac, k, range, today, canEdit){
   const sched = tripDaySchedule(stops);
   const date = range.indexOf(k) >= 0 ? tripDayLabel(k) : '';
   const meta = tripDayMetaText(stops, sched, tripAnchorKm(k, stops));
-  const head = `<button type="button" class="trip-dayhead" data-day="${k}" aria-expanded="${open}">
+  const title = tripDayTitle(range, k);
+  // A day of the trip's dates can be moved (the grip with a mouse, a long
+  // press on touch) and deleted (swiped left, or the ✕ a pointer sees on
+  // hover) by whoever can edit, while the trip has more than one day.
+  const canMove = tripDayCanChange(canEdit, range, k);
+  const moveL = escapeHtml(t('tripDayMoveOf').replace('{day}', title));
+  const head = `<div class="trip-dayhead-row${canMove ? ' sw-row' : ''}"${canMove ? ` data-sw-key="tripdayrow:${k}"` : ''}>
+    ${canMove ? `<button type="button" class="trip-day-grip" data-day="${k}" title="${moveL}" aria-label="${moveL}">${ICON.grip(14)}</button>` : ''}<button type="button" class="trip-dayhead" data-day="${k}" aria-expanded="${open}">
       <span class="trip-day-dot" aria-hidden="true"></span>
       <span class="trip-dayhead-text">
-        <span class="trip-dayhead-line"><span class="trip-dayhead-title">${escapeHtml(tripDayTitle(range, k))}</span>${date ? `<span class="trip-dayhead-date">${escapeHtml(date)}</span>` : ''}${k === today ? `<span class="trip-today-badge">${escapeHtml(t('tripToday'))}</span>` : ''}</span>
+        <span class="trip-dayhead-line"><span class="trip-dayhead-title">${escapeHtml(title)}</span>${date ? `<span class="trip-dayhead-date">${escapeHtml(date)}</span>` : ''}${k === today ? `<span class="trip-today-badge">${escapeHtml(t('tripToday'))}</span>` : ''}</span>
         ${meta ? `<span class="trip-dayhead-meta">${escapeHtml(meta)}</span>` : ''}
       </span>
       ${ddChevHtml(16, open, 'tripday:' + k).replace('dd-chev', 'dd-chev trip-dayhead-chev')}
-    </button>`;
+    </button>${canMove ? swipeActsHtml('', swipeDelBtnHtml('trip-day-del', `data-day="${k}"`, t('tripDayDelOf').replace('{day}', title))) : ''}</div>`
+    + (canMove && tripDayAsking(k) ? `<div class="imp-warn trip-day-warn" role="alertdialog" aria-labelledby="tripDayWarnQ"><p class="imp-warn-q" id="tripDayWarnQ">${escapeHtml(t('tripDayDelQ').replace('{day}', title))}</p><p class="imp-warn-more">${escapeHtml(tripOpsLossText(stops.length, 0))}</p><div class="suggest-actions"><button type="button" class="export-btn act-cancel trip-day-warn-no" data-day="${k}">${escapeHtml(t('cancelBtn'))}</button><button type="button" class="export-btn btn-danger trip-day-warn-yes" data-day="${k}">${escapeHtml(t('tripDayDelBtn'))}</button></div></div>` : '');
   let body = '';
   if(open){
     const rows = tripDayRowsHtml(k, stops, sched, canEdit);
@@ -92779,14 +92827,14 @@ function tripDayBlockHtml(vac, k, range, today, canEdit){
 function tripIdeasBlockHtml(canEdit){
   const all = tripStopsFor('ideas');
   const open = tripOpenDays.has('ideas');
-  const head = `<button type="button" class="trip-dayhead" data-day="ideas" aria-expanded="${open}">
+  const head = `<div class="trip-dayhead-row"><button type="button" class="trip-dayhead" data-day="ideas" aria-expanded="${open}">
       <span class="trip-dayhead-icon" aria-hidden="true">${ICON.pin(14)}</span>
       <span class="trip-dayhead-text">
         <span class="trip-dayhead-line"><span class="trip-dayhead-title">${escapeHtml(t('tripIdeas'))}</span></span>
         ${all.length ? `<span class="trip-dayhead-meta">${escapeHtml(tCount('tripStops', all.length))}</span>` : ''}
       </span>
       ${ddChevHtml(16, open, 'tripday:ideas').replace('dd-chev', 'dd-chev trip-dayhead-chev')}
-    </button>`;
+    </button></div>`;
   let body = '';
   if(open){
     const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
@@ -92828,6 +92876,9 @@ function renderTripDay(vac){
     keepInl = { id: act.dataset.id, k: act.dataset.inl, v: act.value };
     try { keepInl.a = act.selectionStart; keepInl.b = act.selectionEnd; } catch(e){}
   }
+  // A day's grip, or a button of a day's delete question, keeps the focus.
+  const keepDayFocus = act && list.contains(act) && act.matches && act.matches('.trip-day-grip, .trip-day-warn-no, .trip-day-warn-yes')
+    ? '.' + [...act.classList].find(c=> c.startsWith('trip-day-')) + '[data-day="' + CSS.escape(act.dataset.day || '') + '"]' : null;
   const oldPanel = tripEditId ? list.querySelector('.trip-edit[data-for="' + CSS.escape(tripEditId) + '"]') : null;
   const keepPanel = oldPanel && oldPanel.dataset.panelLang === currentLang ? oldPanel : null;
   const panelFocus = keepPanel && keepPanel.contains(act) ? act : null;
@@ -92851,6 +92902,7 @@ function renderTripDay(vac){
     renderPaginationBar(pagesBar, tripIdeasPage, pages, p=>{ tripIdeasPage = p; renderTripDay(vac); });
   }
   wireTripStopRows(list, vac);
+  if(keepDayFocus){ const el = list.querySelector(keepDayFocus); if(el) el.focus({ preventScroll: true }); }
   if(keepPanel){
     const fresh = list.querySelector('.trip-edit[data-for="' + CSS.escape(tripEditId) + '"]');
     if(fresh){ fresh.replaceWith(keepPanel); if(panelFocus && panelFocus.isConnected) panelFocus.focus({ preventScroll: true }); }
@@ -92951,7 +93003,9 @@ function tripInsertDay(after){
     text: t('tripDayAdded').replace('{n}', n),
     hide: ()=> put(true),
     restore: ()=> put(false),
-    commit: async ()=>{
+    // In line with the day deletes and moves (tripDayChain): a day put in
+    // while one of those is still being written waits for it.
+    commit: ()=> tripDayChain(async ()=>{
       const { error } = await Promise.resolve(supabaseClient.from('vacations').update({ date_end: dateKeyAddDays(end0, 1) }).eq('id', vid));
       if(error){ console.error('Day refused:', error); put(false); renderTripPlan(); alert(t('saveFailed')); return; }
       // From the last day back, so no day moves onto one not moved yet.
@@ -92961,10 +93015,315 @@ function tripInsertDay(after){
       }
       if(tripOpenFor === vid && tripOpenDays) tripSaveOpen(v());
       appSyncSoon();
-    },
+    }),
     render: renderTripPlan,
   });
 }
+// ---- Deleting a day, and moving days ----
+// Real-user report, 16 Dec, with a screenshot of the day folds: "no way to
+// remove the days or move them around". Only a day of the trip's dates, by
+// whoever can edit, while the trip has more than one day (a one-day trip
+// keeps its day: rule 8 hides what cannot be used).
+// DELETE: the day's entries go with it (an entry's options too), every later
+// entry moves one day earlier and the trip ends a day sooner. A day with
+// entries asks once first, naming how many; an empty one goes at once. Both
+// wait behind the site's Undo.
+// MOVE: the day's entries go to the date it is put on, and the days between
+// move one along. The grip with a mouse (dropped on a day's fold or chip),
+// a long press on touch (a fold's head or a chip), the arrow keys on the
+// grip. Undo too.
+// Bookings keep their real dates (his call, 16 Dec, for merges): the ones
+// whose day moved are offered a move on the card under the trip's head
+// (renderTripBkMove), as after a merge.
+var tripDayDelAsk = null;         // { vid, day } while a day's delete asks first
+var tripDayDrag = null;           // a day being carried
+var tripDayChainP = Promise.resolve();
+function tripDayChain(fn){
+  const p = tripDayChainP.then(fn, fn);
+  tripDayChainP = p.catch(()=>{});
+  return p;
+}
+function tripDayCanChange(canEdit, range, k){ return !!canEdit && range.length > 1 && range.includes(k); }
+function tripDayAsking(k){ const a = tripDayDelAsk, v = activeVacation(); return !!a && !!v && a.vid === v.id && a.day === k; }
+// Sets each stop's day ({ id, day }), one request per day.
+async function tripDaySetDays(vid, list){
+  const by = new Map();
+  list.forEach(x=>{ if(!by.has(x.day)) by.set(x.day, []); by.get(x.day).push(x.id); });
+  for(const [day, ids] of by){
+    for(let i = 0; i < ids.length; i += 200){
+      const { error } = await Promise.resolve(supabaseClient.from('trip_stops').update({ day }).eq('vacation_id', vid).in('id', ids.slice(i, i + 200)));
+      if(error) throw error;
+    }
+  }
+}
+// The booking card after days moved. f(day) is where a day's entries went
+// (null: deleted). Each booking's day in the plan (its own date, or where
+// an offer still waiting already points) follows f; it is offered while that
+// differs from its own date.
+function tripBkMoveRemap(vac, f){
+  const before = (tripBkMoveAll()[vac.id] || []).slice();
+  const old = new Map(before.map(m=> [m.id, m]));
+  const after = before.filter(m=> !tripBookings.some(b=> b.id === m.id));
+  tripBookings.forEach(b=>{
+    const d = tripOpsBkDay(b);
+    if(!d) return;
+    const m = old.get(b.id);
+    const live = !!m && (!m.d || m.d === d);
+    const to = f(live ? dateKeyAddDays(d, m.n) : d);
+    const n = to ? dateKeyDiffDays(d, to) : 0;
+    if(n) after.push({ id: b.id, n, d });
+  });
+  return { before, after };
+}
+// The open folds and the chosen chip follow their days, and go back on Undo.
+function tripDayViewKeeper(vid, f){
+  const open0 = tripOpenFor === vid && tripOpenDays ? Array.from(tripOpenDays) : null;
+  const sel0 = tripDayFor === vid ? tripDaySel : null;
+  return on=>{
+    if(open0 && tripOpenFor === vid) tripOpenDays = new Set(on ? open0.map(k=> k === 'ideas' ? k : f(k)).filter(Boolean) : open0);
+    if(sel0 && tripDayFor === vid && /^\d{4}-\d{2}-\d{2}$/.test(sel0)) tripDaySel = on ? (f(sel0) || 'all') : sel0;
+  };
+}
+function tripDayViewSave(vid){
+  const v = expVacations.find(x=> x.id === vid);
+  if(!v) return;
+  if(tripOpenFor === vid && tripOpenDays) tripSaveOpen(v);
+  if(tripDayFor === vid && tripDaySel) tripRememberDay(v);
+}
+// What is open on a day put away first: the add field, an offer, the question.
+function tripDayOpStart(goneIds){
+  tripDayDelAsk = null;
+  if(tripAddDay && tripAddDay !== 'ideas') tripAddClose();
+  tripPushOffer = null;
+  if(goneIds){
+    if(tripEditId && goneIds.has(tripEditId)){ tripEditId = null; tripEditDraft = null; }
+    if(tripDetailId && goneIds.has(tripDetailId)) tripDetailId = null;
+  }
+}
+// A write that failed part way: the plan is read again as it is now.
+async function tripDayReload(vid){
+  if(expActiveVacationId !== vid) return;
+  await loadTripStops(vid);
+  renderTripPlan();
+}
+function tripRemoveDay(k, asked){
+  const vac = activeVacation();
+  if(!vac || !tripCanEdit(vac) || !vac.date_end) return;
+  const range = tripRangeDays(vac);
+  if(!tripDayCanChange(true, range, k)) return;
+  const picks = tripStopsFor(k);
+  if(picks.length && !asked){
+    tripDayDelAsk = { vid: vac.id, day: k };
+    renderTripDay(vac);
+    setTimeout(()=>{ const no = document.querySelector('#tripStopList .trip-day-warn-no'); if(no) no.focus({ preventScroll: true }); }, 30);
+    return;
+  }
+  const vid = vac.id;
+  const end0 = vac.date_end;
+  const pickIds = new Set(tripStops.filter(s=> s.day === k && !s.alt_of).map(s=> s.id));
+  const goneIds = new Set(pickIds);
+  tripStops.forEach(s=>{ if(s.alt_of && pickIds.has(s.alt_of)) goneIds.add(s.id); });
+  const gone = tripStops.filter(s=> goneIds.has(s.id));
+  const f = x=> x === k ? null : x > k ? dateKeyAddDays(x, -1) : x;
+  const moved = tripStops.filter(s=> !goneIds.has(s.id) && s.day && s.day > k).map(s=> ({ id: s.id, day: s.day }));
+  tripDayOpStart(goneIds);
+  const bk = tripBkMoveRemap(vac, f);
+  const view = tripDayViewKeeper(vid, f);
+  const v = ()=> expVacations.find(x=> x.id === vid) || vac;
+  const put = on=>{
+    if(expActiveVacationId === vid){
+      if(on) tripStops = tripStops.filter(s=> !goneIds.has(s.id));
+      else gone.forEach(s=>{ if(!tripStops.some(x=> x.id === s.id)) tripStops.push(s); });
+      moved.forEach(m=>{ const s = tripStops.find(x=> x.id === m.id); if(s) s.day = on ? f(m.day) : m.day; });
+    }
+    v().date_end = on ? dateKeyAddDays(end0, -1) : end0;
+    tripBkMoveSet(vid, on ? bk.after : bk.before);
+    view(on);
+  };
+  deleteWithUndo({
+    label: tripDayTitle(range, k),
+    hide: ()=> put(true),
+    restore: ()=> put(false),
+    commit: ()=> tripDayChain(async ()=>{
+      const { error } = await Promise.resolve(supabaseClient.from('vacations').update({ date_end: dateKeyAddDays(end0, -1) }).eq('id', vid));
+      if(error){ console.error('Day not deleted:', error); put(false); renderTripPlan(); alert(t('saveFailed')); return; }
+      try {
+        await tripOpsDeleteRows([...goneIds], []);
+        await tripDaySetDays(vid, moved.map(m=> ({ id: m.id, day: f(m.day) })));
+      } catch(e){ console.error('Day not deleted:', e); alert(t('saveFailed')); await tripDayReload(vid); return; }
+      tripOpsRemoveFiles(tripOpsPhotoPaths(gone));
+      tripDayViewSave(vid);
+      appSyncSoon();
+    }),
+    render: renderTripPlan,
+  });
+}
+// Moves the day `day` to place `to` (0 = the first day). False when nothing
+// would change.
+function tripMoveDay(day, to){
+  const vac = activeVacation();
+  if(!vac || !tripCanEdit(vac)) return false;
+  const range = tripRangeDays(vac);
+  const i = range.indexOf(day);
+  if(!tripDayCanChange(true, range, day) || to < 0 || to >= range.length || to === i) return false;
+  const order = range.slice();
+  order.splice(i, 1);
+  order.splice(to, 0, day);
+  const map = new Map();
+  order.forEach((old, p)=>{ if(old !== range[p]) map.set(old, range[p]); });
+  const f = x=> map.has(x) ? map.get(x) : x;
+  const vid = vac.id;
+  const moved = tripStops.filter(s=> s.day && map.has(s.day)).map(s=> ({ id: s.id, day: s.day }));
+  tripDayOpStart(null);
+  const bk = tripBkMoveRemap(vac, f);
+  const view = tripDayViewKeeper(vid, f);
+  const put = on=>{
+    if(expActiveVacationId === vid) moved.forEach(m=>{ const s = tripStops.find(x=> x.id === m.id); if(s) s.day = on ? f(m.day) : m.day; });
+    tripBkMoveSet(vid, on ? bk.after : bk.before);
+    view(on);
+  };
+  const dayN = n=> t('tripDayN').replace('{n}', String(n));
+  deleteWithUndo({
+    text: t('tripDayMoved').replace('{from}', dayN(i + 1)).replace('{to}', dayN(to + 1)),
+    hide: ()=> put(true),
+    restore: ()=> put(false),
+    commit: ()=> tripDayChain(async ()=>{
+      try { await tripDaySetDays(vid, moved.map(m=> ({ id: m.id, day: f(m.day) }))); }
+      catch(e){ console.error('Day not moved:', e); alert(t('saveFailed')); await tripDayReload(vid); return; }
+      tripDayViewSave(vid);
+      appSyncSoon();
+    }),
+    render: renderTripPlan,
+  });
+  return true;
+}
+// ---- Carrying a day ----
+// Over a fold: the day takes that day's place (a line shows on which side it
+// lands). Over a chip: that chip's place.
+function tripDayDropAt(x, y){
+  const d = tripDayDrag;
+  const range = tripRangeDays(activeVacation());
+  const i = range.indexOf(d.day);
+  document.querySelectorAll('.trip-day-pill.drop-target, .trip-dayblock.drop-target').forEach(p=> p.classList.remove('drop-target'));
+  if(d.line){ d.line.remove(); d.line = null; }
+  d.target = null;
+  const el = document.elementFromPoint(x, y);
+  if(!el || !el.closest) return;
+  const pill = el.closest('#tripDays .trip-day-pill');
+  const block = pill ? null : el.closest('#tripStopList .trip-dayblock');
+  const j = range.indexOf(pill ? pill.dataset.day : block ? block.dataset.day : '');
+  if(j < 0 || j === i) return;
+  d.target = j;
+  if(pill){ pill.classList.add('drop-target'); return; }
+  const line = document.createElement('div');
+  line.className = 'trip-day-drop-line';
+  line.style.setProperty('--day', tripDayColor(activeVacation(), d.day));
+  if(j > i) block.after(line); else block.before(line);
+  d.line = line;
+}
+function tripDayDragBegin(day, x, y, touch){
+  const vac = activeVacation();
+  const range = tripRangeDays(vac);
+  if(tripDayDrag || tripDrag || !tripDayCanChange(tripCanEdit(vac), range, day)) return;
+  const ghost = document.createElement('div');
+  ghost.className = 'trip-drag-ghost';
+  ghost.innerHTML = `<span class="trip-day-dot" style="--day:${tripDayColor(vac, day)}"></span><span>${escapeHtml(tripOpsDayLabel(range.indexOf(day) + 1, day))}</span>`;
+  document.body.appendChild(ghost);
+  document.querySelectorAll('#tripStopList .trip-dayblock[data-day="' + CSS.escape(day) + '"], #tripDays .trip-day-pill[data-day="' + CSS.escape(day) + '"]').forEach(e=> e.classList.add('day-dragging'));
+  document.body.classList.add('trip-dragging');
+  // The ghost stays on the screen at its right edge (a chip near the end).
+  tripDayDrag = { day, ghost, gw: ghost.offsetWidth, line: null, target: null, touch, moved: false, x0: x, y0: y };
+  tripDayDragMove(x, y);
+}
+function tripDayDragMove(x, y){
+  const d = tripDayDrag;
+  if(!d) return;
+  if(Math.hypot(x - d.x0, y - d.y0) >= LIFT_SLOP_PX) d.moved = true;
+  d.ghost.style.transform = `translate(${Math.round(Math.max(4, Math.min(x + 12, innerWidth - d.gw - 4)))}px, ${Math.round(y - 18)}px)`;
+  tripDayDropAt(x, y);
+}
+function tripDayDragEnd(cancel){
+  const d = tripDayDrag;
+  if(!d) return;
+  tripDayDrag = null;
+  d.ghost.remove();
+  if(d.line) d.line.remove();
+  document.querySelectorAll('.day-dragging').forEach(e=> e.classList.remove('day-dragging'));
+  document.querySelectorAll('.trip-day-pill.drop-target, .trip-dayblock.drop-target').forEach(p=> p.classList.remove('drop-target'));
+  document.body.classList.remove('trip-dragging');
+  if(cancel || !d.moved || d.target == null) return;
+  tripMoveDay(d.day, d.target);
+}
+document.getElementById('tripStopList').addEventListener('pointerdown', e=>{
+  const grip = e.target.closest('.trip-day-grip');
+  if(!grip || e.pointerType !== 'mouse' || e.button !== 0) return;
+  e.preventDefault();
+  tripDayDragBegin(grip.dataset.day, e.clientX, e.clientY, false);
+});
+document.addEventListener('pointermove', e=>{ if(tripDayDrag && !tripDayDrag.touch) tripDayDragMove(e.clientX, e.clientY); });
+document.addEventListener('pointerup', ()=>{ if(tripDayDrag && !tripDayDrag.touch) tripDayDragEnd(false); });
+document.addEventListener('keydown', e=>{
+  if(e.key !== 'Escape' || e.defaultPrevented) return;
+  if(tripDayDrag){ e.preventDefault(); tripDayDragEnd(true); return; }
+  // The question under a day's head goes away (nothing deleted).
+  if(tripDayDelAsk && document.activeElement && document.activeElement.closest && document.activeElement.closest('.trip-day-warn')){
+    e.preventDefault();
+    const k = tripDayDelAsk.day;
+    tripDayDelAsk = null;
+    const vac = activeVacation();
+    if(vac) renderTripDay(vac);
+    const h = document.querySelector('#tripStopList .trip-dayhead[data-day="' + CSS.escape(k) + '"]');
+    if(h) h.focus({ preventScroll: true });
+  }
+});
+// Touch: a fold's head or a chip held still lifts the day; moved first, it
+// is a scroll or a swipe.
+(function wireTripDayLongPress(){
+  let hold = null;
+  const start = e=>{
+    if(hold){ clearTimeout(hold.timer); hold = null; }
+    if(e.touches.length !== 1 || tripDrag || tripDayDrag) return;
+    const t0 = e.touches[0];
+    if(t0.clientX <= EDGE_BACK_PX) return;
+    if(e.target.closest('.sw-tray, .trip-day-warn')) return;
+    const host = e.target.closest('#tripStopList .trip-dayhead-row, #tripDays .trip-day-pill');
+    if(!host || host.classList.contains('sw-live')) return;
+    const blk = host.closest('.trip-dayblock');
+    const day = host.classList.contains('trip-day-pill') ? host.dataset.day : blk && blk.dataset.day;
+    const vac = activeVacation();
+    if(!day || !tripDayCanChange(tripCanEdit(vac), tripRangeDays(vac), day)) return;
+    hold = { x: t0.clientX, y: t0.clientY, timer: setTimeout(()=>{
+      const h = hold;
+      hold = null;
+      if(!h || tripDayDrag || tripDrag || !host.isConnected) return;
+      swCancelGesture();
+      tripDayDragBegin(day, h.x, h.y, true);
+      try { if(navigator.vibrate) navigator.vibrate(8); } catch(err){}
+    }, LIFT_HOLD_MS) };
+  };
+  document.getElementById('tripStopList').addEventListener('touchstart', start, { passive: true });
+  document.getElementById('tripDays').addEventListener('touchstart', start, { passive: true });
+  document.addEventListener('touchmove', e=>{
+    const t0 = e.touches[0];
+    if(!t0) return;
+    if(hold){
+      if(Math.hypot(t0.clientX - hold.x, t0.clientY - hold.y) >= LIFT_SLOP_PX){ clearTimeout(hold.timer); hold = null; }
+      return;
+    }
+    if(!tripDayDrag || !tripDayDrag.touch) return;
+    e.preventDefault();
+    tripDayDragMove(t0.clientX, t0.clientY);
+  }, { passive: false });
+  const end = e=>{
+    if(hold){ clearTimeout(hold.timer); hold = null; }
+    if(!tripDayDrag || !tripDayDrag.touch) return;
+    if(e.cancelable) e.preventDefault();
+    tripDayDragEnd(e.type === 'touchcancel');
+  };
+  document.addEventListener('touchend', end, { passive: false });
+  document.addEventListener('touchcancel', end);
+  document.addEventListener('contextmenu', e=>{ if(hold || (tripDayDrag && tripDayDrag.touch)) e.preventDefault(); }, true);
+})();
 // ---- A stop's details ----
 // Pressing a stop opens what there is to know and do about it: the way there
 // from the stop before (or the stay), the place in Google Maps, its own link,
@@ -93674,7 +94033,7 @@ function tripEditPanelHtml(s){
 function tripCloseEdit(vac){ tripEditId = null; tripEditDraft = null; renderTripDay(vac); }
 function wireTripStopRows(list, vac){
   list.querySelectorAll('.trip-dayhead').forEach(b=> b.addEventListener('click', ()=>{
-    if(tripDrag) return;
+    if(tripDrag || tripDayDrag) return;
     const k = b.dataset.day;
     if(tripOpenDays.has(k)){ tripOpenDays.delete(k); if(tripAddDay === k) tripAddClose(); }
     else tripOpenDays.add(k);
@@ -93697,6 +94056,24 @@ function wireTripStopRows(list, vac){
     if(day) openAdd(day, b.dataset.before);
   }));
   list.querySelectorAll('.trip-dayins-btn').forEach(b=> b.addEventListener('click', ()=> tripInsertDay(b.dataset.after)));
+  list.querySelectorAll('.trip-day-del').forEach(b=> b.addEventListener('click', ()=> tripRemoveDay(b.dataset.day)));
+  list.querySelectorAll('.trip-day-warn-yes').forEach(b=> b.addEventListener('click', ()=> tripRemoveDay(b.dataset.day, true)));
+  list.querySelectorAll('.trip-day-warn-no').forEach(b=> b.addEventListener('click', ()=>{
+    tripDayDelAsk = null;
+    renderTripDay(vac);
+    const h = list.querySelector('.trip-dayhead[data-day="' + CSS.escape(b.dataset.day) + '"]');
+    if(h) h.focus({ preventScroll: true });
+  }));
+  // The arrow keys on a day's grip move the day up or down one place.
+  list.querySelectorAll('.trip-day-grip').forEach(g=> g.addEventListener('keydown', e=>{
+    if(e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const range = tripRangeDays(vac);
+    const j = range.indexOf(g.dataset.day) + (e.key === 'ArrowUp' ? -1 : 1);
+    if(!tripMoveDay(g.dataset.day, j)) return;
+    const again = list.querySelector('.trip-day-grip[data-day="' + CSS.escape(range[j]) + '"]');
+    if(again){ again.focus({ preventScroll: true }); again.scrollIntoView({ block: 'nearest' }); }
+  }));
   list.querySelectorAll('.trip-alt-add').forEach(b=> b.addEventListener('click', ()=>{
     const p = tripStops.find(x=> x.id === b.dataset.id);
     if(!p) return;
@@ -93734,7 +94111,7 @@ function wireTripStopRows(list, vac){
   list.querySelectorAll('.trip-visit-btn').forEach(b=> b.addEventListener('click', ()=> tripToggleVisited(b.dataset.id)));
   // The whole of a row's words opens its details (the name is the button).
   list.querySelectorAll('.trip-stop-main').forEach(m=> m.addEventListener('click', e=>{
-    if(tripDrag || e.target.closest('a, input, textarea, select, label, .trip-inl, .trip-kind-pick, .trip-note-edit') || (e.target.closest('button') && !e.target.closest('.trip-stop-open'))) return;
+    if(tripDrag || tripDayDrag || e.target.closest('a, input, textarea, select, label, .trip-inl, .trip-kind-pick, .trip-note-edit') || (e.target.closest('button') && !e.target.closest('.trip-stop-open'))) return;
     const row = m.closest('.trip-stop');
     if(row) tripToggleDetail(row.dataset.id);
   }));
@@ -94173,7 +94550,7 @@ document.addEventListener('keydown', e=>{ if(tripDrag && e.key === 'Escape'){ e.
   const list = document.getElementById('tripStopList');
   list.addEventListener('touchstart', e=>{
     if(hold){ clearTimeout(hold.timer); hold = null; }
-    if(e.touches.length !== 1 || tripDrag) return;
+    if(e.touches.length !== 1 || tripDrag || tripDayDrag) return;
     const t0 = e.touches[0];
     if(t0.clientX <= EDGE_BACK_PX) return;
     if(e.target.closest('button, a, input, textarea, select, .trip-edit, .sw-tray')) return;
@@ -94693,7 +95070,7 @@ function tripSheetReveal(){
     tripSheetApply();
   });
   card.addEventListener('touchstart', e=>{
-    if(!tripSheet.on || e.touches.length !== 1 || tripDrag) return;
+    if(!tripSheet.on || e.touches.length !== 1 || tripDrag || tripDayDrag) return;
     if(!e.target.closest('.trip-sheet-grab, .trip-sheet-top')) return;
     if(e.target.closest('a, input, select, textarea, button:not(.trip-sheet-grab), .trip-days')) return;
     const y = e.touches[0].clientY;
