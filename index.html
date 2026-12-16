@@ -5490,6 +5490,13 @@ label:has(> input[type="checkbox"]) input[type="checkbox"]:focus-visible{outline
 .ql-snow.ql-toolbar .nf-out button{color:var(--ink-soft);}
 .ql-snow.ql-toolbar .nf-out button:hover, .ql-snow.ql-toolbar .nf-out button:focus{background:none;}
 .ql-snow.ql-toolbar .nf-out button:hover, .ql-snow.ql-toolbar .nf-out button.ql-active{color:#06c;}
+/* A text style row is its name drawn at its size in the menu, and its mark
+   (H1, H2, H3) on the bar. */
+.nf-menu-panel button.nf-style-opt > svg{display:none;}
+/* Slid along the whole writing (see wireNoteToolbarSlide), the bar is wider
+   than its box: the menus and what they bring out stand where they stood,
+   out of the flow, with the room up to the bar's far end. */
+.ql-toolbar .nf-menus.nf-menus-wide{position:absolute;width:max-content;margin:0;}
 .ql-snow.ql-toolbar .nf-menu-panel .nf-menu-item .nf-menu-more svg{width:14px;height:14px;color:var(--ink-soft);}
 /* Alignment, line spacing and indent are a row of choices each, the one in
    force filled in, so the panel stays open while they are tried. */
@@ -5770,10 +5777,15 @@ body.dark .nf-draw-wheel-ring > span.tint, body.dark .nf-draw-textbox{filter:inv
    beneath the menus"). The comments then go under the note, where a narrow
    card puts them anyway (.nc-stack). */
 @media (min-width: 1100px){
-  .notes-split.notes-wrap{display:flow-root;}
+  /* --nw-gap is the list's right margin, where what sits beside the list
+     starts (the toolbar, the header row, the writing's lines); --nw-ring is
+     its ring in the page's colour, whose outer edge (and the one-pixel line
+     there) is where the writing's own box shows from. The toolbar reaches
+     back over the difference (see its ::after below). */
+  .notes-split.notes-wrap{display:flow-root;--nw-gap:40px;--nw-ring:18px;}
   .notes-split.notes-wrap > .card:first-child{float:left;width:calc((100% - 18px) / 2.35);
-    margin:0 40px 30px 0;position:relative;z-index:2;
-    box-shadow:0 0 0 18px var(--paper), 10px 9px 0 9px var(--line), 9.5px 9.5px 0 9.5px var(--line);}
+    margin:0 var(--nw-gap) 30px 0;position:relative;z-index:2;
+    box-shadow:0 0 0 var(--nw-ring) var(--paper), 10px 9px 0 9px var(--line), 9.5px 9.5px 0 9.5px var(--line);}
   /* Two beams across the ring, tying the list to the note's own frame
      (real-user request, 4 Nov: "connect these parts? Like only the outer,
      greyish parts ... Like support beams holding that text box ... from the
@@ -5826,12 +5838,33 @@ body.dark .nf-draw-wheel-ring > span.tint, body.dark .nf-draw-textbox{filter:inv
     transition:width 0.26s cubic-bezier(0.2,0.8,0.3,1);}
   .notes-split.notes-wrap .ql-toolbar.ql-snow.nt-slid{translate:calc(-1 * var(--nt-shift, 0px)) 0;}
   .notes-split.notes-wrap .ql-toolbar.ql-snow.nt-slid::before{width:calc(var(--nt-shift, 0px) + 9px);}
+  /* BESIDE THE LIST THE BAR REACHES THE WRITING'S LEFT EDGE (real-user
+     request, 16 Dec, with a screenshot: "Can you extend this box all the way
+     to the left side?"). The bar is a box of its own, so it starts at the
+     list's margin (--nw-gap); the writing under it is a plain block that runs
+     on under the list, and shows from the ring's edge (--nw-ring), 22px
+     further left, so the box under the bar stuck out past it. ::after (here
+     no clearfix: the bar is flow-root) is the bar's own background and border
+     over its first 8px of padding and its top-left corner, run back over
+     that difference to the ring's line, the mirror of ::before on the right.
+     Slid to the writing's own edge, it has nothing to cover and shrinks on
+     the same curve. The buttons stay where they were, over the text's
+     column. */
+  .notes-split.notes-wrap .ql-toolbar.ql-snow{--nt-reach:calc(var(--nw-gap) - var(--nw-ring));}
+  .notes-split.notes-wrap .ql-toolbar.ql-snow.nt-slid{--nt-reach:0px;}
+  .notes-split.notes-wrap .ql-toolbar.ql-snow::after{content:'';display:block;clear:none;position:absolute;pointer-events:none;box-sizing:border-box;
+    top:-1px;bottom:-1px;left:calc(-1px - var(--nt-reach));width:calc(var(--nt-reach) + 9px);
+    border:1px solid transparent;border-right:0;border-radius:8px 0 0 0;
+    background:linear-gradient(var(--paper-dim), var(--paper-dim)) padding-box, linear-gradient(var(--line), var(--line)) border-box, var(--paper-dim);
+    transition:left 0.26s cubic-bezier(0.2,0.8,0.3,1), width 0.26s cubic-bezier(0.2,0.8,0.3,1);}
   body.no-anim-ui .notes-split.notes-wrap .ql-toolbar.ql-snow,
-  body.no-anim-ui .notes-split.notes-wrap .ql-toolbar.ql-snow::before{transition:none;}
+  body.no-anim-ui .notes-split.notes-wrap .ql-toolbar.ql-snow::before,
+  body.no-anim-ui .notes-split.notes-wrap .ql-toolbar.ql-snow::after{transition:none;}
 }
 @media (min-width: 1100px) and (prefers-reduced-motion: reduce){
   .notes-split.notes-wrap .ql-toolbar.ql-snow,
-  .notes-split.notes-wrap .ql-toolbar.ql-snow::before{transition:none;}
+  .notes-split.notes-wrap .ql-toolbar.ql-snow::before,
+  .notes-split.notes-wrap .ql-toolbar.ql-snow::after{transition:none;}
 }
 /* An earlier version is OPENED from this list rather than only previewed, so
    a row is a button: who and when, as much of it as fits on the line, and the
@@ -24926,6 +24959,11 @@ const ICON_PATHS = {
   textMenu:  '<polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line>',
   paraMenu:  '<path d="M13 4v16"></path><path d="M17 4v16"></path><path d="M19 4H9.5a4.5 4.5 0 0 0 0 9H13"></path>',
   insertMenu:'<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line>',
+  /* The three heading levels, for a wide note toolbar (see THE BAR SHOWS
+     WHAT FITS): an H and its number. */
+  heading1:  '<path d="M4 6v12M12 6v12M4 12h8"></path><path d="M16.5 9.5L19 7.5V18"></path>',
+  heading2:  '<path d="M4 6v12M12 6v12M4 12h8"></path><path d="M16 9.5a2.5 2.5 0 0 1 5 0c0 1.6-1.1 2.6-2.6 4.1L16 18h5"></path>',
+  heading3:  '<path d="M4 6v12M12 6v12M4 12h8"></path><path d="M16 7.5h5l-3 3.8a3.1 3.1 0 1 1-2.4 5.4"></path>',
   /* The note's drawing box (openNoteDrawing): a freehand line for the menu
      row, a pen nib, an eraser, undo and redo as hooked arrows, and a bar with
      an arrow down for more room under the drawing. */
@@ -25075,6 +25113,9 @@ const ICON = {
   textMenu:  function(sz){ return svgIcon(ICON_PATHS.textMenu, sz); },
   paraMenu:  function(sz){ return svgIcon(ICON_PATHS.paraMenu, sz); },
   insertMenu:function(sz){ return svgIcon(ICON_PATHS.insertMenu, sz); },
+  heading1:  function(sz){ return svgIcon(ICON_PATHS.heading1, sz); },
+  heading2:  function(sz){ return svgIcon(ICON_PATHS.heading2, sz); },
+  heading3:  function(sz){ return svgIcon(ICON_PATHS.heading3, sz); },
   drawMenu:  function(sz){ return svgIcon(ICON_PATHS.drawMenu, sz); },
   drawPen:   function(sz){ return svgIcon(ICON_PATHS.drawPen, sz); },
   drawEraser:function(sz){ return svgIcon(ICON_PATHS.drawEraser, sz); },
@@ -72550,6 +72591,20 @@ function wireNoteToolbarSlide(editor, list, split){
     } else if(slid){
       tb.classList.remove('nt-slid');
     }
+    // The bar's width changed without its box changing (THE BAR SHOWS WHAT
+    // FITS): it fits again once the slide out has settled (until then what
+    // comes out would stand past the bar still growing under it), and at
+    // once on the way back.
+    if(tb._fitNoteBar){
+      if(over && !slid){
+        clearTimeout(tb._fitSlideT);
+        tb._fitSlideT = setTimeout(()=>{ tb._fitSlideT = 0; tb._fitNoteBar(); }, parseFloat(getComputedStyle(tb).transitionDuration) ? 300 : 0);
+      } else if(!over && slid){
+        clearTimeout(tb._fitSlideT);
+        tb._fitSlideT = 0;
+        tb._fitNoteBar();
+      } else if(over && !tb._fitSlideT) tb._fitNoteBar();
+    }
   };
   const schedule = ()=>{ if(!raf) raf = requestAnimationFrame(check); };
   window.addEventListener('scroll', schedule, { passive: true });
@@ -75301,21 +75356,43 @@ function buildNoteMenus(quill, key, opts){
   // PARAGRAPH: how the lines sit. The text style first, drawn at its size.
   const para = noteMenu(quill, 'nf-menu-para', ICON.paraMenu(16), 'noteMenuPara');
   const styles = noteMenuSection(para, 'noteStyleBtn');
+  // A style is its name in the menu and its mark on a wide bar (the three
+  // headings come out; normal text stays in the menu). Out on the bar a
+  // heading is a switch, like B and I: pressed on a line that has it, the
+  // line goes back to normal text.
+  const styleOpts = [];
+  // Lit for the caret's line the way Quill lights its own buttons: from the
+  // range a selection change brings, or read after an edit has settled
+  // (quill.getSelection() would update the editor from inside its own event).
+  const litStyles = (range)=>{
+    const out = styleOpts.some(b=> b.parentNode !== styles);
+    const cur = out && range ? (quill.getFormat(range).header || 0) : -1;
+    styleOpts.forEach(b=> b.classList.toggle('ql-active', b.parentNode !== styles && Number(b.dataset.lv) === cur));
+  };
+  const litStylesNow = ()=> litStyles(quill.selection.getRange()[0]);
   [[0, 'noteStyleNormal'], [1, 'noteStyleH1'], [2, 'noteStyleH2'], [3, 'noteStyleH3']].forEach(([lv, k])=>{
-    const b = noteMenuButton('');
+    const b = noteMenuButton(lv ? ICON['heading' + lv](16) : '');
     b.className = 'nf-style-opt nf-style-' + lv;
     b.dataset.lv = String(lv);
-    b.dataset.tkey = k;
+    const name = document.createElement('span');
+    name.className = 'nf-menu-label';
+    name.dataset.tkey = k;
+    b.appendChild(name);
     b.addEventListener('click', e=>{
       e.preventDefault();
       para.close();
       const r = quill.getSelection(true);
       if(!r) return;
-      quill.formatLine(r.index, r.length, 'header', lv || false, 'user');
+      const off = lv && b.parentNode !== styles && (quill.getFormat(r).header || 0) === lv;
+      quill.formatLine(r.index, r.length, 'header', off ? false : (lv || false), 'user');
       markDirty();
+      litStylesNow();
     });
     styles.appendChild(b);
+    styleOpts.push(b);
   });
+  quill.on('editor-change', (type, range)=>{ if(type === 'selection-change') litStyles(range); });
+  quill.on('scroll-optimize', litStylesNow);
   para.refresh.push(()=>{
     const cur = atCaret('header') || 0;
     styles.querySelectorAll('.nf-style-opt').forEach(b=> b.classList.toggle('on', Number(b.dataset.lv) === cur));
@@ -75464,15 +75541,21 @@ function buildNoteMenus(quill, key, opts){
   // the note's old table when it has one, which is when the row says Update.
   const tocRow = noteMenuRow(adds, noteMenuButton(NOTE_TOOL_SVG.toc), 'noteTocInsertBtn');
   const tocLabel = tocRow.querySelector('.nf-menu-label');
-  ins.refresh.push(()=>{
+  const labelToc = ()=>{
     tocLabel.dataset.tkey = noteTocLines(quill).length ? 'noteTocUpdateBtn' : 'noteTocInsertBtn';
     tocLabel.textContent = t(tocLabel.dataset.tkey);
-  });
+    if(!ins.main.contains(tocRow)){ tocRow.title = tocLabel.textContent; tocRow.setAttribute('aria-label', tocLabel.textContent); }
+  };
+  ins.refresh.push(labelToc);
+  tocRow.addEventListener('pointerenter', labelToc);
+  tocRow.addEventListener('focus', labelToc);
   tocRow.addEventListener('click', e=>{
     e.preventDefault();
     const hs = noteHeadings(quill);
-    // Nothing to list: say how a heading is made, in the menu, which stays open.
+    // Nothing to list: say how a heading is made, in the menu, which stays
+    // open (opened for it when the press came from the bar).
     if(!hs.length){
+      if(!ins.isOpen()) ins.open();
       ins.show('noteTocInsertBtn', (body)=>{ body.innerHTML = `<div class="nf-tool-hint">${escapeHtml(t('noteTocEmpty'))}</div>`; });
       return;
     }
@@ -75513,11 +75596,20 @@ function buildNoteMenus(quill, key, opts){
   // Each menu has a run of its own controls beside its button, and they come
   // out onto the bar in this order for as long as the bar keeps the rows it
   // had with all of them folded: strikethrough and the scripts, alignment,
-  // an equation and a drawing, indent, clear formatting, a video. A control
-  // that is out is not in its menu too, and a heading left with nothing
-  // under it goes with it. The rest (the font, the text style, line
-  // spacing, symbols, the contents) are lists, and stay in their menus. A
-  // phone's toolbar is a grid of its own and keeps everything folded.
+  // the three headings, an equation and a drawing, indent, clear
+  // formatting, the table of contents, a video. A control that is out is not
+  // in its menu too, and a heading left with nothing under it goes with it;
+  // a menu left with nothing in it would go too. The rest (the font, normal
+  // text, line spacing, symbols, going to a heading) are lists, and stay in
+  // their menus. A phone's toolbar is a grid of its own and keeps
+  // everything folded.
+  // Slid along the whole writing (wireNoteToolbarSlide; real-user request,
+  // 16 Dec, with a screenshot of the slid bar empty past its menus: "when it
+  // is big like this, we prob dont need to hide so many features behind drop
+  // down menus") the bar is wider than its box, which cannot grow beside the
+  // list. The menus then stand out of the flow where they were (the box
+  // keeps its height), and come out as far as the bar's far end. Measured
+  // once the slide has settled, folded back the moment it slides back.
   const runOf = new Map();
   [text, para, ins].forEach(m=>{
     const run = document.createElement('span');
@@ -75528,14 +75620,23 @@ function buildNoteMenus(quill, key, opts){
   const OUTS = [
     [text, [strikeB, subB, supB]],
     [para, Array.from(aligns.children)],
+    [para, styleOpts.slice(1)],
     [ins, [eqB, drawB]],
     [para, Array.from(indents.children)],
     [text, [cleanB]],
+    [ins, [tocRow]],
     [ins, [videoB]],
   ].filter(([, items])=> items.length && items.every(Boolean));
-  const homes = [looks, aligns, indents, adds].map(parent=> ({ parent, kids: Array.from(parent.children) }));
-  const secs = [looks, aligns.parentNode, indents.parentNode, adds];
+  const homes = [looks, styles, aligns, indents, adds].map(parent=> ({ parent, kids: Array.from(parent.children) }));
+  const secs = [looks, styles, aligns.parentNode, indents.parentNode, adds];
+  const holder = own('.nf-menus');
   const foldAll = ()=>{ homes.forEach(h=> h.parent.append(...h.kids)); };
+  const unwide = ()=>{
+    if(!holder.classList.contains('nf-menus-wide')) return;
+    holder.classList.remove('nf-menus-wide');
+    holder.style.left = holder.style.top = '';
+    toolbar.style.minHeight = '';
+  };
   const labelOut = ()=>{
     runOf.forEach(run=> run.querySelectorAll('button').forEach(b=>{
       const lab = b.querySelector('.nf-menu-label');
@@ -75545,30 +75646,53 @@ function buildNoteMenus(quill, key, opts){
       b.setAttribute('aria-label', t(key));
     }));
   };
-  let fitWidth = -1;
+  let fitKey = '';
   const fit = ()=>{
     const w = toolbar.clientWidth;
-    if(!w || w === fitWidth) return;
-    fitWidth = w;
+    // How much wider than its box the bar is drawn (slid), in whole pixels.
+    const slid = toolbar.classList.contains('nt-slid') ? Math.round(parseFloat(toolbar.style.getPropertyValue('--nt-shift')) || 0) : 0;
+    const key = w + '|' + slid;
+    if(!w || key === fitKey) return;
+    fitKey = key;
     (quill._noteMenus || []).forEach(m=> m.close());
+    unwide();
     foldAll();
     // The phone's grid (max-width 640px in the stylesheet), asked of the bar
     // itself rather than of the window's width.
     if(getComputedStyle(toolbar).display !== 'grid'){
       const rows = toolbar.offsetHeight;
+      // Slid: the holder stands where it was, and may run on to the bar's
+      // far end (its box's inner right edge plus the slide).
+      let over = ()=> toolbar.offsetHeight > rows + 4;
+      if(slid > 0 && holder){
+        const x = holder.offsetLeft, y = holder.offsetTop;
+        toolbar.style.minHeight = rows + 'px';
+        holder.classList.add('nf-menus-wide');
+        holder.style.left = x + 'px';
+        holder.style.top = y + 'px';
+        const room = toolbar.clientWidth - 8 + slid;
+        over = ()=> holder.offsetLeft + holder.offsetWidth > room;
+      }
       const out = [];
       for(const [m, items] of OUTS){
         runOf.get(m).append(...items);
-        if(toolbar.offsetHeight > rows + 4){
+        if(over()){
           foldAll();
           out.forEach(([mm, its])=> runOf.get(mm).append(...its));
           break;
         }
         out.push([m, items]);
       }
+      // Nothing came out past the box: no reason to stand out of the flow.
+      if(!out.length) unwide();
     }
     secs.forEach(sec=>{ sec.hidden = !sec.querySelector('button'); });
+    // A menu whose every row is out on the bar has nothing left to open.
+    [text, para, ins].forEach(m=>{
+      m.group.classList.toggle('hidden', !Array.from(m.main.children).some(sec=> !sec.hidden && sec.querySelector('button')));
+    });
     labelOut();
+    litStylesNow();
   };
   // Out of the observer's own call, so what moves does not size the bar
   // again inside it.
@@ -75576,6 +75700,7 @@ function buildNoteMenus(quill, key, opts){
   else window.addEventListener('resize', fit);
   setTimeout(fit, 0);
   quill._fitNoteBar = fit;
+  toolbar._fitNoteBar = fit;
 
   const relabel = ()=>{
     (quill._noteMenus || []).forEach(m=>{
@@ -75583,6 +75708,8 @@ function buildNoteMenus(quill, key, opts){
       m.panel.querySelectorAll('[data-tkey]').forEach(el=>{ el.textContent = t(el.dataset.tkey); });
       m.panel.querySelectorAll('[data-tip-key]').forEach(el=>{ el.title = t(el.dataset.tipKey); el.setAttribute('aria-label', t(el.dataset.tipKey)); });
     });
+    // What is out on the bar keeps its name for when it folds back.
+    runOf.forEach(run=> run.querySelectorAll('[data-tkey]').forEach(el=>{ el.textContent = t(el.dataset.tkey); }));
     spacing.querySelectorAll('button').forEach(b=>{ if(b.dataset.value) b.textContent = noteNum(Number(b.dataset.value)); });
     customRow.querySelector('.nf-ls-range').textContent = noteNum(NOTE_LINE_SPACING_MIN) + '\u2013' + noteNum(NOTE_LINE_SPACING_MAX);
     labelDefault();
