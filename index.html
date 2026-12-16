@@ -88328,9 +88328,9 @@ function itinDateAt(s){
     if((m = x.match(/^(\d{4})\s*[.\/\-]\s*(\d{1,2})\s*[.\/\-]\s*(\d{1,2})(?!\d)\.?/))) return { y: +m[1], a: +m[3], b: +m[2], fixed: true, len: off + m[0].length };
     if((m = x.match(/^(?:(\d{4})\s*[年년]\s*)?(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일]?/))) return { y: m[1] ? +m[1] : null, a: +m[3], b: +m[2], fixed: true, len: off + m[0].length };
     if((m = x.match(/^(?:ng[aà]y\s*)?(\d{1,2})\s*(?:th[aá]ng|thg)\s*(\d{1,2})(?:,?\s*(?:n[aă]m\s*)?(\d{4}))?/i))) return { y: m[3] ? +m[3] : null, a: +m[1], b: +m[2], fixed: true, len: off + m[0].length };
-    if((m = x.match(/^(\d{1,2})\s*([.\/\-])\s*(\d{1,2})\s*\2\s*(\d{4}|\d{2})(?![\d:])/))) return { y: m[4].length === 2 ? 2000 + +m[4] : +m[4], a: +m[1], b: +m[3], loose: true, len: off + m[0].length };
+    if((m = x.match(/^(\d{1,2})\s*([.\/\-])\s*(\d{1,2})\s*\2\s*(\d{4}(?!\d)|\d{2}(?![\d:]))/))) return { y: m[4].length === 2 ? 2000 + +m[4] : +m[4], a: +m[1], b: +m[3], loose: true, len: off + m[0].length };
     if((m = x.match(/^(\d{1,2})\/(\d{1,2})(?![\d\/:.])/)) || (m = x.match(/^(\d{1,2})\.(\d{1,2})\.(?!\d)/))) return { y: null, a: +m[1], b: +m[2], loose: true, len: off + m[0].length };
-    if((m = x.match(/^(\d{1,2})(?:st|nd|rd|th|er)?\.?\s*(?:de\s+)?([A-Za-z\u00c0-\u024f]{3,10})\.?(?:\s+de)?,?\s*(\d{4})?(?![\d:])/))){
+    if((m = x.match(/^(\d{1,2})(?:st|nd|rd|th|er)?\.?\s*(?:de\s+)?([A-Za-z\u00c0-\u024f]{3,10})\.?(?:\s+de)?,?\s*(\d{4})?(?!\d)/))){
       const mo = ITIN_MONTHS.get(itinFold(m[2]));
       if(mo) return { y: m[3] ? +m[3] : null, a: +m[1], b: mo, fixed: true, len: off + m[0].length };
     }
@@ -88964,7 +88964,7 @@ function itinSplitRow(lines, lead){
   // The route under the date: short lines of names, joined while one ends
   // or starts with a dash or "and".
   const dashName = s=> /^[-\u2013\u2014>\u2192]\s*\S/.test(s) && s.replace(/^[-\u2013\u2014>\u2192]\s*/, '').split(/\s+/).length <= 3 && !/\s(?!and\b|und\b|et\b|y\b|dan\b)[a-z]/.test(' ' + s.replace(/^[-\u2013\u2014>\u2192]\s*/, ''));
-  const routeish = s=> s.length <= 32 && !/[.!?:;]$/.test(s) && (!ITIN_BULLET.test(s) || dashName(s)) && !itinTimeAt(s) && !ITIN_ACC_START.test(s) && !ITIN_TRANS.test(s);
+  const routeish = s=> s.length <= 32 && !/[.!?:;]$/.test(s) && (!ITIN_BULLET.test(s) || (date.length > 1 && dashName(s))) && !itinTimeAt(s) && !ITIN_ACC_START.test(s) && !ITIN_TRANS.test(s);
   while(i < lines.length && i <= 4 && routeish(lines[i])){
     const prev = date[date.length - 1], s = lines[i];
     const joins = date.length === 1 || /(?:[-\u2013\u2014>\u2192]|\band|\bund|\bet|\by|\bdan)$/i.test(prev) || /^[-\u2013\u2014>\u2192]/.test(s) || (/^\p{Lu}\S*$/u.test(s) && s.split(' ').length === 1 && !/[,.]$/.test(prev));
