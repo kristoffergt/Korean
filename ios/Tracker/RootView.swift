@@ -37,7 +37,10 @@ struct RootView: View {
                 }
             }
             .animation(.easeInOut(duration: 0.22), value: shell.barHidden)
-            .animation(.spring(duration: 0.34, bounce: 0.12), value: shell.barMini)
+            // Into the pill in half a second, back out in a third (16 Dec: the
+            // shrink was "a bit too fast"); the page eases its strip and chat
+            // button on the same clock (DOCK_SHRINK_TAU_IN in index.html).
+            .animation(shell.barMini ? .spring(duration: 0.5, bounce: 0.08) : .spring(duration: 0.34, bounce: 0.12), value: shell.barMini)
             .animation(.easeInOut(duration: 0.22), value: shell.tabs.isEmpty)
             .opacity(shell.shown ? 1 : 0)
             if shell.phase == .offline {

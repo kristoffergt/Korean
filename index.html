@@ -1835,7 +1835,6 @@ h1{font-family:'Noto Serif KR',serif;font-weight:700;font-size:clamp(15px,2vw + 
 .vp-main{min-width:0;display:flex;flex-direction:column;gap:3px;}
 .vp-main > .skel-bar + .skel-bar{margin-top:3px;}
 .vp-name{font-size:13.5px;font-weight:600;overflow-wrap:anywhere;}
-.vp-ko{font-weight:400;color:var(--ink-soft);}
 .vp-sub{font-size:12px;color:var(--ink-soft);display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;overflow-wrap:anywhere;}
 .vp-sub-skel{width:46%;height:9px;margin-top:2px;}
 .vp-addr{min-width:0;}
@@ -2124,10 +2123,13 @@ button.tab-popped > *{animation:tabPop 0.34s cubic-bezier(.34,1.56,.64,1);}
    same time as the bottom bar goes into itself so it doesnt float alone. they
    should move together basically"). Now writeCornerTuck sets --corner-tuck
    (0 = bar open, 1 = pill) from the bar's own dockK, frame by frame, so the
-   two move as one: the launcher fades and drops toward the bar, the shut strip
-   fades. No transition on those two properties: dockK is already eased. */
+   two move as one: the launcher slides out past the right edge (16 Dec, his
+   ask: "the chat bubble should not go out to the bottom, it should go out
+   right"; 48px button + its 10px from the edge + room for its shadow = 72px),
+   the shut strip fades. No transition on those properties: dockK is already
+   eased. */
 @media (max-width: 640px){
-  #chatDock:not(.chat-full) #chatLauncher{opacity:calc(1 - 2 * var(--corner-tuck, 0));translate:0 calc(var(--corner-tuck, 0) * 56px);}
+  #chatDock:not(.chat-full) #chatLauncher{opacity:calc(1 - var(--corner-tuck, 0));translate:calc(var(--corner-tuck, 0) * 72px) 0;}
   body.corner-tucked #chatDock:not(.chat-full) #chatLauncher{pointer-events:none;}
   .sub-dock.sd-shut{opacity:calc(1 - 2 * var(--corner-tuck, 0));}
   body.corner-tucked .sub-dock.sd-shut{pointer-events:none;}
@@ -40874,6 +40876,12 @@ applyDockSizePref();
    is, which is the whole reason for a follower rather than a CSS transition
    on a class: a transition would restart from its own start value. */
 const DOCK_SHRINK_TAU = 0.115;   // seconds; ~95% of the way in a third of a second
+// Going INTO the pill it takes half a second (16 Dec, his words: "the
+// shrinking, right now, is happening a bit too fast"); growing back keeps the
+// quick one. The iPhone app's own bar fades on the same clock (RootView.swift:
+// a 0.5 s spring on the way in, 0.34 s out), so the strip and the chat button
+// still move with it.
+const DOCK_SHRINK_TAU_IN = 0.17;
 const DOCK_FLIP_PX = 18;         // travel in one direction before the target flips
 const DOCK_TOP_PX = 40;          // this near the top it is always full size
 let dockK = 1, dockKTarget = 1, dockKFrame = 0, dockKLastT = 0;
@@ -40887,7 +40895,9 @@ let dockScrollY = 0, dockScrollRun = 0;
 // the page was going. The iPhone app
 // keeps the turn-by-turn version below: its bar is the system's, and the page
 // may only tell it on or off, never a stream of values (18 Nov).
-const DOCK_COMPACT_PX = 70;
+// 120 since 16 Dec (was 70: "the shrinking, right now, is happening a bit too
+// fast").
+const DOCK_COMPACT_PX = 120;
 // Back up it comes twice as fast, as Safari's does: a little scroll up and
 // the bar is there again.
 const DOCK_EXPAND_PX = 35;
@@ -41004,7 +41014,7 @@ function writeSubDockShrink(dock){
 function dockTick(dock, t){
   const dt = dockKLastT ? Math.min(0.05, (t - dockKLastT) / 1000) : 1 / 60;
   dockKLastT = t;
-  dockK += (dockKTarget - dockK) * (1 - Math.exp(-dt / DOCK_SHRINK_TAU));
+  dockK += (dockKTarget - dockK) * (1 - Math.exp(-dt / (dockKTarget < dockK ? DOCK_SHRINK_TAU_IN : DOCK_SHRINK_TAU)));
   // Land ON the resting value rather than approaching it for ever, so the
   // loop actually stops and the promoted layer can be given back. 0.004 of k
   // is 0.0007 of scale, which on a 351px bar is a quarter of a pixel.
@@ -87958,7 +87968,12 @@ const VP_ACT_WORDS = [
 ];
 function vpActKind(name){ const hit = VP_ACT_WORDS.find(([, re])=> re.test(name)); return hit ? hit[0] : 'other'; }
 // A stall goes by its market too: "Stall 14 | Gwangjang Market".
-function vpTitle(it){ return it.type === 'stall' && it.inside ? it.name + ' | ' + it.inside : it.name; }
+// One name per place, in the language the plan is made in (16 Dec, his words: "our app is not a
+// tourist app, so we dont need a bunch of korean names in our itinerary" | "just need in the language
+// you generated from"): the Korean name only for a reader using the site in Korean, otherwise the
+// name the video gives (English or romanized). name_ko still helps find the place on Google.
+function vpName(it){ return currentLang === 'ko' && it.name_ko ? it.name_ko : it.name; }
+function vpTitle(it){ return it.type === 'stall' && it.inside ? vpName(it) + ' | ' + it.inside : vpName(it); }
 function vpAtText(s){ const m = Math.floor(s / 60), x = s % 60; return m + ':' + String(x).padStart(2, '0'); }
 function vpRowSubHtml(e){
   if(e.it.type === 'activity') return escapeHtml(t(TRIP_ACTS[vpActKind(e.it.name)].key));
@@ -87975,7 +87990,7 @@ function vpRowHtml(e){
   const icon = act ? ICON[TRIP_ACTS[vpActKind(it.name)].icon](15) : it.type === 'stay' ? ICON.bed(15) : ICON.pin(15);
   const at = it.at_s != null ? `<a class="vp-at" href="https://youtu.be/${encodeURIComponent(vpState.id)}?t=${it.at_s}" target="_blank" rel="noopener">${vpAtText(it.at_s)}</a>` : '';
   return `<div class="vp-row${act ? ' vp-act' : ''}" data-n="${e.n}"><span class="vp-ico">${icon}</span><div class="vp-main">`
-    + `<div class="vp-name">${escapeHtml(vpTitle(it))}${it.name_ko ? ` <span class="vp-ko">${escapeHtml(it.name_ko)}</span>` : ''}</div>`
+    + `<div class="vp-name">${escapeHtml(vpTitle(it))}</div>`
     + `<div class="vp-sub">${vpRowSubHtml(e)}</div>${it.note ? `<div class="vp-note">${escapeHtml(it.note)}</div>` : ''}</div>${at}</div>`;
 }
 function vpWireRow(e){
@@ -88182,7 +88197,7 @@ async function vpSave(sure){
       if(!at) return;
       const it = e.it, pick = e.m && e.m.status === 'sure' ? e.m.pick : null;
       const link = 'https://youtu.be/' + st.id + (it.at_s != null ? '?t=' + it.at_s : '');
-      const title = (it.name_ko && it.name_ko !== it.name ? vpTitle(it) + ' (' + it.name_ko + ')' : vpTitle(it)).slice(0, 200);
+      const title = vpTitle(it).slice(0, 200);
       const importId = ('yt:' + st.id + ':' + e.n).slice(0, 100);
       const k = stays.indexOf(e);
       if(k >= 0 && at.day){
