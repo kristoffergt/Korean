@@ -88514,7 +88514,7 @@ async function tripMergeRun(st){
   allBooks.forEach((b, i)=>{
     const k = tripOpsBkDay(b);
     const n = k ? deltaOf(tag.get(b), k) : 0;
-    if(n) moved.push({ id: ins.bookIds[i], n });
+    if(n) moved.push({ id: ins.bookIds[i], n, d: k });
   });
   tripBkMoveSet(vid, moved);
   await tripOpsOpen(vid);
@@ -90187,7 +90187,10 @@ function renderTripBkMove(vac){
   const box = document.getElementById('tripBkMove');
   if(!box) return;
   const list = tripBkMoveAll()[vac.id] || [];
-  const rows = list.map(m=> ({ m, b: tripBookings.find(x=> x.id === m.id) })).filter(x=> x.b && tripOpsBkDay(x.b));
+  // A row stays only while its booking is still on the day the merge kept
+  // (d): moved already, or its date changed by hand, and the offer is gone.
+  const rows = list.map(m=> ({ m, b: tripBookings.find(x=> x.id === m.id) }))
+    .filter(x=> x.b && tripOpsBkDay(x.b) && (!x.m.d || tripOpsBkDay(x.b) === x.m.d));
   if(!rows.length || !tripCanEdit(vac)){
     box.classList.add('hidden'); box.innerHTML = '';
     if(list.length && !rows.length && tripDetailsReady) tripBkMoveSet(vac.id, null);
@@ -90210,19 +90213,31 @@ function renderTripBkMove(vac){
     if(e.target.closest('[data-bkmove-keep]')){ tripBkMoveSet(vac.id, null); renderTripBkMove(vac); }
   };
 }
+var tripBkMoveBusy = false;
 async function tripBkMoveDo(vac, ids){
-  const list = tripBkMoveAll()[vac.id] || [];
-  const done = [];
-  for(const m of list.filter(x=> ids.includes(x.id))){
-    const b = tripBookings.find(x=> x.id === m.id);
-    if(!b){ done.push(m.id); continue; }
-    const patch = { starts_at: tripOpsShift(b.starts_at, m.n), ends_at: tripOpsShift(b.ends_at, m.n) };
-    const { error } = await Promise.resolve(supabaseClient.from('trip_bookings').update(patch).eq('id', b.id));
-    if(error){ console.error('Booking not moved:', error); continue; }
-    Object.assign(b, patch);
-    done.push(m.id);
-  }
-  tripBkMoveSet(vac.id, (tripBkMoveAll()[vac.id] || []).filter(x=> !done.includes(x.id)));
+  // One run at a time: a double press must not move a booking twice.
+  if(tripBkMoveBusy) return;
+  tripBkMoveBusy = true;
+  const box = document.getElementById('tripBkMove');
+  if(box) box.querySelectorAll('button').forEach(x=> x.disabled = true);
+  try {
+    const list = tripBkMoveAll()[vac.id] || [];
+    const done = [];
+    for(const m of list.filter(x=> ids.includes(x.id))){
+      const b = tripBookings.find(x=> x.id === m.id);
+      if(!b || (m.d && tripOpsBkDay(b) !== m.d)){ done.push(m.id); continue; }
+      const patch = { starts_at: tripOpsShift(b.starts_at, m.n), ends_at: tripOpsShift(b.ends_at, m.n) };
+      // Moved only while the stored date is still the one this device saw,
+      // so a change made elsewhere in the meantime is never shifted again.
+      let q = supabaseClient.from('trip_bookings').update(patch).eq('id', b.id);
+      q = b.starts_at ? q.eq('starts_at', b.starts_at) : (b.ends_at ? q.eq('ends_at', b.ends_at) : q);
+      const { data, error } = await Promise.resolve(q.select('id'));
+      if(error){ console.error('Booking not moved:', error); continue; }
+      if(data && data.length) Object.assign(b, patch);
+      done.push(m.id);
+    }
+    tripBkMoveSet(vac.id, (tripBkMoveAll()[vac.id] || []).filter(x=> !done.includes(x.id)));
+  } finally { tripBkMoveBusy = false; }
   tripRenderSoon();
 }
 function renderTripPlan(){
