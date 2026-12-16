@@ -263,7 +263,22 @@ export function parseYonseiArticleHtml(html: string, articleNo: string, boardUrl
   let body = "";
   const start = html.indexOf('<div class="fr-view">');
   if (start >= 0) {
-    let end = html.indexOf('<dl class="board-write-box', start);
+    // A notice pasted from another notice carries that page's own boxes
+    // (<dl class="board-write-box"> inside the editor's block), which cut
+    // the body to nothing (16 Dec: the 2025 Spring and Summer library
+    // assistant posts). The block ends at its own closing </div>, found by
+    // counting; the old marks stay the fallback.
+    let end = -1;
+    {
+      const tagRe = /<(\/?)div\b[^>]*>/gi;
+      tagRe.lastIndex = start;
+      let depth = 0, m: RegExpExecArray | null;
+      while ((m = tagRe.exec(html))) {
+        depth += m[1] ? -1 : 1;
+        if (depth === 0) { end = m.index + m[0].length; break; }
+      }
+    }
+    if (end < 0) end = html.indexOf('<dl class="board-write-box', start);
     if (end < 0) end = html.indexOf('<div class="board-btn', start);
     if (end < 0) end = Math.min(html.length, start + 200000);
     body = html.slice(start, end).replace(/<\/dd>\s*<\/dl>\s*$/i, "").trim();
