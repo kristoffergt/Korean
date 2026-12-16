@@ -12,6 +12,7 @@
 // No auth and no writes: it proxies a public page. Deployed with verify_jwt
 // off, and only this site may call it from a browser.
 import { parseLibraryHours } from "./parse.ts";
+import { SECTIGO_OV_CA } from "./sectigo-ca.ts";
 
 const SRC = "https://library.yonsei.ac.kr/local/html/openHours";
 const TTL_MS = 12 * 3600 * 1000;
@@ -30,6 +31,10 @@ function corsFor(req: Request): Record<string, string> {
 }
 
 let cache: { at: number; body: string } | null = null;
+// The library's server leaves out its intermediate certificate (sectigo-ca.ts),
+// so this one fetch trusts it too; every other root stays as it is.
+let client: Deno.HttpClient | undefined;
+try { client = Deno.createHttpClient({ caCerts: [SECTIGO_OV_CA] }); } catch (_) { client = undefined; }
 
 Deno.serve(async (req) => {
   const cors = corsFor(req);
@@ -39,6 +44,7 @@ Deno.serve(async (req) => {
   let html = "";
   try {
     const res = await fetch(SRC, {
+      client,
       headers: { "User-Agent": "Mozilla/5.0 (compatible; kristoffergt.com library hours reader)" },
       signal: AbortSignal.timeout(15000),
     });
