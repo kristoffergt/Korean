@@ -88706,8 +88706,17 @@ function itinPlan(src, ctx){
     });
     // The day's note: the transport cell (less what a flight took) and an
     // accommodation cell that is no stay.
-    const tx = [];
-    trans.forEach((l, i)=>{ if(!taken.has(act.length + i)) tx.push(l.raw); });
+    // A transport line with a time ("07:30 Train from Vejle to Copenhagen")
+    // is an entry of its own, set among the day's timed entries; the rest of
+    // the cell is the day's note.
+    const tx = [], moves = [];
+    trans.forEach((l, i)=>{
+      if(taken.has(act.length + i)) return;
+      const e = l.time ? itinEntry(l.raw) : null;
+      if(e) moves.push(Object.assign(e, { raw: l.raw, move: true })); else tx.push(l.raw);
+    });
+    const entries = act.filter((e, i)=> !taken.has(i) && !e.absorbed);
+    moves.forEach(m=>{ const at = entries.findIndex(e=> e.time && e.time > m.time); entries.splice(at < 0 ? entries.length : at, 0, m); });
     const noteLines = tx.slice();
     if(info.stay.k === 'none') noteLines.push(info.stay.text);
     noteLines.push(...d.note.map(s=> String(s).trim()).filter(Boolean));
@@ -88715,9 +88724,8 @@ function itinPlan(src, ctx){
     const routeLike = /\s(?:[-\u2013\u2014>\u2192]|to)\s/.test(title);
     if(title) add({ title: title.slice(0, 200), start_time: null, kind: routeLike ? 'transport' : null, note: noteLines.join('\n').slice(0, 4000) || null });
     let noteDone = !!title;
-    act.forEach((e, i)=>{
-      if(taken.has(i) || e.absorbed) return;
-      add({ title: e.title, start_time: e.time ? e.time + ':00' : null, kind: itinKind(e.title),
+    entries.forEach(e=>{
+      add({ title: e.title, start_time: e.time ? e.time + ':00' : null, kind: e.move ? 'transport' : itinKind(e.title),
         duration_min: e.time && e.end && e.end > e.time ? (+e.end.slice(0, 2) * 60 + +e.end.slice(3)) - (+e.time.slice(0, 2) * 60 + +e.time.slice(3)) : null,
         note: [e.note, !noteDone ? noteLines.join('\n') : null].filter(Boolean).join('\n').slice(0, 4000) || null });
       noteDone = true;
