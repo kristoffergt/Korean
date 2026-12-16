@@ -182,6 +182,9 @@
     var q = (s.lat != null && s.lng != null) ? s.lat + ',' + s.lng : s.title + (trip.destination ? ', ' + trip.destination : '');
     return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) + (s.place_id ? '&query_place_id=' + encodeURIComponent(s.place_id) : '');
   }
+  // An entry's shown name, as on the site: the English one (title_en) only in
+  // English. trip_public sends no title_en yet, so this is title for now.
+  function nameOf(x){ return lang === 'en' && x.title_en ? x.title_en : x.title; }
   function coverUrl(u){ return (u && u.indexOf(SUPABASE_URL + '/storage/v1/object/public/note-media/') === 0) ? u : ''; }
 
   function footer(){
@@ -251,14 +254,14 @@
         + (isToday ? ' <span class="today-tag">' + esc(t('today')) + '</span>' : '') + '</h2>';
       marks.forEach(function(m){
         var tm = m.time && m.time !== '00:00' ? ' ' + clock(minutesOf(m.time)) : '';
-        html += '<div class="book"><b>' + esc(m.word + tm) + '</b><span>' + esc(m.b.title) + '</span></div>';
+        html += '<div class="book"><b>' + esc(m.word + tm) + '</b><span>' + esc(nameOf(m.b)) + '</span></div>';
       });
       if(!list.length && !marks.length) html += '<p class="empty">' + esc(t('nothing')) + '</p>';
       list.forEach(function(s, i){
         var start = minutesOf(s.start_time);
         var time = start == null ? '' : clock(start) + (s.duration_min ? '\u2013' + clock(start + s.duration_min) : '');
         html += '<div class="stop' + (s.visited ? ' visited' : '') + '"><span class="num" aria-hidden="true">' + (s.visited ? CHECK : (i + 1)) + '</span><div class="stop-main">'
-          + '<div class="stop-title">' + esc(s.title) + (s.visited ? '<span class="sr"> (' + esc(t('visited')) + ')</span>' : '') + '</div>'
+          + '<div class="stop-title">' + esc(nameOf(s)) + (s.visited ? '<span class="sr"> (' + esc(t('visited')) + ')</span>' : '') + '</div>'
           + (time ? '<div class="stop-time">' + esc(time) + '</div>' : '')
           + (s.note ? '<div class="stop-note">' + esc(s.note) + '</div>' : '')
           + '<a class="go" href="' + esc(directionsUrl(s, trip)) + '" target="_blank" rel="noopener noreferrer">' + esc(t('directions')) + '</a>'
