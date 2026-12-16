@@ -172,6 +172,9 @@ seasonApply();
      the one for the dark toast. */
   --heart:#C81E4F;
   --heart-on-ink:#F2789A;
+  /* The green on the dark toast (the import pill's bar and tick): the other
+     theme's --on, 7.1:1 on the light theme's ink, 4.4:1 on the dark one's. */
+  --on-on-ink:#86B49F;
   --line: rgba(30,31,34,0.12);
   --ink-hover:#000000;
   --c-listening:#6E8FB0;
@@ -203,6 +206,7 @@ body.dark{
   --on-soft:#2E3A34;
   --heart:#F2789A;
   --heart-on-ink:#C81E4F;
+  --on-on-ink:#4F7563;
 }
 *{box-sizing:border-box;}
 html,body{margin:0;padding:0;}
@@ -1822,6 +1826,7 @@ h1{font-family:'Noto Serif KR',serif;font-weight:700;font-size:clamp(15px,2vw + 
 /* Plan from a video: the recap, a day at a time, then the trip picker. */
 .vp-limit{flex:1 1 100%;margin-top:-4px;font-size:12px;}
 .vp-recap{margin-top:4px;}
+.vp-wait{margin:2px 0 8px;font-size:12.5px;}
 .vp-head{font-weight:650;font-size:14.5px;margin:2px 0 10px;overflow-wrap:anywhere;}
 .vp-acts{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin:0 0 10px;}
 .vp-acts input{width:16px;height:16px;margin:0;}
@@ -8131,6 +8136,41 @@ body.no-anim-ui .enc-slot, body.no-anim-ui .enc-card.enc-swap .enc-text, body.no
 .lb-hide-toast .lb-hide-x{border:none;background:none;color:var(--paper);opacity:0.7;font:inherit;font-size:13px;line-height:1;padding:2px 0 2px 2px;cursor:pointer;}
 .lb-hide-toast .lb-hide-x:hover,.lb-hide-toast .lb-hide-x:focus{background:none;color:var(--paper);opacity:1;}
 .undo-toast .undo-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+/* AN IMPORT GOING ON WITH ITS WINDOW SHUT (impPillsSync; his words, 16 Dec:
+   "there will be a loader that keep displaying until it has been generated
+   and it will change to say "Your itinerary is ready!""). The toast's own
+   look, in the bottom left corner the chat launcher leaves free, a pill a
+   job. While it runs a green bar along its foot fills toward the usual time
+   (--imp-p, written by impTick); without motion the bar stands still. Below
+   the bell's panel, the full-screen chat and every window; above the chat's
+   corner box, which spans the phone's width. The toasts rise above it. */
+#impPills{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:95;
+  display:flex;flex-direction:column-reverse;align-items:flex-start;gap:8px;max-width:min(340px, calc(100vw - 32px));pointer-events:none;}
+#impPills:empty{display:none;}
+body:has(#appScreen.hidden) #impPills{display:none !important;}
+.imp-pill{position:relative;overflow:hidden;display:flex;align-items:center;gap:10px;max-width:100%;box-sizing:border-box;
+  padding:10px 12px 10px 14px;border-radius:12px;background:var(--ink);color:var(--paper);font-size:13px;line-height:1.3;
+  box-shadow:0 4px 14px rgba(0,0,0,0.28);pointer-events:auto;animation:impPillIn .18s ease backwards;}
+.imp-pill.imp-run{padding-bottom:13px;}
+.imp-pill.imp-run::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--on-on-ink);
+  transform-origin:left center;transform:scaleX(var(--imp-p, 0.06));transition:transform .5s linear;}
+.imp-pill.imp-run.calm::after{transform:none;opacity:0.5;transition:none;}
+@keyframes impPillIn{from{opacity:0;transform:translateY(8px);}}
+body.no-anim-ui .imp-pill{animation:none;}
+@media (prefers-reduced-motion: reduce){ .imp-pill{animation:none;} }
+.imp-pill-go{display:flex;align-items:center;gap:7px;min-width:0;border:none;background:none;color:var(--paper);font:inherit;font-weight:700;
+  padding:0;margin:0;cursor:pointer;text-align:left;}
+.imp-pill-go:hover,.imp-pill-go:focus{background:none;color:var(--paper);}
+.imp-pill-go .ui-icon{flex:none;color:var(--on-on-ink);}
+.imp-pill-x{flex:none;border:none;background:none;color:var(--paper);opacity:0.7;font:inherit;font-size:13px;line-height:1;padding:2px 0 2px 2px;margin:0;cursor:pointer;}
+.imp-pill-x:hover,.imp-pill-x:focus{background:none;color:var(--paper);opacity:1;}
+body.imp-pills-on .share-toast{bottom:calc(24px + env(safe-area-inset-bottom) + var(--imp-pills-h, 0px) + 8px);}
+@media (max-width: 640px){
+  /* Above the bar (or the app's), beside the chat launcher's 48px. */
+  #impPills{left:10px;bottom:calc(var(--dock-bottom) + var(--dock-space) + var(--subdock-space, 0px) + 12px);max-width:calc(100vw - 80px);}
+  body.imp-pills-on .share-toast{bottom:calc(var(--dock-bottom) + var(--dock-space) + var(--subdock-space, 0px) + 12px + var(--imp-pills-h, 0px) + 8px);}
+}
+@media print{ #impPills{display:none !important;} }
 .sw-row{position:relative;}
 .sw-acts{display:inline-flex;align-items:center;gap:4px;flex:none;}
 .sw-tray{display:inline-flex;align-items:center;gap:4px;}
@@ -10601,6 +10641,7 @@ body.dark .home-sticky-wrap.sn-handmade::before,body.dark .home-sticky-wrap.sn-h
       <p id="vpOnceQ" style="margin:4px 0 10px;"></p>
       <div class="suggest-actions"><button type="button" class="export-btn act-cancel" id="vpOnceNo"></button><button type="button" class="export-btn act-save" id="vpOnceYes"></button></div>
     </div>
+    <div class="hint vp-wait hidden" id="vpWait" role="status"></div>
     <div id="vpSkel" class="vp-recap hidden"></div>
     <div id="vpRecap" class="vp-recap hidden"></div>
     <div class="wk-pick vp-pick hidden" id="vpPick"></div>
@@ -11381,6 +11422,8 @@ body.dark .home-sticky-wrap.sn-handmade::before,body.dark .home-sticky-wrap.sn-h
     <button type="button" class="tour-btn tour-next" id="tourNextBtn"></button>
   </div>
 </div>
+<!-- An import still going, or done, while its window is shut (impPillsSync). -->
+<div id="impPills" aria-live="polite"></div>
 <div id="chatDock" class="hidden">
   <div id="chatPanel" class="hidden">
     <button type="button" class="chat-resize" id="chatResizeGrip" data-title-key="chatResize" data-aria-key="chatResize">
@@ -19651,6 +19694,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 const I18N = {
   en: {
     tripDayDelOf:'Delete {day}', tripDayMoveOf:'Move {day}', tripDayDelQ:'Delete {day}?', tripDayDelBtn:'Delete day', tripDayMoved:'{from} is now {to}',
+    vpTakesLong:'This takes about 1 to 2 minutes. You can close this window in the meantime.', impPillMaking:'Making your itinerary', impPillReading:'Reading your itinerary', impPillReady:'Your itinerary is ready!', impPillFailed:'Your itinerary could not be made', impPillReadFailed:'Your itinerary could not be read',
     idocBtn:'Import an itinerary', lblIdocText:'Itinerary text', idocChoose:'Choose a file', idocKinds:'Word, PDF, or text file', idocGo:'Read the text', idocEmpty:'Paste the itinerary or choose a file.', idocNothing:'No days with dates were found.', idocBadFile:'That file cannot be read. Choose a Word (.docx), PDF, or text file.', idocTooBig:'That file is over 15 MB.', idocNoText:'That PDF has no text in it.', idocLeftLetter:'The letter is not copied.', idocLeftId:'{n} lines with personal details are not copied.', idocLeftIdOne:'{n} line with personal details is not copied.', idocLeftBoth:'The letter and {n} lines with personal details are not copied.', idocLeftBothOne:'The letter and {n} line with personal details are not copied.', idocDefaultName:'Imported itinerary',
     lbHideCorner:'Hide me from the leaderboard', lbHideMe:'Hide me', lbHideQ:'Hide yourself from all leaderboards?',
     fdNmMatna:'Tasty Fountain', fdNmBureul:'Full-Belly Fountain', fdNmGoreul:'Choice Fountain', fdNmEoul:'Gathering Fountain', fdNmBoston:'Boston Burger', fdNmMuak:'Muak Dormitory 2', fdNmJejung:'Jejung Dormitory', plWhSuAnnex:'Student Union Annex', plWhMuak2:'Muak Dormitory 2, B1',
@@ -19887,6 +19931,7 @@ const I18N = {
   },
   ko: {
     tripDayDelOf:'{day} 삭제', tripDayMoveOf:'{day} 옮기기', tripDayDelQ:'{day}를 삭제할까요?', tripDayDelBtn:'삭제', tripDayMoved:'{from} 일정을 {to}로 옮겼어요',
+    vpTakesLong:'1~2분쯤 걸려요. 그동안 이 창을 닫아도 돼요.', impPillMaking:'일정을 만들고 있어요', impPillReading:'일정을 읽고 있어요', impPillReady:'일정이 준비됐어요!', impPillFailed:'일정을 만들지 못했어요', impPillReadFailed:'일정을 읽지 못했어요',
     idocBtn:'일정표 가져오기', lblIdocText:'일정표 내용', idocChoose:'파일 선택', idocKinds:'Word, PDF, 텍스트 파일', idocGo:'내용 읽기', idocEmpty:'일정표를 붙여넣거나 파일을 선택하세요.', idocNothing:'날짜가 있는 일정을 찾지 못했어요.', idocBadFile:'이 파일은 읽을 수 없어요. Word(.docx), PDF, 텍스트 파일을 선택하세요.', idocTooBig:'15MB가 넘는 파일이에요.', idocNoText:'이 PDF에는 글자가 없어요.', idocLeftLetter:'편지 글은 옮기지 않아요.', idocLeftId:'개인 정보 {n}줄은 옮기지 않아요.', idocLeftBoth:'편지 글과 개인 정보 {n}줄은 옮기지 않아요.', idocDefaultName:'가져온 일정',
     lbHideCorner:'순위표에서 나를 숨기기', lbHideMe:'나 숨기기', lbHideQ:'모든 순위표에서 나를 숨길까요?',
     fdNmMatna:'맛나샘', fdNmBureul:'부를샘', fdNmGoreul:'고를샘', fdNmEoul:'어울샘', fdNmBoston:'보스턴 수제버거', fdNmMuak:'무악2학사', fdNmJejung:'제중학사', plWhSuAnnex:'학생회관 별관', plWhMuak2:'무악2학사 지하 1층',
@@ -20119,6 +20164,7 @@ const I18N = {
   },
   vi: {
     tripDayDelOf:'Xóa {day}', tripDayMoveOf:'Di chuyển {day}', tripDayDelQ:'Xóa {day}?', tripDayDelBtn:'Xóa ngày', tripDayMoved:'{from} giờ là {to}',
+    vpTakesLong:'Việc này mất khoảng 1 đến 2 phút. Bạn có thể đóng cửa sổ này trong lúc chờ.', impPillMaking:'Đang tạo lịch trình', impPillReading:'Đang đọc lịch trình', impPillReady:'Lịch trình của bạn đã sẵn sàng!', impPillFailed:'Chưa tạo được lịch trình', impPillReadFailed:'Chưa đọc được lịch trình',
     idocBtn:'Nhập lịch trình', lblIdocText:'Nội dung lịch trình', idocChoose:'Chọn tệp', idocKinds:'Tệp Word, PDF hoặc văn bản', idocGo:'Đọc nội dung', idocEmpty:'Hãy dán lịch trình hoặc chọn một tệp.', idocNothing:'Không tìm thấy ngày nào có ghi ngày tháng.', idocBadFile:'Không đọc được tệp này. Hãy chọn tệp Word (.docx), PDF hoặc văn bản.', idocTooBig:'Tệp này lớn hơn 15 MB.', idocNoText:'Tệp PDF này không có chữ.', idocLeftLetter:'Phần thư không được sao chép.', idocLeftId:'{n} dòng thông tin cá nhân không được sao chép.', idocLeftBoth:'Phần thư và {n} dòng thông tin cá nhân không được sao chép.', idocDefaultName:'Lịch trình đã nhập',
     lbHideCorner:'Ẩn tôi khỏi bảng xếp hạng', lbHideMe:'Ẩn tôi', lbHideQ:'Bạn muốn ẩn mình khỏi mọi bảng xếp hạng?',
     fdNmMatna:'Suối Ngon', fdNmBureul:'Suối No Bụng', fdNmGoreul:'Suối Lựa Chọn', fdNmEoul:'Suối Sum Vầy', fdNmBoston:'Boston Burger', fdNmMuak:'Ký túc xá Muak 2', fdNmJejung:'Ký túc xá Jejung', plWhSuAnnex:'Tòa nhà phụ Hội sinh viên', plWhMuak2:'Ký túc xá Muak 2, tầng hầm 1',
@@ -20352,6 +20398,7 @@ const I18N = {
   },
   ja: {
     tripDayDelOf:'{day}を削除', tripDayMoveOf:'{day}を移動', tripDayDelQ:'{day}を削除しますか？', tripDayDelBtn:'削除する', tripDayMoved:'{from}を{to}に移動しました',
+    vpTakesLong:'1〜2分ほどかかります。その間、このウィンドウを閉じても大丈夫です。', impPillMaking:'旅程を作っています', impPillReading:'旅程を読み込んでいます', impPillReady:'旅程ができました！', impPillFailed:'旅程を作れませんでした', impPillReadFailed:'旅程を読み込めませんでした',
     idocBtn:'旅程表を取り込む', lblIdocText:'旅程表のテキスト', idocChoose:'ファイルを選択', idocKinds:'Word、PDF、テキストファイル', idocGo:'テキストを読み取る', idocEmpty:'旅程表を貼り付けるか、ファイルを選んでください。', idocNothing:'日付のある日程が見つかりませんでした。', idocBadFile:'このファイルは読み取れません。Word（.docx）、PDF、テキストファイルを選んでください。', idocTooBig:'15MBを超えるファイルです。', idocNoText:'このPDFには文字がありません。', idocLeftLetter:'手紙の部分は取り込みません。', idocLeftId:'個人情報の{n}行は取り込みません。', idocLeftBoth:'手紙の部分と個人情報の{n}行は取り込みません。', idocDefaultName:'取り込んだ旅程',
     lbHideCorner:'ランキングに表示しない', lbHideMe:'非表示にする', lbHideQ:'すべてのランキングで自分を非表示にしますか？',
     fdNmMatna:'美味の泉', fdNmBureul:'満腹の泉', fdNmGoreul:'選びの泉', fdNmEoul:'集いの泉', fdNmBoston:'Boston Burger', fdNmMuak:'ムアク第2学舎', fdNmJejung:'チェジュン学舎', plWhSuAnnex:'学生会館 別館', plWhMuak2:'ムアク第2学舎 地下1階',
@@ -20859,6 +20906,7 @@ const I18N = {
   },
   'zh-Hans': {
     tripDayDelOf:'删除{day}', tripDayMoveOf:'移动{day}', tripDayDelQ:'要删除{day}吗？', tripDayDelBtn:'删除这一天', tripDayMoved:'{from}已改为{to}',
+    vpTakesLong:'大约需要1到2分钟。这期间可以关闭这个窗口。', impPillMaking:'正在生成行程', impPillReading:'正在读取行程', impPillReady:'你的行程准备好了！', impPillFailed:'没能生成行程', impPillReadFailed:'没能读取行程',
     idocBtn:'导入行程表', lblIdocText:'行程表文字', idocChoose:'选择文件', idocKinds:'Word、PDF 或文本文件', idocGo:'读取文字', idocEmpty:'请粘贴行程表或选择文件。', idocNothing:'没有找到带日期的日程。', idocBadFile:'无法读取这个文件。请选择 Word（.docx）、PDF 或文本文件。', idocTooBig:'这个文件超过 15 MB。', idocNoText:'这个 PDF 里没有文字。', idocLeftLetter:'信件部分不会导入。', idocLeftId:'{n} 行个人信息不会导入。', idocLeftBoth:'信件部分和 {n} 行个人信息不会导入。', idocDefaultName:'导入的行程',
     lbHideCorner:'在排行榜中隐藏我', lbHideMe:'隐藏我', lbHideQ:'要在所有排行榜中隐藏你吗？',
     fdNmMatna:'美味泉', fdNmBureul:'饱腹泉', fdNmGoreul:'自选泉', fdNmEoul:'相聚泉', fdNmBoston:'Boston Burger', fdNmMuak:'Muak 第二宿舍', fdNmJejung:'Jejung 宿舍', plWhSuAnnex:'学生会馆 别馆', plWhMuak2:'Muak 第二宿舍 地下1楼',
@@ -21320,6 +21368,7 @@ const I18N = {
   },
   'zh-Hant': {
     tripDayDelOf:'刪除{day}', tripDayMoveOf:'移動{day}', tripDayDelQ:'要刪除{day}嗎？', tripDayDelBtn:'刪除這一天', tripDayMoved:'{from}已改為{to}',
+    vpTakesLong:'大約需要1到2分鐘。這段時間可以關閉這個視窗。', impPillMaking:'正在產生行程', impPillReading:'正在讀取行程', impPillReady:'你的行程準備好了！', impPillFailed:'沒能產生行程', impPillReadFailed:'沒能讀取行程',
     idocBtn:'匯入行程表', lblIdocText:'行程表文字', idocChoose:'選擇檔案', idocKinds:'Word、PDF 或文字檔', idocGo:'讀取文字', idocEmpty:'請貼上行程表或選擇檔案。', idocNothing:'找不到有日期的行程。', idocBadFile:'無法讀取這個檔案。請選擇 Word（.docx）、PDF 或文字檔。', idocTooBig:'這個檔案超過 15 MB。', idocNoText:'這個 PDF 裡沒有文字。', idocLeftLetter:'信件部分不會匯入。', idocLeftId:'{n} 行個人資料不會匯入。', idocLeftBoth:'信件部分和 {n} 行個人資料不會匯入。', idocDefaultName:'匯入的行程',
     lbHideCorner:'在排行榜中隱藏我', lbHideMe:'隱藏我', lbHideQ:'要在所有排行榜中隱藏你嗎？',
     fdNmMatna:'美味泉', fdNmBureul:'飽腹泉', fdNmGoreul:'自選泉', fdNmEoul:'相聚泉', fdNmBoston:'Boston Burger', fdNmMuak:'Muak 第二宿舍', fdNmJejung:'Jejung 宿舍', plWhSuAnnex:'學生會館 別館', plWhMuak2:'Muak 第二宿舍 地下1樓',
@@ -21782,6 +21831,7 @@ const I18N = {
   },
   fr: {
     tripDayDelOf:'Supprimer {day}', tripDayMoveOf:'Déplacer {day}', tripDayDelQ:'Supprimer {day} ?', tripDayDelBtn:'Supprimer le jour', tripDayMoved:'Le {from} devient le {to}',
+    vpTakesLong:'Cela prend environ 1 à 2 minutes. Vous pouvez fermer cette fenêtre en attendant.', impPillMaking:'Création de votre itinéraire', impPillReading:'Lecture de votre itinéraire', impPillReady:'Votre itinéraire est prêt !', impPillFailed:'Votre itinéraire n\'a pas pu être créé', impPillReadFailed:'Votre itinéraire n\'a pas pu être lu',
     idocBtn:'Importer un itinéraire', lblIdocText:'Texte de l\'itinéraire', idocChoose:'Choisir un fichier', idocKinds:'Fichier Word, PDF ou texte', idocGo:'Lire le texte', idocEmpty:'Collez l\'itinéraire ou choisissez un fichier.', idocNothing:'Aucun jour daté n\'a été trouvé.', idocBadFile:'Ce fichier ne peut pas être lu. Choisissez un fichier Word (.docx), PDF ou texte.', idocTooBig:'Ce fichier dépasse 15 Mo.', idocNoText:'Ce PDF ne contient pas de texte.', idocLeftLetter:'La lettre n\'est pas copiée.', idocLeftId:'{n} lignes de données personnelles ne sont pas copiées.', idocLeftIdOne:'{n} ligne de données personnelles n\'est pas copiée.', idocLeftBoth:'La lettre et {n} lignes de données personnelles ne sont pas copiées.', idocLeftBothOne:'La lettre et {n} ligne de données personnelles ne sont pas copiées.', idocDefaultName:'Itinéraire importé',
     lbHideCorner:'Me masquer du classement', lbHideMe:'Me masquer', lbHideQ:'Vous masquer de tous les classements ?',
     fdNmMatna:'Fontaine Gourmande', fdNmBureul:'Fontaine du Ventre Plein', fdNmGoreul:'Fontaine du Choix', fdNmEoul:'Fontaine des Rencontres', fdNmBoston:'Boston Burger', fdNmMuak:'Résidence Muak 2', fdNmJejung:'Résidence Jejung', plWhSuAnnex:'Annexe de la Maison des étudiants', plWhMuak2:'Résidence Muak 2, sous-sol 1',
@@ -22231,6 +22281,7 @@ const I18N = {
   },
   de: {
     tripDayDelOf:'{day} löschen', tripDayMoveOf:'{day} verschieben', tripDayDelQ:'{day} löschen?', tripDayDelBtn:'Tag löschen', tripDayMoved:'{from} ist jetzt {to}',
+    vpTakesLong:'Das dauert etwa 1 bis 2 Minuten. Du kannst dieses Fenster in der Zwischenzeit schließen.', impPillMaking:'Dein Reiseplan wird erstellt', impPillReading:'Dein Reiseplan wird gelesen', impPillReady:'Dein Reiseplan ist fertig!', impPillFailed:'Dein Reiseplan konnte nicht erstellt werden', impPillReadFailed:'Dein Reiseplan konnte nicht gelesen werden',
     idocBtn:'Reiseplan importieren', lblIdocText:'Text des Reiseplans', idocChoose:'Datei auswählen', idocKinds:'Word-, PDF- oder Textdatei', idocGo:'Text lesen', idocEmpty:'Füg den Reiseplan ein oder wähl eine Datei.', idocNothing:'Es wurden keine Tage mit Datum gefunden.', idocBadFile:'Diese Datei kann nicht gelesen werden. Wähl eine Word- (.docx), PDF- oder Textdatei.', idocTooBig:'Diese Datei ist größer als 15 MB.', idocNoText:'Dieses PDF enthält keinen Text.', idocLeftLetter:'Das Anschreiben wird nicht übernommen.', idocLeftId:'{n} Zeilen mit persönlichen Angaben werden nicht übernommen.', idocLeftIdOne:'{n} Zeile mit persönlichen Angaben wird nicht übernommen.', idocLeftBoth:'Das Anschreiben und {n} Zeilen mit persönlichen Angaben werden nicht übernommen.', idocLeftBothOne:'Das Anschreiben und {n} Zeile mit persönlichen Angaben werden nicht übernommen.', idocDefaultName:'Importierter Reiseplan',
     lbHideCorner:'Mich in der Bestenliste ausblenden', lbHideMe:'Mich ausblenden', lbHideQ:'Dich in allen Bestenlisten ausblenden?',
     fdNmMatna:'Genussbrunnen', fdNmBureul:'Sattmacherbrunnen', fdNmGoreul:'Brunnen der Wahl', fdNmEoul:'Brunnen der Begegnung', fdNmBoston:'Boston Burger', fdNmMuak:'Wohnheim Muak 2', fdNmJejung:'Wohnheim Jejung', plWhSuAnnex:'Nebengebäude des Studierendenhauses', plWhMuak2:'Wohnheim Muak 2, Untergeschoss 1',
@@ -22680,6 +22731,7 @@ const I18N = {
   },
   es: {
     tripDayDelOf:'Eliminar {day}', tripDayMoveOf:'Mover {day}', tripDayDelQ:'¿Eliminar {day}?', tripDayDelBtn:'Eliminar el día', tripDayMoved:'El {from} ahora es el {to}',
+    vpTakesLong:'Tarda entre 1 y 2 minutos. Mientras tanto, puedes cerrar esta ventana.', impPillMaking:'Creando tu itinerario', impPillReading:'Leyendo tu itinerario', impPillReady:'¡Tu itinerario está listo!', impPillFailed:'No se pudo crear tu itinerario', impPillReadFailed:'No se pudo leer tu itinerario',
     idocBtn:'Importar un itinerario', lblIdocText:'Texto del itinerario', idocChoose:'Elegir un archivo', idocKinds:'Archivo de Word, PDF o texto', idocGo:'Leer el texto', idocEmpty:'Pega el itinerario o elige un archivo.', idocNothing:'No se encontró ningún día con fecha.', idocBadFile:'No se puede leer ese archivo. Elige un archivo de Word (.docx), PDF o texto.', idocTooBig:'Ese archivo pesa más de 15 MB.', idocNoText:'Ese PDF no tiene texto.', idocLeftLetter:'La carta no se copia.', idocLeftId:'No se copian {n} líneas con datos personales.', idocLeftIdOne:'No se copia {n} línea con datos personales.', idocLeftBoth:'No se copian la carta ni {n} líneas con datos personales.', idocLeftBothOne:'No se copian la carta ni {n} línea con datos personales.', idocDefaultName:'Itinerario importado',
     lbHideCorner:'Ocultarme de la clasificación', lbHideMe:'Ocultarme', lbHideQ:'¿Ocultarte de todas las clasificaciones?',
     fdNmMatna:'Fuente del Sabor', fdNmBureul:'Fuente de la Barriga Llena', fdNmGoreul:'Fuente de la Elección', fdNmEoul:'Fuente del Encuentro', fdNmBoston:'Boston Burger', fdNmMuak:'Residencia Muak 2', fdNmJejung:'Residencia Jejung', plWhSuAnnex:'Anexo del Centro de estudiantes', plWhMuak2:'Residencia Muak 2, sótano 1',
@@ -23129,6 +23181,7 @@ const I18N = {
   },
   id: {
     tripDayDelOf:'Hapus {day}', tripDayMoveOf:'Pindahkan {day}', tripDayDelQ:'Hapus {day}?', tripDayDelBtn:'Hapus hari', tripDayMoved:'{from} sekarang menjadi {to}',
+    vpTakesLong:'Ini butuh sekitar 1 sampai 2 menit. Anda bisa menutup jendela ini sambil menunggu.', impPillMaking:'Membuat rencana perjalanan Anda', impPillReading:'Membaca rencana perjalanan Anda', impPillReady:'Rencana perjalanan Anda sudah siap!', impPillFailed:'Rencana perjalanan tidak bisa dibuat', impPillReadFailed:'Rencana perjalanan tidak bisa dibaca',
     idocBtn:'Impor rencana perjalanan', lblIdocText:'Teks rencana perjalanan', idocChoose:'Pilih berkas', idocKinds:'Berkas Word, PDF, atau teks', idocGo:'Baca teks', idocEmpty:'Tempel rencana perjalanan atau pilih berkas.', idocNothing:'Tidak ada hari bertanggal yang ditemukan.', idocBadFile:'Berkas ini tidak bisa dibaca. Pilih berkas Word (.docx), PDF, atau teks.', idocTooBig:'Berkas ini lebih dari 15 MB.', idocNoText:'PDF ini tidak berisi teks.', idocLeftLetter:'Suratnya tidak disalin.', idocLeftId:'{n} baris data pribadi tidak disalin.', idocLeftBoth:'Surat dan {n} baris data pribadi tidak disalin.', idocDefaultName:'Rencana perjalanan impor',
     lbHideCorner:'Sembunyikan saya dari papan peringkat', lbHideMe:'Sembunyikan saya', lbHideQ:'Sembunyikan diri Anda dari semua papan peringkat?',
     fdNmMatna:'Mata Air Lezat', fdNmBureul:'Mata Air Kenyang', fdNmGoreul:'Mata Air Pilihan', fdNmEoul:'Mata Air Kebersamaan', fdNmBoston:'Boston Burger', fdNmMuak:'Asrama Muak 2', fdNmJejung:'Asrama Jejung', plWhSuAnnex:'Gedung Tambahan Mahasiswa', plWhMuak2:'Asrama Muak 2, lantai bawah tanah 1',
@@ -23568,6 +23621,7 @@ const I18N = {
   },
   ms: {
     tripDayDelOf:'Padam {day}', tripDayMoveOf:'Alihkan {day}', tripDayDelQ:'Padam {day}?', tripDayDelBtn:'Padam hari', tripDayMoved:'{from} kini menjadi {to}',
+    vpTakesLong:'Ini mengambil masa kira-kira 1 hingga 2 minit. Anda boleh menutup tetingkap ini sementara menunggu.', impPillMaking:'Sedang membuat jadual perjalanan anda', impPillReading:'Sedang membaca jadual perjalanan anda', impPillReady:'Jadual perjalanan anda sudah sedia!', impPillFailed:'Jadual perjalanan tidak dapat dibuat', impPillReadFailed:'Jadual perjalanan tidak dapat dibaca',
     idocBtn:'Import jadual perjalanan', lblIdocText:'Teks jadual perjalanan', idocChoose:'Pilih fail', idocKinds:'Fail Word, PDF atau teks', idocGo:'Baca teks', idocEmpty:'Tampal jadual perjalanan atau pilih fail.', idocNothing:'Tiada hari bertarikh ditemui.', idocBadFile:'Fail ini tidak dapat dibaca. Pilih fail Word (.docx), PDF atau teks.', idocTooBig:'Fail ini melebihi 15 MB.', idocNoText:'PDF ini tiada teks.', idocLeftLetter:'Surat itu tidak disalin.', idocLeftId:'{n} baris maklumat peribadi tidak disalin.', idocLeftBoth:'Surat dan {n} baris maklumat peribadi tidak disalin.', idocDefaultName:'Jadual perjalanan diimport',
     lbHideCorner:'Sembunyikan saya daripada papan pendahulu', lbHideMe:'Sembunyikan saya', lbHideQ:'Sembunyikan diri anda daripada semua papan pendahulu?',
     fdNmMatna:'Mata Air Sedap', fdNmBureul:'Mata Air Kenyang', fdNmGoreul:'Mata Air Pilihan', fdNmEoul:'Mata Air Kebersamaan', fdNmBoston:'Boston Burger', fdNmMuak:'Asrama Muak 2', fdNmJejung:'Asrama Jejung', plWhSuAnnex:'Bangunan Tambahan Kesatuan Pelajar', plWhMuak2:'Asrama Muak 2, tingkat bawah tanah 1',
@@ -28047,6 +28101,8 @@ async function signOutOrExitGuest(opts){
   tabIcons = {};
   stickyNotes = [];
   renderStickyNotesSite();
+  // An import still going or waiting belongs to the account that started it.
+  impJobsReset();
   applyTabIcons();
   closeColorPop();
   document.getElementById('accountSettingsModal').classList.add('hidden');
@@ -87734,29 +87790,51 @@ async function wkImportSubmit(sure){
   }
   if(!token){ wkImportSay('wkImportBadLink'); return; }
   if(offlineNow()){ wkImportSay('wkImportOffline'); return; }
+  if(impRunning('wk')) return;
   const btn = document.getElementById('wkImportGoBtn');
   wkImportBusy = true;
   btn.disabled = true;
   wkImportSay('');
+  // Read as a job that goes on with the window shut (impJobs): then the
+  // pill says when the choices are ready, and nothing is saved before the
+  // window is open again.
+  const job = impJobStart('wk');
   try {
-    let res;
-    try { res = await fetch(wkShareBase() + encodeURIComponent(token), { headers: { Accept: 'application/json' } }); }
-    catch(e){ wkImportSay('wkImportOffline'); return; }
-    if(res.status === 404 || res.status === 410){ wkImportSay('wkImportGone'); return; }
-    if(res.status === 429){ wkImportSay('wkImportSlow'); return; }
-    if(!res.ok){ wkImportSay('wkImportUnreadable'); return; }
-    let data = null;
-    try { data = await res.json(); } catch(e){}
-    const plan = wkPlanFrom(data, token);
-    if(!plan){ wkImportSay('wkImportUnreadable'); return; }
-    const targets = wkTargets(plan, token);
+    let out;
+    try { out = await wkReadLink(token); }
+    catch(e){ console.error('Welcome Korea link not read:', e); out = { err: 'wkImportUnreadable' }; }
+    if(impJobs.wk !== job) return;
+    if(!impWinOpen('wk')){
+      if(out.err) impJobDone(job, 'error', out.err);
+      else { wkPending = { plan: out.plan, token, targets: out.targets }; impJobDone(job, 'ready'); }
+      return;
+    }
+    impJobDrop('wk');
+    if(out.err){ wkImportSay(out.err); return; }
+    const { plan, targets } = out;
     if(targets.length || impTargets().length){ wkPending = { plan, token, targets }; wkRenderPick(); return; }
-    if(expVacations.some(v=> v.myStatus === 'accepted' && wkLinked(v, plan, token))){ wkImportSay('wkImportNoEdit'); return; }
     await wkImportRun(plan, token, [{ isNew: true }], []);
   } finally {
     wkImportBusy = false;
     btn.disabled = !!wkPending && wkPending.mode === 'dates' && !document.querySelector('#wkImportPick .wk-dates input:checked');
   }
+}
+// The plan behind a share link with the trips it could fill, or the key of
+// what went wrong.
+async function wkReadLink(token){
+  let res;
+  try { res = await fetch(wkShareBase() + encodeURIComponent(token), { headers: { Accept: 'application/json' } }); }
+  catch(e){ return { err: 'wkImportOffline' }; }
+  if(res.status === 404 || res.status === 410) return { err: 'wkImportGone' };
+  if(res.status === 429) return { err: 'wkImportSlow' };
+  if(!res.ok) return { err: 'wkImportUnreadable' };
+  let data = null;
+  try { data = await res.json(); } catch(e){}
+  const plan = wkPlanFrom(data, token);
+  if(!plan) return { err: 'wkImportUnreadable' };
+  const targets = wkTargets(plan, token);
+  if(!targets.length && !impTargets().length && expVacations.some(v=> v.myStatus === 'accepted' && wkLinked(v, plan, token))) return { err: 'wkImportNoEdit' };
+  return { plan, targets };
 }
 async function wkImportRun(plan, token, picks, targets){
   const input = document.getElementById('wkImportLink');
@@ -87791,21 +87869,168 @@ async function wkImportInto(plan, vac, mode){
   wkPending = null;
   wkRenderPick();
 }
-document.getElementById('wkImportBtn').addEventListener('click', ()=>{
+// Opens at a link still being read, or one read while the window was shut
+// (its choices, or what went wrong).
+function openWkImport(){
+  const job = impJobs.wk;
+  const go = document.getElementById('wkImportGoBtn');
   wkImportSay('');
+  document.getElementById('wkImportModal').classList.remove('hidden');
+  if(job){
+    if(job.state === 'run'){ go.disabled = true; return; }
+    impJobDrop('wk');
+    if(job.state === 'ready'){ wkRenderPick(); return; }
+    wkPending = null;
+    wkRenderPick();
+    go.disabled = false;
+    wkImportSay(job.err);
+    return;
+  }
   wkPending = null;
   wkRenderPick();
-  document.getElementById('wkImportGoBtn').disabled = false;
-  document.getElementById('wkImportModal').classList.remove('hidden');
+  go.disabled = false;
   const input = document.getElementById('wkImportLink');
   setTimeout(()=> input.focus(), 50);
-});
+}
+document.getElementById('wkImportBtn').addEventListener('click', openWkImport);
 document.getElementById('closeWkImportX').addEventListener('click', ()=> document.getElementById('wkImportModal').classList.add('hidden'));
 document.getElementById('wkImportGoBtn').addEventListener('click', ()=> wkImportSubmit());
 document.getElementById('wkImportLink').addEventListener('input', ()=>{
   wkImportSay('');
   if(wkPending){ wkPending = null; wkRenderPick(); document.getElementById('wkImportGoBtn').disabled = false; }
 });
+/* ---------- IMPORTS THAT GO ON WITH THE WINDOW SHUT ----------
+   His words, 16 Dec: "when adding a video to the itinerary it takes a long
+   time to load, it should say that it will take ~1-2 minutes and that you
+   can close this box while it generates. And then on the site or app there
+   will be a loader that keep displaying until it has been generated and it
+   will change to say "Your itinerary is ready!" and when you click it you get
+   to that display of what it found. Same for imported itineraries."
+   A plan from a video, an itinerary document and a Welcome Korea link are
+   one job each at a time (impJobs.vp, .idoc, .wk). Closing the window does
+   not stop one. While its window is shut a pill in the bottom left shows it
+   running (a bar filling toward the usual time), then "Your itinerary is
+   ready!" or a short failure line; pressing it opens the window at what was
+   found (or at the error), and the job ends there, as one whose answer came
+   with the window open ends at once. A finished one can be let go with its
+   ✕. Only the video job outlives a reload (importJob_v1: the account, the
+   video's id and when it started; never a document or a share link): the
+   page asks the function again, which answers from its cache or waits for
+   the run still going (see video-itinerary). Signing out drops them all. */
+var impJobs = {};
+var impTickTimer = 0;
+const IMP_JOB_KEY = 'importJob_v1';
+// tau: the bar is about two thirds along after this long (a video takes 1
+// to 2 minutes; a document or a link a moment).
+const IMP_KINDS = {
+  vp: { modal: 'vpModal', tau: 50000, run: 'impPillMaking', fail: 'impPillFailed', open: ()=> openVp(), clear: ()=>{ vpState = null; } },
+  idoc: { modal: 'idocModal', tau: 1500, run: 'impPillReading', fail: 'impPillReadFailed', open: ()=> openIdoc(), clear: ()=>{ idocState = null; } },
+  wk: { modal: 'wkImportModal', tau: 1500, run: 'impPillReading', fail: 'impPillReadFailed', open: ()=> openWkImport(), clear: ()=>{ wkPending = null; wkRenderPick(); } },
+};
+function impWinOpen(kind){ const m = document.getElementById(IMP_KINDS[kind].modal); return !!m && !m.classList.contains('hidden'); }
+function impRunning(kind){ const j = impJobs[kind]; return !!j && j.state === 'run'; }
+function impJobStart(kind, more){
+  const job = Object.assign({ kind, state: 'run', at: Date.now() }, more || {});
+  impJobs[kind] = job;
+  impJobSave();
+  impPillsSync();
+  return job;
+}
+// What a reload keeps (the video job only, see above). The video button
+// follows it too: Message me only with no plan behind the pill.
+function impJobSave(){
+  const j = impJobs.vp;
+  try {
+    if(j && j.state !== 'error' && currentUser) localStorage.setItem(IMP_JOB_KEY, JSON.stringify({ uid: currentUser.id, id: j.id, at: j.at }));
+    else localStorage.removeItem(IMP_JOB_KEY);
+  } catch(e){}
+  vpSyncBtn();
+}
+// Finished with its window shut: 'ready' or 'error' (err: what the window
+// will say).
+function impJobDone(job, state, err){
+  if(impJobs[job.kind] !== job) return;
+  job.state = state;
+  job.err = err || '';
+  impJobSave();
+  impPillsSync();
+}
+function impJobDrop(kind){
+  delete impJobs[kind];
+  impJobSave();
+  impPillsSync();
+}
+// The pill's ✕: what was found goes with it.
+function impJobDismiss(kind){
+  if(!impJobs[kind] || impRunning(kind)) return;
+  IMP_KINDS[kind].clear();
+  impJobDrop(kind);
+}
+function impJobsReset(){
+  Object.keys(impJobs).forEach(k=>{ try { IMP_KINDS[k].clear(); } catch(e){} });
+  impJobs = {};
+  try { localStorage.removeItem(IMP_JOB_KEY); } catch(e){}
+  impPillsSync();
+}
+function impCalm(){ return document.body.classList.contains('no-anim-ui') || window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function impPillsSync(){
+  const host = document.getElementById('impPills');
+  if(!host) return;
+  const calm = impCalm();
+  let any = false;
+  Object.keys(IMP_KINDS).forEach(kind=>{
+    const job = impJobs[kind], spec = IMP_KINDS[kind];
+    let el = host.querySelector('.imp-pill[data-kind="' + kind + '"]');
+    if(!job || impWinOpen(kind)){ if(el) el.remove(); return; }
+    any = true;
+    if(!el){
+      el = document.createElement('div');
+      el.dataset.kind = kind;
+      host.appendChild(el);
+    }
+    const key = [job.state, currentLang, calm].join('|');
+    if(el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.className = 'imp-pill imp-' + job.state + (calm ? ' calm' : '');
+    const label = t(job.state === 'run' ? spec.run : job.state === 'ready' ? 'impPillReady' : spec.fail);
+    const close = escapeHtml(t('closeNoteBtn'));
+    el.innerHTML = `<button type="button" class="imp-pill-go">${job.state === 'ready' ? ICON.check(14) : ''}<span>${escapeHtml(label)}</span></button>`
+      + (job.state === 'run' ? '' : `<button type="button" class="imp-pill-x" aria-label="${close}" title="${close}">✕</button>`);
+  });
+  document.body.classList.toggle('imp-pills-on', any);
+  document.body.style.setProperty('--imp-pills-h', any ? host.offsetHeight + 'px' : '0px');
+  const running = Object.keys(impJobs).some(impRunning);
+  if(running && !impTickTimer) impTickTimer = setInterval(impTick, 500);
+  if(!running && impTickTimer){ clearInterval(impTickTimer); impTickTimer = 0; }
+  impTick();
+}
+function impTick(){
+  document.querySelectorAll('#impPills .imp-pill.imp-run:not(.calm)').forEach(el=>{
+    const job = impJobs[el.dataset.kind];
+    if(!job) return;
+    // From a sliver, quick at first, slowing toward the end, never full.
+    const p = 0.06 + 0.89 * (1 - Math.exp(-Math.max(0, Date.now() - job.at) / IMP_KINDS[job.kind].tau));
+    el.style.setProperty('--imp-p', p.toFixed(3));
+  });
+}
+// After a connection was cut: once the page is on screen and online again.
+async function impWhenBack(){
+  do { await new Promise(r=> setTimeout(r, 2000)); } while(document.hidden || navigator.onLine === false);
+}
+document.getElementById('impPills').addEventListener('click', (e)=>{
+  const pill = e.target.closest('.imp-pill');
+  if(!pill) return;
+  const kind = pill.dataset.kind;
+  if(e.target.closest('.imp-pill-x')){ impJobDismiss(kind); return; }
+  if(e.target.closest('.imp-pill-go') && impJobs[kind]) IMP_KINDS[kind].open();
+});
+(()=>{
+  // Every way a window opens or shuts (its ✕, Escape, a click beside it, a
+  // save) brings its pill back or takes it away; a new language rewords it.
+  const mo = new MutationObserver(()=> impPillsSync());
+  Object.values(IMP_KINDS).forEach(k=>{ const m = document.getElementById(k.modal); if(m) mo.observe(m, { attributes: true, attributeFilter: ['class'] }); });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+})();
 /* ---------- PLAN FROM A VIDEO ----------
    A YouTube travel video becomes a trip plan (16 Dec, his ask; App Store
    frame 6, "(Automatic) itinerary planner"). The edge function
@@ -87849,6 +88074,7 @@ function vpVideoId(text){
 async function vpLoadAllowance(){
   if(!currentUser || vpAllowUser === currentUser.id) return;
   vpAllowUser = currentUser.id;
+  vpResumeJob();
   if(vpFixture()){ vpAllow = { big: false, max_s: 1800, left: 1 }; vpSyncBtn(); return; }
   // Guests have no account to make a plan with; a site without the
   // migration has nothing to answer with.
@@ -87865,7 +88091,8 @@ function vpSyncBtn(){
   const b = document.getElementById('vpImportBtn');
   if(!b) return;
   b.classList.toggle('hidden', !vpAllow);
-  b.textContent = t(vpUsedUp() ? 'vpMessageMe' : 'vpImportBtn');
+  // A plan waiting behind the pill still opens from here.
+  b.textContent = t(vpUsedUp() && !impJobs.vp ? 'vpMessageMe' : 'vpImportBtn');
 }
 function vpLimitText(){
   if(!vpAllow) return '';
@@ -87922,7 +88149,12 @@ function vpFixturePlaces(q){
 
 async function vpCall(url){
   if(vpFixture()){
-    await new Promise(r=> setTimeout(r, 1500));
+    // videoPlanFixtureMs_v1: how long the made-up run takes;
+    // videoPlanFixtureFail_v1: the error it answers with instead.
+    let ms = 1500, fail = null;
+    try { ms = Number(localStorage.getItem('videoPlanFixtureMs_v1')) || 1500; fail = localStorage.getItem('videoPlanFixtureFail_v1'); } catch(e){}
+    await new Promise(r=> setTimeout(r, ms));
+    if(fail) return { error: fail };
     return { data: vpFixtureRecap(vpVideoId(url)) };
   }
   const { data, error } = await supabaseClient.functions.invoke('video-itinerary', { body: { url } });
@@ -88115,23 +88347,40 @@ function vpRenderPick(){
 function vpShow(phase){
   vpOnceAsk(false);
   document.getElementById('vpLinkForm').classList.toggle('hidden', phase === 'recap');
+  const wait = document.getElementById('vpWait');
+  wait.textContent = phase === 'busy' ? t('vpTakesLong') : '';
+  wait.classList.toggle('hidden', phase !== 'busy');
   document.getElementById('vpSkel').classList.toggle('hidden', phase !== 'busy');
   document.getElementById('vpRecap').classList.toggle('hidden', phase !== 'recap');
   document.getElementById('vpPick').classList.toggle('hidden', phase !== 'recap');
   document.getElementById('vpActions').classList.toggle('hidden', phase !== 'recap');
   document.getElementById('vpLink').disabled = phase === 'busy';
   document.getElementById('vpGoBtn').disabled = phase === 'busy';
+  // While the plan is made (a minute or two) there is nothing to press.
+  document.getElementById('vpGoBtn').classList.toggle('hidden', phase === 'busy');
   if(phase === 'busy') document.getElementById('vpSkel').innerHTML = vpSkelHtml();
 }
+// A plan being made (or made, or failed, while the window was shut) is what
+// the window opens at; otherwise the link box.
 function openVp(){
-  if(vpUsedUp()){ vpMessageMe(); return; }
-  vpState = null;
+  const job = impJobs.vp;
+  if(!job && vpUsedUp()){ vpMessageMe(); return; }
+  if(!job || job.state !== 'ready') vpState = null;
   vpSay('');
   document.getElementById('vpLimit').textContent = vpLimitText();
   document.getElementById('vpRecap').classList.remove('vp-acts-off');
-  vpShow('link');
-  document.getElementById('vpGoBtn').textContent = t('vpGo');
+  document.getElementById('vpGoBtn').textContent = t(job && vpUsedUp() ? 'vpMessageMe' : 'vpGo');
   document.getElementById('vpModal').classList.remove('hidden');
+  if(job){
+    document.getElementById('vpLink').value = job.url;
+    if(job.state === 'run'){ vpShow('busy'); return; }
+    impJobDrop('vp');
+    if(job.state === 'ready'){ vpShowRecap(); return; }
+    vpShow('link');
+    vpSay(job.err);
+    return;
+  }
+  vpShow('link');
   setTimeout(()=> document.getElementById('vpLink').focus(), 50);
 }
 function closeVp(){
@@ -88141,32 +88390,61 @@ function closeVp(){
 }
 var vpBusy = false;
 async function vpSubmit(){
-  if(vpBusy) return;
+  if(impRunning('vp')) return;
   if(vpUsedUp()){ vpMessageMe(); return; }
   const url = document.getElementById('vpLink').value.trim();
   const id = vpVideoId(url);
   if(!id){ vpSay(t('vpBadLink')); return; }
   if(offlineNow()){ vpSay(t('vpOffline')); return; }
-  vpBusy = true;
   vpSay('');
-  vpShow('busy');
+  vpStartJob(id, url, Date.now());
+}
+// The video's plan is asked for as a job that goes on with the window shut
+// (impJobs, above).
+function vpStartJob(id, url, at){
+  const job = impJobStart('vp', { id, url, at });
+  if(impWinOpen('vp')) vpShow('busy');
+  vpRunJob(job);
+}
+async function vpRunJob(job){
   let res;
-  try { res = await vpCall(url); }
-  catch(e){ res = { error: 'failed' }; }
-  finally { vpBusy = false; }
-  if(document.getElementById('vpModal').classList.contains('hidden')) return;
-  if(res.error){
+  for(let tries = 0; ; tries++){
+    try { res = await vpCall(job.url); }
+    catch(e){ res = { error: 'failed' }; }
+    if(impJobs.vp !== job) return;
+    // A connection cut off (the app sent to the background, the network gone
+    // a moment) does not stop the function: asked again, it answers from its
+    // cache or waits for the run still going ('busy' when that wait ran out).
+    if((res.error !== 'offline' && res.error !== 'busy') || tries >= 3) break;
+    await impWhenBack();
+    if(impJobs.vp !== job) return;
+  }
+  vpJobResult(job, res);
+}
+// The window shows the answer if it is open; if not, the pill says so.
+function vpJobResult(job, res){
+  const open = impWinOpen('vp');
+  const fail = text=>{
+    if(!open){ impJobDone(job, 'error', text); return; }
+    impJobDrop('vp');
     vpShow('link');
+    vpSay(text);
+  };
+  if(res.error){
     const mins = String(Math.round((res.maxS || (vpAllow && vpAllow.max_s) || 1800) / 60));
     const key = { bad_link: 'vpBadLink', unavailable: 'vpUnavailable', too_long: 'vpTooLong', used: 'vpUsed', nothing: 'vpNothing', offline: 'vpOffline' }[res.error] || 'vpFailed';
-    vpSay(t(key).replace('{n}', mins));
-    if(res.error === 'used' && vpAllow){ vpAllow.left = 0; document.getElementById('vpGoBtn').textContent = t('vpMessageMe'); }
+    if(res.error === 'used' && vpAllow){
+      vpAllow.left = 0;
+      vpSyncBtn();
+      if(open) document.getElementById('vpGoBtn').textContent = t('vpMessageMe');
+    }
+    fail(t(key).replace('{n}', mins));
     return;
   }
   const d = res.data || {};
-  if(vpAllow && !vpAllow.big && !d.cached && typeof d.left === 'number') vpAllow.left = d.left;
+  if(vpAllow && !vpAllow.big && !d.cached && typeof d.left === 'number'){ vpAllow.left = d.left; vpSyncBtn(); }
   const recap = d.recap;
-  if(!recap || !Array.isArray(recap.rows)){ vpShow('link'); vpSay(t('vpFailed')); return; }
+  if(!recap || !Array.isArray(recap.rows)){ fail(t('vpFailed')); return; }
   // Days ranked 1, 2, 3 in the creator's order (an arrival day 0 is the
   // first); a list has none.
   const places = recap.video_kind === 'places';
@@ -88177,13 +88455,30 @@ async function vpSubmit(){
     entries.push({ n: entries.length, it, rank: places || typeof it.day !== 'number' ? null : numbered.indexOf(it.day) + 1,
       m: it.type === 'activity' ? null : { status: 'wait' } });
   });
-  if(!entries.length){ vpShow('link'); vpSay(t('vpNothing')); return; }
-  vpState = { id, url, recap, places, title: d.title || recap.title || '', cached: !!d.cached, entries,
-    targets: expVacations.filter(v=> v.myStatus === 'accepted' && tripCanEdit(v) && !v.archived).sort((a, b)=> a.date_start.localeCompare(b.date_start)) };
+  if(!entries.length){ fail(t('vpNothing')); return; }
+  vpState = { id: job.id, url: job.url, recap, places, title: d.title || recap.title || '', cached: !!d.cached, entries, targets: [] };
+  if(open){ impJobDrop('vp'); vpShowRecap(); }
+  else impJobDone(job, 'ready');
+  // The places are looked for at once, so they are there (or being found)
+  // when a plan that came in with the window shut is opened.
+  vpMatchAll(vpState);
+}
+function vpShowRecap(){
+  vpState.targets = expVacations.filter(v=> v.myStatus === 'accepted' && tripCanEdit(v) && !v.archived).sort((a, b)=> a.date_start.localeCompare(b.date_start));
+  document.getElementById('vpRecap').classList.remove('vp-acts-off');
   vpRenderRecap();
   vpRenderPick();
   vpShow('recap');
-  vpMatchAll(vpState);
+}
+// After a reload: the video asked for before, from where it started.
+function vpResumeJob(){
+  if(impJobs.vp || !currentUser) return;
+  let rec = null;
+  try { rec = JSON.parse(localStorage.getItem(IMP_JOB_KEY) || 'null'); } catch(e){ rec = null; }
+  if(!rec) return;
+  const fresh = rec.uid === currentUser.id && /^[A-Za-z0-9_-]{11}$/.test(String(rec.id || '')) && Date.now() - Number(rec.at) < 86400000;
+  if(!fresh){ try { localStorage.removeItem(IMP_JOB_KEY); } catch(e){} return; }
+  vpStartJob(rec.id, 'https://www.youtube.com/watch?v=' + rec.id, Number(rec.at));
 }
 async function vpSave(sure){
   const st = vpState;
@@ -89335,11 +89630,21 @@ function idocShow(phase){
   ['idocText', 'idocGoBtn', 'idocChooseBtn'].forEach(id=>{ document.getElementById(id).disabled = phase === 'busy'; });
   if(phase === 'busy') document.getElementById('idocSkel').innerHTML = vpSkelHtml();
 }
+// Opens at a reading still going, or one done while the window was shut.
 function openIdoc(){
-  idocState = null;
+  const job = impJobs.idoc;
+  if(!job || job.state !== 'ready') idocState = null;
   idocSay('');
-  idocShow('in');
   document.getElementById('idocModal').classList.remove('hidden');
+  if(job){
+    if(job.state === 'run'){ idocShow('busy'); return; }
+    impJobDrop('idoc');
+    if(job.state === 'ready'){ idocShowRecap(); return; }
+    idocShow('in');
+    idocSay(job.err);
+    return;
+  }
+  idocShow('in');
   setTimeout(()=> document.getElementById('idocText').focus(), 50);
 }
 function closeIdoc(){
@@ -89354,19 +89659,34 @@ function idocStart(){
   const i = document.getElementById('idocNewStart');
   return p.relative && i && /^\d{4}-\d{2}-\d{2}$/.test(i.value) ? i.value : p.trip.date_start;
 }
-// Reads with the skeleton up after a moment (pdf.js may have to load).
+// Reads with the skeleton up after a moment (pdf.js may have to load), as a
+// job that goes on with the window shut (impJobs). Nothing of the document
+// is kept past a reload.
 async function idocRead(getPlan){
-  if(idocBusy) return;
-  idocBusy = true;
+  if(impRunning('idoc') || idocBusy) return;
+  const job = impJobStart('idoc');
   idocSay('');
-  const skel = setTimeout(()=> idocShow('busy'), 150);
+  const skel = setTimeout(()=>{ if(impJobs.idoc === job && impWinOpen('idoc')) idocShow('busy'); }, 150);
   let plan = null, err = 'idocNothing';
   try { plan = await getPlan(); }
   catch(e){ console.error('Itinerary not read:', e); err = e && e.idoc ? e.idoc : offlineNow() ? 'vpOffline' : 'idocBadFile'; }
-  finally { clearTimeout(skel); idocBusy = false; }
-  if(document.getElementById('idocModal').classList.contains('hidden')) return;
-  if(!plan || !plan.days || !plan.days.length){ idocShow('in'); idocSay(t(err)); return; }
+  finally { clearTimeout(skel); }
+  if(impJobs.idoc !== job) return;
+  const open = impWinOpen('idoc');
+  if(!plan || !plan.days || !plan.days.length){
+    if(!open){ impJobDone(job, 'error', t(err)); return; }
+    impJobDrop('idoc');
+    idocShow('in');
+    idocSay(t(err));
+    return;
+  }
   idocState = { plan, targets: impTargets(), mode: 'new', targetId: null };
+  if(!open){ impJobDone(job, 'ready'); return; }
+  impJobDrop('idoc');
+  idocShowRecap();
+}
+function idocShowRecap(){
+  idocState.targets = impTargets();
   idocRenderRecap();
   idocRenderPick();
   idocShow('recap');
