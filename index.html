@@ -5760,10 +5760,15 @@ body.dark .nf-draw-wheel-ring > span.tint, body.dark .nf-draw-textbox{filter:inv
    beneath the menus"). The comments then go under the note, where a narrow
    card puts them anyway (.nc-stack). */
 @media (min-width: 1100px){
-  .notes-split.notes-wrap{display:flow-root;}
+  /* --nw-gap is the list's right margin, where what sits beside the list
+     starts (the toolbar, the header row, the writing's lines); --nw-ring is
+     its ring in the page's colour, whose outer edge (and the one-pixel line
+     there) is where the writing's own box shows from. The toolbar reaches
+     back over the difference (see its ::after below). */
+  .notes-split.notes-wrap{display:flow-root;--nw-gap:40px;--nw-ring:18px;}
   .notes-split.notes-wrap > .card:first-child{float:left;width:calc((100% - 18px) / 2.35);
-    margin:0 40px 30px 0;position:relative;z-index:2;
-    box-shadow:0 0 0 18px var(--paper), 10px 9px 0 9px var(--line), 9.5px 9.5px 0 9.5px var(--line);}
+    margin:0 var(--nw-gap) 30px 0;position:relative;z-index:2;
+    box-shadow:0 0 0 var(--nw-ring) var(--paper), 10px 9px 0 9px var(--line), 9.5px 9.5px 0 9.5px var(--line);}
   /* Two beams across the ring, tying the list to the note's own frame
      (real-user request, 4 Nov: "connect these parts? Like only the outer,
      greyish parts ... Like support beams holding that text box ... from the
@@ -5816,12 +5821,33 @@ body.dark .nf-draw-wheel-ring > span.tint, body.dark .nf-draw-textbox{filter:inv
     transition:width 0.26s cubic-bezier(0.2,0.8,0.3,1);}
   .notes-split.notes-wrap .ql-toolbar.ql-snow.nt-slid{translate:calc(-1 * var(--nt-shift, 0px)) 0;}
   .notes-split.notes-wrap .ql-toolbar.ql-snow.nt-slid::before{width:calc(var(--nt-shift, 0px) + 9px);}
+  /* BESIDE THE LIST THE BAR REACHES THE WRITING'S LEFT EDGE (real-user
+     request, 16 Dec, with a screenshot: "Can you extend this box all the way
+     to the left side?"). The bar is a box of its own, so it starts at the
+     list's margin (--nw-gap); the writing under it is a plain block that runs
+     on under the list, and shows from the ring's edge (--nw-ring), 22px
+     further left, so the box under the bar stuck out past it. ::after (here
+     no clearfix: the bar is flow-root) is the bar's own background and border
+     over its first 8px of padding and its top-left corner, run back over
+     that difference to the ring's line, the mirror of ::before on the right.
+     Slid to the writing's own edge, it has nothing to cover and shrinks on
+     the same curve. The buttons stay where they were, over the text's
+     column. */
+  .notes-split.notes-wrap .ql-toolbar.ql-snow{--nt-reach:calc(var(--nw-gap) - var(--nw-ring));}
+  .notes-split.notes-wrap .ql-toolbar.ql-snow.nt-slid{--nt-reach:0px;}
+  .notes-split.notes-wrap .ql-toolbar.ql-snow::after{content:'';display:block;clear:none;position:absolute;pointer-events:none;box-sizing:border-box;
+    top:-1px;bottom:-1px;left:calc(-1px - var(--nt-reach));width:calc(var(--nt-reach) + 9px);
+    border:1px solid transparent;border-right:0;border-radius:8px 0 0 0;
+    background:linear-gradient(var(--paper-dim), var(--paper-dim)) padding-box, linear-gradient(var(--line), var(--line)) border-box, var(--paper-dim);
+    transition:left 0.26s cubic-bezier(0.2,0.8,0.3,1), width 0.26s cubic-bezier(0.2,0.8,0.3,1);}
   body.no-anim-ui .notes-split.notes-wrap .ql-toolbar.ql-snow,
-  body.no-anim-ui .notes-split.notes-wrap .ql-toolbar.ql-snow::before{transition:none;}
+  body.no-anim-ui .notes-split.notes-wrap .ql-toolbar.ql-snow::before,
+  body.no-anim-ui .notes-split.notes-wrap .ql-toolbar.ql-snow::after{transition:none;}
 }
 @media (min-width: 1100px) and (prefers-reduced-motion: reduce){
   .notes-split.notes-wrap .ql-toolbar.ql-snow,
-  .notes-split.notes-wrap .ql-toolbar.ql-snow::before{transition:none;}
+  .notes-split.notes-wrap .ql-toolbar.ql-snow::before,
+  .notes-split.notes-wrap .ql-toolbar.ql-snow::after{transition:none;}
 }
 /* An earlier version is OPENED from this list rather than only previewed, so
    a row is a button: who and when, as much of it as fits on the line, and the
