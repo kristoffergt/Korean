@@ -5107,6 +5107,10 @@ body.dark .cm-who-remove:hover{background:var(--danger-solid);}
 .ptr-ind .ptr-ico{display:flex;color:var(--ink-soft);transform:rotate(var(--ptr-r, 0deg));}
 .ptr-ind.ptr-armed .ptr-ico, .ptr-ind.ptr-spin .ptr-ico{color:var(--ink);}
 .ptr-ind.ptr-settle{transition:transform 240ms cubic-bezier(0.2,0.8,0.2,1), opacity 200ms ease;}
+/* The page comes down with the mark (ptrShift): the panels and the footer only, never the bars. */
+html.ptr-moved #appScreen > :is(.tab-panel, #appFooter){translate:0 var(--ptr-shift, 0px);}
+html.ptr-settle #appScreen > :is(.tab-panel, #appFooter){transition:translate 240ms cubic-bezier(0.2,0.8,0.2,1);}
+html.ptr-still #appScreen > :is(.tab-panel, #appFooter){transition:none !important;}
 .ptr-ind.ptr-spin .ptr-ico{animation:ptrSpin 0.8s linear infinite;animation-delay:var(--ptr-spin-at, 0s);}
 @keyframes ptrSpin{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
 html.ptr-still .ptr-ind{transition:none !important;}
@@ -44274,12 +44278,28 @@ function ptrStartOk(el, x){
 }
 function ptrSet(el, y, o, r){
   el.style.setProperty('--ptr-y', y.toFixed(1) + 'px');
+  ptrShift(o > 0 ? y : 0);
   el.style.setProperty('--ptr-o', o.toFixed(3));
   if(r != null) el.style.setProperty('--ptr-r', r.toFixed(1) + 'deg');
+}
+// The page under the bar comes down with the mark and waits below it while
+// the view is read, as iOS does (16 Dec, his screenshot of the mark over
+// "Good evening": "why is the spinner on top of text"). Only the tab panels
+// and the footer move (translate, no layout); the bars and the chat button
+// stay where they are. html.ptr-settle eases it back with the mark.
+function ptrShift(y){
+  const h = document.documentElement;
+  // ptr-moved holds the translate only while the page is (or is coming back
+  // from being) shifted: any translate, even 0, would make each panel a
+  // containing block for its fixed children and a stacking context of its own.
+  if(y > 0){ h.classList.add('ptr-moved'); h.style.setProperty('--ptr-shift', y.toFixed(1) + 'px'); }
+  else h.style.removeProperty('--ptr-shift');
 }
 function ptrClean(el){
   el.classList.add('hidden');
   el.classList.remove('ptr-settle', 'ptr-spin', 'ptr-armed');
+  document.documentElement.classList.remove('ptr-settle', 'ptr-moved');
+  ptrShift(0);
   ['--ptr-y', '--ptr-o', '--ptr-r', '--ptr-s', '--ptr-spin-at'].forEach(v=> el.style.removeProperty(v));
 }
 // Out from under the top bar (measured now: it condenses as the page scrolls).
@@ -44315,7 +44335,8 @@ function ptrAway(el, shrink){
   clearTimeout(ptrHideTimer);
   if(ptrStill()){ ptrClean(el); return; }
   el.classList.add('ptr-settle');
-  if(shrink){ el.style.setProperty('--ptr-s', '0.3'); el.style.setProperty('--ptr-o', '0'); }
+  document.documentElement.classList.add('ptr-settle');
+  if(shrink){ el.style.setProperty('--ptr-s', '0.3'); el.style.setProperty('--ptr-o', '0'); ptrShift(0); }
   else ptrSet(el, 0, 0);
   ptrHideTimer = setTimeout(()=>{ if(!ptrPull || !ptrPull.taken) ptrClean(el); }, 280);
 }
@@ -44405,6 +44426,7 @@ async function ptrRun(el, p){
   const r = ((p.r % 360) + 360) % 360;
   el.style.setProperty('--ptr-spin-at', (-r / 360 * PTR_SPIN_S).toFixed(3) + 's');
   el.classList.add('ptr-settle', 'ptr-spin');
+  document.documentElement.classList.add('ptr-settle');
   ptrSet(el, PTR_HOLD, 1);
   const say = document.getElementById('ptrStatus');
   clearTimeout(ptrSayTimer);
