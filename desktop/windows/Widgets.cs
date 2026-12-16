@@ -544,7 +544,10 @@ internal sealed class WidgetForm : Form
         {
             var cp = base.CreateParams;
             cp.ExStyle |= 0x80000 /* WS_EX_LAYERED */ | (int)WS_EX_TOOLWINDOW | (int)WS_EX_NOACTIVATE;
-            if (config.Layer == WLayer.BehindIcons) cp.ExStyle |= (int)WS_EX_TRANSPARENT;
+            // Form's own constructor asks for CreateParams before this
+            // constructor has set config (null then); the real window is made
+            // later, when config is there.
+            if (config?.Layer == WLayer.BehindIcons) cp.ExStyle |= (int)WS_EX_TRANSPARENT;
             return cp;
         }
     }
