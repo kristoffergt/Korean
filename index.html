@@ -3205,10 +3205,8 @@ body.dark #yonseiFoodSection{--food-pin:#4f7fc9;}
 .food-day.active{background:var(--ink);border-color:var(--ink);color:var(--paper);}
 .food-day.active b{color:var(--paper);}
 .food-day.today:not(.active){border-color:var(--ink);}
-.food-map{height:230px;border-radius:12px;overflow:hidden;margin:0 0 14px;border:1px solid var(--line);background:var(--paper-dim);}
-@media (max-width:640px){ .food-map{height:200px;} }
+.food-map{margin:0 0 14px;--cp-pin:var(--food-pin);}
 .food-pin{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--food-pin);color:#fff;font-size:11px;font-weight:700;font-family:Inter,system-ui,sans-serif;margin-right:8px;transform:translateY(-2px);}
-.trip-pin.food{--day:var(--food-pin);}
 .food-place-title{display:inline-flex;align-items:baseline;}
 a.food-place-where{display:inline-flex;align-items:center;gap:4px;text-decoration:none;color:var(--ink-soft);}
 a.food-place-where:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px;}
@@ -26205,7 +26203,7 @@ function applyLanguage(lang){
   else renderWidgetGuide();
   // Food names each dish in the reader's language, so a new language reads the menus again.
   const foodSec = document.getElementById('yonseiFoodSection');
-  if(foodSec && !foodSec.classList.contains('hidden') && typeof openFood === 'function') openFood();
+  if(foodSec && !foodSec.classList.contains('hidden') && typeof openFood === 'function'){ openFood(); foodMapSync(); }
   const libSec = document.getElementById('yonseiLibrariesSection');
   if(libSec && !libSec.classList.contains('hidden') && typeof renderLibraries === 'function') renderLibraries();
 }
@@ -89027,55 +89025,25 @@ function foodTitleHtml(name){
   const sp = foodSpot(name);
   return `<span class="food-place-title">${sp ? `<span class="food-pin" aria-hidden="true">${sp.n}</span>` : ''}<span class="food-place-name">${escapeHtml(name)}</span></span>`;
 }
-// The map: Google's, through the same loader and monthly cap as a trip's map,
-// drawn once when Food first shows (and again for the other theme). A pin
-// scrolls its place into view and lights it for a moment.
-var foodMap = { map: null, scheme: null, markers: [] };
-async function foodMapSync(){
+// The map: our own drawn campus plan (his OK, 16 Dec: "yes, switch food to
+// the drawn map too"), so it costs no Google map loads. Muak Dormitory and
+// the Engineering Research Park lie off the plan and sit on its edge with an
+// arrow. A pin scrolls its place into view and lights it for a moment.
+function foodMapSync(){
   const host = document.getElementById('foodMap');
   if(!host || document.getElementById('yonseiFoodSection').classList.contains('hidden')) return;
-  const scheme = document.body.classList.contains('dark') ? 'DARK' : 'LIGHT';
-  if(foodMap.map && foodMap.scheme === scheme) return;
-  if(!tripMapsUse('map')){ host.classList.add('hidden'); return; }
-  const lib = await tripMapsLoad();
-  if(!lib || tripMaps.authFailed){ host.classList.add('hidden'); return; }
   host.classList.remove('hidden');
-  host.innerHTML = '';
-  foodMap.markers.forEach(m=>{ m.map = null; });
-  foodMap.markers = [];
-  tripMapsUse('map', 1);
-  // No + and - on a touch screen, where two fingers zoom (his ask, 16 Dec,
-  // a circled screenshot from his phone: "Remove this + - on app").
-  foodMap.map = new lib.maps.Map(host, {
-    mapId: tripMaps.cfg.mapId, colorScheme: scheme, disableDefaultUI: true, zoomControl: !window.matchMedia('(pointer: coarse)').matches,
-    fullscreenControl: true, gestureHandling: 'cooperative', clickableIcons: false,
-  });
-  foodMap.scheme = scheme;
-  const bounds = new google.maps.LatLngBounds();
-  FOOD_SPOTS.forEach((sp, i)=>{
-    const pin = document.createElement('div');
-    pin.className = 'trip-pin food';
-    pin.style.setProperty('--food-pin', getComputedStyle(document.getElementById('yonseiFoodSection')).getPropertyValue('--food-pin'));
-    pin.textContent = String(i + 1);
-    const m = new lib.marker.AdvancedMarkerElement({ map: foodMap.map, position: { lat: sp.lat, lng: sp.lng }, content: pin, title: sp.key, gmpClickable: true });
-    m.addEventListener('gmp-click', ()=> foodFlash(sp.key));
-    foodMap.markers.push(m);
-    bounds.extend({ lat: sp.lat, lng: sp.lng });
-  });
-  // His view (15 Dec, a screenshot: "can the map be zoomed in to exactly this
-  // degree?"): zoom 14 on the 230px map, centred on the spots, where they run
-  // about 200px north to south. A shorter map (a phone's 200px) zooms out
-  // just enough to keep that same stretch in view.
-  // A map drawn without WebGL takes whole zoom levels only and would round
-  // 13.8 up to 14, cutting the outer spots; it steps out to 13 instead.
-  const h = host.clientHeight || 230, z = 14 + Math.log2(Math.min(1, h / 230));
-  const fmap = foodMap.map;
-  fmap.setCenter(bounds.getCenter());
-  fmap.setZoom(z);
-  google.maps.event.addListenerOnce(fmap, 'renderingtype_changed', ()=>{
-    if(z % 1 && fmap.getRenderingType && fmap.getRenderingType() !== 'VECTOR') fmap.setZoom(Math.floor(z));
-  });
+  if(host.dataset.lang === currentLang && host.firstChild) return;
+  host.dataset.lang = currentLang;
+  host.innerHTML = campusPlanHtml(FOOD_SPOTS.map((sp, i)=> ({
+    id: sp.key, lat: sp.lat, lng: sp.lng, n: i + 1, press: true,
+    title: (i + 1) + '. ' + sp.key + ' | ' + (currentLang === 'ko' ? sp.ko : sp.en),
+  })), t('libMapHead'));
 }
+document.getElementById('foodMap').addEventListener('click', (e)=>{
+  const b = e.target.closest('.cp-pin[data-pin]');
+  if(b) foodFlash(b.dataset.pin);
+});
 function foodFlash(key){
   const el = [...document.querySelectorAll('#yonseiFoodSection .food-place')].find(x=> (x.dataset.name || '').startsWith(key));
   if(!el) return;
