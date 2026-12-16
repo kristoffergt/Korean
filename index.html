@@ -1852,6 +1852,18 @@ h1{font-family:'Noto Serif KR',serif;font-weight:700;font-size:clamp(15px,2vw + 
 .vp-new-on .vp-new-start{display:flex;}
 .wk-pick-row .vp-new-start input{width:auto;height:auto;grid-row:auto;font-size:13px;padding:3px 6px;}
 #vpMsg{margin-top:8px;}
+/* Import an itinerary document: the paste box, the file row (a dropped file
+   lights the whole form), and the preview's notes kept to three lines. */
+.idoc-in > .field{flex:1 1 100%;}
+#idocText{width:100%;box-sizing:border-box;min-height:118px;resize:vertical;font-size:13px;line-height:1.45;}
+.idoc-file{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;}
+.idoc-file .hint{font-size:12px;}
+.idoc-file .imp-drop-or{margin-top:0;}
+.idoc-in{border-radius:12px;}
+.idoc-in.over{background:var(--on-soft);box-shadow:0 0 0 2px var(--on);}
+.idoc-left{margin:-4px 0 10px;font-size:12px;}
+#idocRecap .vp-note{white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
+#idocMsg{margin-top:8px;}
 /* Import choices and trip merge / split (16 Dec). */
 .imp-target{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:2px 2px 0;}
 .imp-target select{flex:1 1 auto;min-width:0;}
@@ -10183,6 +10195,7 @@ body.dark .home-sticky-wrap.sn-handmade::before,body.dark .home-sticky-wrap.sn-h
           <button class="export-btn hidden" id="expPendingInvitesBtn"></button>
           <button class="export-btn" id="wkImportBtn"></button>
           <button class="export-btn hidden" id="vpImportBtn"></button>
+          <button class="export-btn" id="idocImportBtn"></button>
           <button class="export-btn" id="expNewVacationBtn"></button>
         </span>
       </div>
@@ -10552,6 +10565,30 @@ body.dark .home-sticky-wrap.sn-handmade::before,body.dark .home-sticky-wrap.sn-h
     <div class="imp-warn hidden" id="vpWarn" role="alertdialog" aria-labelledby="vpWarnQ"><p class="imp-warn-q" id="vpWarnQ"></p><p class="imp-warn-more" id="vpWarnMore"></p><div class="suggest-actions"><button type="button" class="export-btn act-cancel" id="vpWarnNo"></button><button type="button" class="export-btn btn-danger" id="vpWarnYes"></button></div></div>
     <div class="hint hidden" id="vpMsg" role="status"></div>
     <div class="suggest-actions hidden" id="vpActions"><button type="button" class="export-btn act-cancel" id="vpCancelBtn"></button><button type="button" class="export-btn act-save" id="vpSaveBtn"></button></div>
+  </div>
+</div>
+<div class="modal-overlay hidden" id="idocModal">
+  <div class="modal-box vp-box" style="max-width:560px;">
+    <h2 style="display:flex;justify-content:space-between;align-items:center;">
+      <span id="hIdoc"></span>
+      <button class="icon-btn close-x" id="closeIdocX" data-title-key="closeNoteBtn">✕</button>
+    </h2>
+    <div class="log-form idoc-in" data-enter-add="#idocGoBtn" id="idocInForm">
+      <div class="field wide"><label for="idocText" id="lblIdocText"></label><textarea id="idocText" rows="6" spellcheck="false" autocomplete="off"></textarea></div>
+      <div class="idoc-file">
+        <button type="button" class="export-btn" id="idocChooseBtn"></button>
+        <span class="hint" id="idocKinds"></span>
+        <span class="imp-drop-or" id="idocDropOr"></span>
+        <input type="file" id="idocFile" accept=".docx,.pdf,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" hidden>
+      </div>
+      <button id="idocGoBtn"></button>
+    </div>
+    <div id="idocSkel" class="vp-recap hidden"></div>
+    <div id="idocRecap" class="vp-recap hidden"></div>
+    <div class="wk-pick vp-pick hidden" id="idocPick"></div>
+    <div class="imp-warn hidden" id="idocWarn" role="alertdialog" aria-labelledby="idocWarnQ"><p class="imp-warn-q" id="idocWarnQ"></p><p class="imp-warn-more" id="idocWarnMore"></p><div class="suggest-actions"><button type="button" class="export-btn act-cancel" id="idocWarnNo"></button><button type="button" class="export-btn btn-danger" id="idocWarnYes"></button></div></div>
+    <div class="hint hidden" id="idocMsg" role="status"></div>
+    <div class="suggest-actions hidden" id="idocActions"><button type="button" class="export-btn act-cancel" id="idocCancelBtn"></button><button type="button" class="export-btn act-save" id="idocSaveBtn"></button></div>
   </div>
 </div>
 <div class="modal-overlay hidden" id="tripOpsModal">
@@ -19571,6 +19608,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    idocBtn:'Import an itinerary', lblIdocText:'Itinerary text', idocChoose:'Choose a file', idocKinds:'Word, PDF, or text file', idocGo:'Read the text', idocEmpty:'Paste the itinerary or choose a file.', idocNothing:'No days with dates were found.', idocBadFile:'That file cannot be read. Choose a Word (.docx), PDF, or text file.', idocTooBig:'That file is over 15 MB.', idocNoText:'That PDF has no text in it.', idocLeftLetter:'The letter is not copied.', idocLeftId:'{n} lines with personal details are not copied.', idocLeftIdOne:'{n} line with personal details is not copied.', idocLeftBoth:'The letter and {n} lines with personal details are not copied.', idocLeftBothOne:'The letter and {n} line with personal details are not copied.', idocDefaultName:'Imported itinerary',
     lbHideCorner:'Hide me from the leaderboard', lbHideMe:'Hide me', lbHideQ:'Hide yourself from all leaderboards?',
     fdNmMatna:'Tasty Fountain', fdNmBureul:'Full-Belly Fountain', fdNmGoreul:'Choice Fountain', fdNmEoul:'Gathering Fountain', fdNmBoston:'Boston Burger', fdNmMuak:'Muak Dormitory 2', fdNmJejung:'Jejung Dormitory', plWhSuAnnex:'Student Union Annex', plWhMuak2:'Muak Dormitory 2, B1',
     plCentral:'Central Library', plSamsung:'Yonsei-Samsung Library', plMusic:'Music Library', plLaw:'Law Library', plMath:'Mathematics Reading Room', pl24h:'24-hour Reading Room', plHum:'Humanities Collection', plSoc:'Social Sciences and History Collection', plSci:'Science and Technology Collection', plSpecial:'Special Collections', plKorean:'Korean Studies Collection', plGrad:'Graduate Reading Room', plRoom1:'Reading Room 1', plRoom2:'Reading Room 2', plMainRoom:'Main Reading Room', libFloorN:'{n}F', libFloorB:'B{n}', plMainGate:'main gate', plBaekyang:'to Baekyang Nuri', plPassage:'passage to the Yonsei-Samsung Library', plGwangbok:'Gwangbok Hall side', plSciSide:'Science Hall side', plWhMusic:'College of Music, Building B, 2F', plWhMath:'Science Hall, room 226A', plWhSuB1:'Student Union, B1', plWhSu1:'Student Union, 1F', plWhHg:'Hangyeong Hall, 1F and 2F', plWhEng:'Engineering Research Park, B1', plWhMuak:'Muak Dormitory', plWhChejung:'Jejung Dormitory', libNaverMap:'Open in Naver Map',
@@ -19805,6 +19843,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    idocBtn:'일정표 가져오기', lblIdocText:'일정표 내용', idocChoose:'파일 선택', idocKinds:'Word, PDF, 텍스트 파일', idocGo:'내용 읽기', idocEmpty:'일정표를 붙여넣거나 파일을 선택하세요.', idocNothing:'날짜가 있는 일정을 찾지 못했어요.', idocBadFile:'이 파일은 읽을 수 없어요. Word(.docx), PDF, 텍스트 파일을 선택하세요.', idocTooBig:'15MB가 넘는 파일이에요.', idocNoText:'이 PDF에는 글자가 없어요.', idocLeftLetter:'편지 글은 옮기지 않아요.', idocLeftId:'개인 정보 {n}줄은 옮기지 않아요.', idocLeftBoth:'편지 글과 개인 정보 {n}줄은 옮기지 않아요.', idocDefaultName:'가져온 일정',
     lbHideCorner:'순위표에서 나를 숨기기', lbHideMe:'나 숨기기', lbHideQ:'모든 순위표에서 나를 숨길까요?',
     fdNmMatna:'맛나샘', fdNmBureul:'부를샘', fdNmGoreul:'고를샘', fdNmEoul:'어울샘', fdNmBoston:'보스턴 수제버거', fdNmMuak:'무악2학사', fdNmJejung:'제중학사', plWhSuAnnex:'학생회관 별관', plWhMuak2:'무악2학사 지하 1층',
     plCentral:'중앙도서관', plSamsung:'연세·삼성 학술정보관', plMusic:'음악도서관', plLaw:'법학도서관', plMath:'수학과 도서실', pl24h:'24시열람실', plHum:'인문자료실', plSoc:'사회·역사자료실', plSci:'과학기술자료실', plSpecial:'특수자료실', plKorean:'국학자료실', plGrad:'대학원열람실', plRoom1:'6층 1열람실', plRoom2:'6층 2열람실', plMainRoom:'대열람실', libFloorN:'{n}층', libFloorB:'지하 {n}층', plMainGate:'도서관 정문', plBaekyang:'백양누리 연결', plPassage:'중도-학술관 연결통로', plGwangbok:'광복관 방향', plSciSide:'과학관 방향', plWhMusic:'음악대학 B동 2F', plWhMath:'이과대 과학관 226A호', plWhSuB1:'학생회관 지하 1층', plWhSu1:'학생회관 1층', plWhHg:'한경관 1층, 2층', plWhEng:'공학원 지하 1층', plWhMuak:'무악학사', plWhChejung:'제중학사', libNaverMap:'네이버 지도에서 열기',
@@ -20035,6 +20074,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    idocBtn:'Nhập lịch trình', lblIdocText:'Nội dung lịch trình', idocChoose:'Chọn tệp', idocKinds:'Tệp Word, PDF hoặc văn bản', idocGo:'Đọc nội dung', idocEmpty:'Hãy dán lịch trình hoặc chọn một tệp.', idocNothing:'Không tìm thấy ngày nào có ghi ngày tháng.', idocBadFile:'Không đọc được tệp này. Hãy chọn tệp Word (.docx), PDF hoặc văn bản.', idocTooBig:'Tệp này lớn hơn 15 MB.', idocNoText:'Tệp PDF này không có chữ.', idocLeftLetter:'Phần thư không được sao chép.', idocLeftId:'{n} dòng thông tin cá nhân không được sao chép.', idocLeftBoth:'Phần thư và {n} dòng thông tin cá nhân không được sao chép.', idocDefaultName:'Lịch trình đã nhập',
     lbHideCorner:'Ẩn tôi khỏi bảng xếp hạng', lbHideMe:'Ẩn tôi', lbHideQ:'Bạn muốn ẩn mình khỏi mọi bảng xếp hạng?',
     fdNmMatna:'Suối Ngon', fdNmBureul:'Suối No Bụng', fdNmGoreul:'Suối Lựa Chọn', fdNmEoul:'Suối Sum Vầy', fdNmBoston:'Boston Burger', fdNmMuak:'Ký túc xá Muak 2', fdNmJejung:'Ký túc xá Jejung', plWhSuAnnex:'Tòa nhà phụ Hội sinh viên', plWhMuak2:'Ký túc xá Muak 2, tầng hầm 1',
     plCentral:'Thư viện Trung tâm', plSamsung:'Thư viện Yonsei-Samsung', plMusic:'Thư viện Âm nhạc', plLaw:'Thư viện Luật', plMath:'Phòng đọc Khoa Toán', pl24h:'Phòng đọc 24 giờ', plHum:'Phòng tài liệu Nhân văn', plSoc:'Phòng tài liệu Xã hội và Lịch sử', plSci:'Phòng tài liệu Khoa học và Công nghệ', plSpecial:'Phòng tài liệu đặc biệt', plKorean:'Phòng tài liệu Hàn Quốc học', plGrad:'Phòng đọc Sau đại học', plRoom1:'Phòng đọc 1', plRoom2:'Phòng đọc 2', plMainRoom:'Phòng đọc lớn', libFloorN:'Tầng {n}', libFloorB:'Tầng hầm {n}', plMainGate:'cổng chính', plBaekyang:'lối sang Baekyang Nuri', plPassage:'lối đi sang Thư viện Yonsei-Samsung', plGwangbok:'phía tòa Gwangbok', plSciSide:'phía tòa Khoa học', plWhMusic:'Đại học Âm nhạc, tòa B, tầng 2', plWhMath:'Tòa Khoa học, phòng 226A', plWhSuB1:'Tòa nhà Hội sinh viên, tầng hầm 1', plWhSu1:'Tòa nhà Hội sinh viên, tầng 1', plWhHg:'Tòa Hangyeong, tầng 1 và 2', plWhEng:'Viện Nghiên cứu Kỹ thuật, tầng hầm 1', plWhMuak:'Ký túc xá Muak', plWhChejung:'Ký túc xá Jejung', libNaverMap:'Mở trong Naver Map',
@@ -20266,6 +20306,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    idocBtn:'旅程表を取り込む', lblIdocText:'旅程表のテキスト', idocChoose:'ファイルを選択', idocKinds:'Word、PDF、テキストファイル', idocGo:'テキストを読み取る', idocEmpty:'旅程表を貼り付けるか、ファイルを選んでください。', idocNothing:'日付のある日程が見つかりませんでした。', idocBadFile:'このファイルは読み取れません。Word（.docx）、PDF、テキストファイルを選んでください。', idocTooBig:'15MBを超えるファイルです。', idocNoText:'このPDFには文字がありません。', idocLeftLetter:'手紙の部分は取り込みません。', idocLeftId:'個人情報の{n}行は取り込みません。', idocLeftBoth:'手紙の部分と個人情報の{n}行は取り込みません。', idocDefaultName:'取り込んだ旅程',
     lbHideCorner:'ランキングに表示しない', lbHideMe:'非表示にする', lbHideQ:'すべてのランキングで自分を非表示にしますか？',
     fdNmMatna:'美味の泉', fdNmBureul:'満腹の泉', fdNmGoreul:'選びの泉', fdNmEoul:'集いの泉', fdNmBoston:'Boston Burger', fdNmMuak:'ムアク第2学舎', fdNmJejung:'チェジュン学舎', plWhSuAnnex:'学生会館 別館', plWhMuak2:'ムアク第2学舎 地下1階',
     plCentral:'中央図書館', plSamsung:'延世・サムスン学術情報館', plMusic:'音楽図書館', plLaw:'法学図書館', plMath:'数学科図書室', pl24h:'24時間閲覧室', plHum:'人文資料室', plSoc:'社会・歴史資料室', plSci:'科学技術資料室', plSpecial:'特殊資料室', plKorean:'韓国学資料室', plGrad:'大学院閲覧室', plRoom1:'第1閲覧室', plRoom2:'第2閲覧室', plMainRoom:'大閲覧室', libFloorN:'{n}階', libFloorB:'地下{n}階', plMainGate:'正門', plBaekyang:'ペギャンヌリ連絡口', plPassage:'学術情報館への連絡通路', plGwangbok:'光復館側', plSciSide:'科学館側', plWhMusic:'音楽大学B棟 2階', plWhMath:'理科大学 科学館 226A号室', plWhSuB1:'学生会館 地下1階', plWhSu1:'学生会館 1階', plWhHg:'ハンギョン館 1階・2階', plWhEng:'工学院 地下1階', plWhMuak:'ムアク学舎 (学生寮)', plWhChejung:'チェジュン学舎', libNaverMap:'NAVER地図で開く',
@@ -20771,6 +20812,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    idocBtn:'导入行程表', lblIdocText:'行程表文字', idocChoose:'选择文件', idocKinds:'Word、PDF 或文本文件', idocGo:'读取文字', idocEmpty:'请粘贴行程表或选择文件。', idocNothing:'没有找到带日期的日程。', idocBadFile:'无法读取这个文件。请选择 Word（.docx）、PDF 或文本文件。', idocTooBig:'这个文件超过 15 MB。', idocNoText:'这个 PDF 里没有文字。', idocLeftLetter:'信件部分不会导入。', idocLeftId:'{n} 行个人信息不会导入。', idocLeftBoth:'信件部分和 {n} 行个人信息不会导入。', idocDefaultName:'导入的行程',
     lbHideCorner:'在排行榜中隐藏我', lbHideMe:'隐藏我', lbHideQ:'要在所有排行榜中隐藏你吗？',
     fdNmMatna:'美味泉', fdNmBureul:'饱腹泉', fdNmGoreul:'自选泉', fdNmEoul:'相聚泉', fdNmBoston:'Boston Burger', fdNmMuak:'Muak 第二宿舍', fdNmJejung:'Jejung 宿舍', plWhSuAnnex:'学生会馆 别馆', plWhMuak2:'Muak 第二宿舍 地下1楼',
     plCentral:'中央图书馆', plSamsung:'延世三星学术信息馆', plMusic:'音乐图书馆', plLaw:'法学图书馆', plMath:'数学系阅览室', pl24h:'24小时阅览室', plHum:'人文资料室', plSoc:'社会·历史资料室', plSci:'科学技术资料室', plSpecial:'特藏资料室', plKorean:'韩国学资料室', plGrad:'研究生阅览室', plRoom1:'第一阅览室', plRoom2:'第二阅览室', plMainRoom:'大阅览室', libFloorN:'{n}楼', libFloorB:'地下{n}楼', plMainGate:'正门', plBaekyang:'通往白杨Nuri', plPassage:'通往学术信息馆的通道', plGwangbok:'光复馆一侧', plSciSide:'科学馆一侧', plWhMusic:'音乐学院B栋 2楼', plWhMath:'理学院科学馆 226A室', plWhSuB1:'学生会馆 地下1楼', plWhSu1:'学生会馆 1楼', plWhHg:'韩京馆 1楼和2楼', plWhEng:'工学院 地下1楼', plWhMuak:'毋岳宿舍', plWhChejung:'Jejung 宿舍', libNaverMap:'在 Naver 地图中打开',
@@ -21230,6 +21272,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    idocBtn:'匯入行程表', lblIdocText:'行程表文字', idocChoose:'選擇檔案', idocKinds:'Word、PDF 或文字檔', idocGo:'讀取文字', idocEmpty:'請貼上行程表或選擇檔案。', idocNothing:'找不到有日期的行程。', idocBadFile:'無法讀取這個檔案。請選擇 Word（.docx）、PDF 或文字檔。', idocTooBig:'這個檔案超過 15 MB。', idocNoText:'這個 PDF 裡沒有文字。', idocLeftLetter:'信件部分不會匯入。', idocLeftId:'{n} 行個人資料不會匯入。', idocLeftBoth:'信件部分和 {n} 行個人資料不會匯入。', idocDefaultName:'匯入的行程',
     lbHideCorner:'在排行榜中隱藏我', lbHideMe:'隱藏我', lbHideQ:'要在所有排行榜中隱藏你嗎？',
     fdNmMatna:'美味泉', fdNmBureul:'飽腹泉', fdNmGoreul:'自選泉', fdNmEoul:'相聚泉', fdNmBoston:'Boston Burger', fdNmMuak:'Muak 第二宿舍', fdNmJejung:'Jejung 宿舍', plWhSuAnnex:'學生會館 別館', plWhMuak2:'Muak 第二宿舍 地下1樓',
     plCentral:'中央圖書館', plSamsung:'延世三星學術資訊館', plMusic:'音樂圖書館', plLaw:'法學圖書館', plMath:'數學系閱覽室', pl24h:'24小時閱覽室', plHum:'人文資料室', plSoc:'社會·歷史資料室', plSci:'科學技術資料室', plSpecial:'特藏資料室', plKorean:'韓國學資料室', plGrad:'研究生閱覽室', plRoom1:'第一閱覽室', plRoom2:'第二閱覽室', plMainRoom:'大閱覽室', libFloorN:'{n}樓', libFloorB:'地下{n}樓', plMainGate:'正門', plBaekyang:'通往白楊Nuri', plPassage:'通往學術資訊館的通道', plGwangbok:'光復館一側', plSciSide:'科學館一側', plWhMusic:'音樂學院B棟 2樓', plWhMath:'理學院科學館 226A室', plWhSuB1:'學生會館 地下1樓', plWhSu1:'學生會館 1樓', plWhHg:'韓京館 1樓和2樓', plWhEng:'工學院 地下1樓', plWhMuak:'毋岳宿舍', plWhChejung:'Jejung 宿舍', libNaverMap:'在 Naver 地圖中開啟',
@@ -21690,6 +21733,7 @@ const I18N = {
     
   },
   fr: {
+    idocBtn:'Importer un itinéraire', lblIdocText:'Texte de l\'itinéraire', idocChoose:'Choisir un fichier', idocKinds:'Fichier Word, PDF ou texte', idocGo:'Lire le texte', idocEmpty:'Collez l\'itinéraire ou choisissez un fichier.', idocNothing:'Aucun jour daté n\'a été trouvé.', idocBadFile:'Ce fichier ne peut pas être lu. Choisissez un fichier Word (.docx), PDF ou texte.', idocTooBig:'Ce fichier dépasse 15 Mo.', idocNoText:'Ce PDF ne contient pas de texte.', idocLeftLetter:'La lettre n\'est pas copiée.', idocLeftId:'{n} lignes de données personnelles ne sont pas copiées.', idocLeftIdOne:'{n} ligne de données personnelles n\'est pas copiée.', idocLeftBoth:'La lettre et {n} lignes de données personnelles ne sont pas copiées.', idocLeftBothOne:'La lettre et {n} ligne de données personnelles ne sont pas copiées.', idocDefaultName:'Itinéraire importé',
     lbHideCorner:'Me masquer du classement', lbHideMe:'Me masquer', lbHideQ:'Vous masquer de tous les classements ?',
     fdNmMatna:'Fontaine Gourmande', fdNmBureul:'Fontaine du Ventre Plein', fdNmGoreul:'Fontaine du Choix', fdNmEoul:'Fontaine des Rencontres', fdNmBoston:'Boston Burger', fdNmMuak:'Résidence Muak 2', fdNmJejung:'Résidence Jejung', plWhSuAnnex:'Annexe de la Maison des étudiants', plWhMuak2:'Résidence Muak 2, sous-sol 1',
     plCentral:'Bibliothèque centrale', plSamsung:'Bibliothèque Yonsei-Samsung', plMusic:'Bibliothèque de musique', plLaw:'Bibliothèque de droit', plMath:'Salle de lecture de mathématiques', pl24h:'Salle de lecture ouverte 24 h sur 24', plHum:'Fonds de sciences humaines', plSoc:'Fonds de sciences sociales et d\'histoire', plSci:'Fonds de sciences et techniques', plSpecial:'Fonds spéciaux', plKorean:'Fonds d\'études coréennes', plGrad:'Salle de lecture des étudiants de master et doctorat', plRoom1:'Salle de lecture 1', plRoom2:'Salle de lecture 2', plMainRoom:'Grande salle de lecture', libFloorN:'Niveau {n}', libFloorB:'Sous-sol {n}', plMainGate:'entrée principale', plBaekyang:'vers Baekyang Nuri', plPassage:'passage vers la bibliothèque Yonsei-Samsung', plGwangbok:'côté Gwangbok Hall', plSciSide:'côté Science Hall', plWhMusic:'Faculté de musique, bâtiment B, niveau 2', plWhMath:'Science Hall, salle 226A', plWhSuB1:'Maison des étudiants, sous-sol 1', plWhSu1:'Maison des étudiants, niveau 1', plWhHg:'Hangyeong Hall, niveaux 1 et 2', plWhEng:'Engineering Research Park, sous-sol 1', plWhMuak:'Résidence Muak', plWhChejung:'Résidence Jejung', libNaverMap:'Ouvrir dans Naver Map',
@@ -22137,6 +22181,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    idocBtn:'Reiseplan importieren', lblIdocText:'Text des Reiseplans', idocChoose:'Datei auswählen', idocKinds:'Word-, PDF- oder Textdatei', idocGo:'Text lesen', idocEmpty:'Füg den Reiseplan ein oder wähl eine Datei.', idocNothing:'Es wurden keine Tage mit Datum gefunden.', idocBadFile:'Diese Datei kann nicht gelesen werden. Wähl eine Word- (.docx), PDF- oder Textdatei.', idocTooBig:'Diese Datei ist größer als 15 MB.', idocNoText:'Dieses PDF enthält keinen Text.', idocLeftLetter:'Das Anschreiben wird nicht übernommen.', idocLeftId:'{n} Zeilen mit persönlichen Angaben werden nicht übernommen.', idocLeftIdOne:'{n} Zeile mit persönlichen Angaben wird nicht übernommen.', idocLeftBoth:'Das Anschreiben und {n} Zeilen mit persönlichen Angaben werden nicht übernommen.', idocLeftBothOne:'Das Anschreiben und {n} Zeile mit persönlichen Angaben werden nicht übernommen.', idocDefaultName:'Importierter Reiseplan',
     lbHideCorner:'Mich in der Bestenliste ausblenden', lbHideMe:'Mich ausblenden', lbHideQ:'Dich in allen Bestenlisten ausblenden?',
     fdNmMatna:'Genussbrunnen', fdNmBureul:'Sattmacherbrunnen', fdNmGoreul:'Brunnen der Wahl', fdNmEoul:'Brunnen der Begegnung', fdNmBoston:'Boston Burger', fdNmMuak:'Wohnheim Muak 2', fdNmJejung:'Wohnheim Jejung', plWhSuAnnex:'Nebengebäude des Studierendenhauses', plWhMuak2:'Wohnheim Muak 2, Untergeschoss 1',
     plCentral:'Zentralbibliothek', plSamsung:'Yonsei-Samsung-Bibliothek', plMusic:'Musikbibliothek', plLaw:'Juristische Bibliothek', plMath:'Lesesaal Mathematik', pl24h:'24-Stunden-Lesesaal', plHum:'Sammlung Geisteswissenschaften', plSoc:'Sammlung Sozialwissenschaften und Geschichte', plSci:'Sammlung Naturwissenschaft und Technik', plSpecial:'Sondersammlungen', plKorean:'Sammlung Koreastudien', plGrad:'Lesesaal für Masterstudierende und Promovierende', plRoom1:'Lesesaal 1', plRoom2:'Lesesaal 2', plMainRoom:'Großer Lesesaal', libFloorN:'Ebene {n}', libFloorB:'Untergeschoss {n}', plMainGate:'Haupteingang', plBaekyang:'Richtung Baekyang Nuri', plPassage:'Durchgang zur Yonsei-Samsung-Bibliothek', plGwangbok:'Seite Gwangbok Hall', plSciSide:'Seite Science Hall', plWhMusic:'Musikfakultät, Gebäude B, Ebene 2', plWhMath:'Science Hall, Raum 226A', plWhSuB1:'Studierendenhaus, Untergeschoss 1', plWhSu1:'Studierendenhaus, Ebene 1', plWhHg:'Hangyeong Hall, Ebenen 1 und 2', plWhEng:'Engineering Research Park, Untergeschoss 1', plWhMuak:'Wohnheim Muak', plWhChejung:'Wohnheim Jejung', libNaverMap:'In Naver Map öffnen',
@@ -22584,6 +22629,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    idocBtn:'Importar un itinerario', lblIdocText:'Texto del itinerario', idocChoose:'Elegir un archivo', idocKinds:'Archivo de Word, PDF o texto', idocGo:'Leer el texto', idocEmpty:'Pega el itinerario o elige un archivo.', idocNothing:'No se encontró ningún día con fecha.', idocBadFile:'No se puede leer ese archivo. Elige un archivo de Word (.docx), PDF o texto.', idocTooBig:'Ese archivo pesa más de 15 MB.', idocNoText:'Ese PDF no tiene texto.', idocLeftLetter:'La carta no se copia.', idocLeftId:'No se copian {n} líneas con datos personales.', idocLeftIdOne:'No se copia {n} línea con datos personales.', idocLeftBoth:'No se copian la carta ni {n} líneas con datos personales.', idocLeftBothOne:'No se copian la carta ni {n} línea con datos personales.', idocDefaultName:'Itinerario importado',
     lbHideCorner:'Ocultarme de la clasificación', lbHideMe:'Ocultarme', lbHideQ:'¿Ocultarte de todas las clasificaciones?',
     fdNmMatna:'Fuente del Sabor', fdNmBureul:'Fuente de la Barriga Llena', fdNmGoreul:'Fuente de la Elección', fdNmEoul:'Fuente del Encuentro', fdNmBoston:'Boston Burger', fdNmMuak:'Residencia Muak 2', fdNmJejung:'Residencia Jejung', plWhSuAnnex:'Anexo del Centro de estudiantes', plWhMuak2:'Residencia Muak 2, sótano 1',
     plCentral:'Biblioteca Central', plSamsung:'Biblioteca Yonsei-Samsung', plMusic:'Biblioteca de Música', plLaw:'Biblioteca de Derecho', plMath:'Sala de lectura de Matemáticas', pl24h:'Sala de lectura 24 horas', plHum:'Colección de Humanidades', plSoc:'Colección de Ciencias Sociales e Historia', plSci:'Colección de Ciencia y Tecnología', plSpecial:'Colecciones especiales', plKorean:'Colección de Estudios Coreanos', plGrad:'Sala de lectura de posgrado', plRoom1:'Sala de lectura 1', plRoom2:'Sala de lectura 2', plMainRoom:'Sala de lectura principal', libFloorN:'Planta {n}', libFloorB:'Sótano {n}', plMainGate:'entrada principal', plBaekyang:'hacia Baekyang Nuri', plPassage:'pasillo a la Biblioteca Yonsei-Samsung', plGwangbok:'lado de Gwangbok Hall', plSciSide:'lado de Science Hall', plWhMusic:'Facultad de Música, edificio B, planta 2', plWhMath:'Science Hall, sala 226A', plWhSuB1:'Centro de estudiantes, sótano 1', plWhSu1:'Centro de estudiantes, planta 1', plWhHg:'Hangyeong Hall, plantas 1 y 2', plWhEng:'Engineering Research Park, sótano 1', plWhMuak:'Residencia Muak', plWhChejung:'Residencia Jejung', libNaverMap:'Abrir en Naver Map',
@@ -23031,6 +23077,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    idocBtn:'Impor rencana perjalanan', lblIdocText:'Teks rencana perjalanan', idocChoose:'Pilih berkas', idocKinds:'Berkas Word, PDF, atau teks', idocGo:'Baca teks', idocEmpty:'Tempel rencana perjalanan atau pilih berkas.', idocNothing:'Tidak ada hari bertanggal yang ditemukan.', idocBadFile:'Berkas ini tidak bisa dibaca. Pilih berkas Word (.docx), PDF, atau teks.', idocTooBig:'Berkas ini lebih dari 15 MB.', idocNoText:'PDF ini tidak berisi teks.', idocLeftLetter:'Suratnya tidak disalin.', idocLeftId:'{n} baris data pribadi tidak disalin.', idocLeftBoth:'Surat dan {n} baris data pribadi tidak disalin.', idocDefaultName:'Rencana perjalanan impor',
     lbHideCorner:'Sembunyikan saya dari papan peringkat', lbHideMe:'Sembunyikan saya', lbHideQ:'Sembunyikan diri Anda dari semua papan peringkat?',
     fdNmMatna:'Mata Air Lezat', fdNmBureul:'Mata Air Kenyang', fdNmGoreul:'Mata Air Pilihan', fdNmEoul:'Mata Air Kebersamaan', fdNmBoston:'Boston Burger', fdNmMuak:'Asrama Muak 2', fdNmJejung:'Asrama Jejung', plWhSuAnnex:'Gedung Tambahan Mahasiswa', plWhMuak2:'Asrama Muak 2, lantai bawah tanah 1',
     plCentral:'Perpustakaan Pusat', plSamsung:'Perpustakaan Yonsei-Samsung', plMusic:'Perpustakaan Musik', plLaw:'Perpustakaan Hukum', plMath:'Ruang Baca Matematika', pl24h:'Ruang Baca 24 Jam', plHum:'Koleksi Humaniora', plSoc:'Koleksi Ilmu Sosial dan Sejarah', plSci:'Koleksi Sains dan Teknologi', plSpecial:'Koleksi Khusus', plKorean:'Koleksi Studi Korea', plGrad:'Ruang Baca Pascasarjana', plRoom1:'Ruang Baca 1', plRoom2:'Ruang Baca 2', plMainRoom:'Ruang Baca Utama', libFloorN:'Lantai {n}', libFloorB:'Lantai bawah tanah {n}', plMainGate:'pintu utama', plBaekyang:'arah Baekyang Nuri', plPassage:'lorong ke Perpustakaan Yonsei-Samsung', plGwangbok:'sisi Gwangbok Hall', plSciSide:'sisi Science Hall', plWhMusic:'Fakultas Musik, gedung B, lantai 2', plWhMath:'Science Hall, ruang 226A', plWhSuB1:'Gedung Mahasiswa, lantai bawah tanah 1', plWhSu1:'Gedung Mahasiswa, lantai 1', plWhHg:'Hangyeong Hall, lantai 1 dan 2', plWhEng:'Engineering Research Park, lantai bawah tanah 1', plWhMuak:'Asrama Muak', plWhChejung:'Asrama Jejung', libNaverMap:'Buka di Naver Map',
@@ -23468,6 +23515,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    idocBtn:'Import jadual perjalanan', lblIdocText:'Teks jadual perjalanan', idocChoose:'Pilih fail', idocKinds:'Fail Word, PDF atau teks', idocGo:'Baca teks', idocEmpty:'Tampal jadual perjalanan atau pilih fail.', idocNothing:'Tiada hari bertarikh ditemui.', idocBadFile:'Fail ini tidak dapat dibaca. Pilih fail Word (.docx), PDF atau teks.', idocTooBig:'Fail ini melebihi 15 MB.', idocNoText:'PDF ini tiada teks.', idocLeftLetter:'Surat itu tidak disalin.', idocLeftId:'{n} baris maklumat peribadi tidak disalin.', idocLeftBoth:'Surat dan {n} baris maklumat peribadi tidak disalin.', idocDefaultName:'Jadual perjalanan diimport',
     lbHideCorner:'Sembunyikan saya daripada papan pendahulu', lbHideMe:'Sembunyikan saya', lbHideQ:'Sembunyikan diri anda daripada semua papan pendahulu?',
     fdNmMatna:'Mata Air Sedap', fdNmBureul:'Mata Air Kenyang', fdNmGoreul:'Mata Air Pilihan', fdNmEoul:'Mata Air Kebersamaan', fdNmBoston:'Boston Burger', fdNmMuak:'Asrama Muak 2', fdNmJejung:'Asrama Jejung', plWhSuAnnex:'Bangunan Tambahan Kesatuan Pelajar', plWhMuak2:'Asrama Muak 2, tingkat bawah tanah 1',
     plCentral:'Perpustakaan Pusat', plSamsung:'Perpustakaan Yonsei-Samsung', plMusic:'Perpustakaan Muzik', plLaw:'Perpustakaan Undang-undang', plMath:'Bilik Bacaan Matematik', pl24h:'Bilik Bacaan 24 Jam', plHum:'Koleksi Kemanusiaan', plSoc:'Koleksi Sains Sosial dan Sejarah', plSci:'Koleksi Sains dan Teknologi', plSpecial:'Koleksi Khas', plKorean:'Koleksi Pengajian Korea', plGrad:'Bilik Bacaan Siswazah', plRoom1:'Bilik Bacaan 1', plRoom2:'Bilik Bacaan 2', plMainRoom:'Bilik Bacaan Utama', libFloorN:'Tingkat {n}', libFloorB:'Tingkat bawah tanah {n}', plMainGate:'pintu utama', plBaekyang:'arah Baekyang Nuri', plPassage:'laluan ke Perpustakaan Yonsei-Samsung', plGwangbok:'sebelah Gwangbok Hall', plSciSide:'sebelah Science Hall', plWhMusic:'Fakulti Muzik, blok B, tingkat 2', plWhMath:'Science Hall, bilik 226A', plWhSuB1:'Bangunan Kesatuan Pelajar, tingkat bawah tanah 1', plWhSu1:'Bangunan Kesatuan Pelajar, tingkat 1', plWhHg:'Hangyeong Hall, tingkat 1 dan 2', plWhEng:'Engineering Research Park, tingkat bawah tanah 1', plWhMuak:'Asrama Muak', plWhChejung:'Asrama Jejung', libNaverMap:'Buka dalam Naver Map',
@@ -23917,7 +23965,7 @@ const STATIC_MAP = {
   lblOauthOr:'oauthOr', lblChooseNameTitle:'chooseNameTitle', lblChooseNameField:'yourName', chooseNameBtn:'chooseNameBtn',
   signOutBtn:'signOut',
   tabBtnStudyLabel:'tabStudy', tabBtnReadingLabel:'tabReading', tabBtnJobsLabel:'tabJobs', tabBtnCalendarLabel:'tabHome', tabBtnYonseiLabel:'tabYonsei',
-  calendarSubOverviewLabel:'tabOverview', calendarSubCalendarLabel:'tabCalendar', tabBtnTravelLabel:'tabTravel', travelSubPlanBtn:'travelSubPlan', travelSubBookingsBtn:'travelSubBookings', hTripBookings:'travelSubBookings', tripBookPasteBtn:'tripBkPaste', tripBookAddBtn:'tripBkAdd', tripBookReadBtn:'tripBkRead', tripBookPasteCancel:'cancelBtn', hTripShare:'tripShareHead', tripShareToggleLabel:'tripShareToggle', tripShareCopyBtn:'tripShareCopy', travelSubExpensesBtn:'tabExpenditure', lblTripDestination:'lblTripDestination', lblTripTimeZone:'lblTripTimeZone', lblTripCover:'lblTripCover', tripCoverRemoveBtn:'tripCoverRemove', lblQuickNav:'lblQuickNav', yonseiSubCatalogBtn:'tabCourseList', yonseiSubTranscriptBtn:'tabTranscript', hTranscript:'tabTranscript', trImportBtn:'impBtn', hGsisList:'hGsisList', clUploadBtn:'clUpload', courseImportBtn:'impBtn', hCourseImport:'impBtn', impChooseBtn:'impChoose', impDropOr:'impDropOr', impKinds:'impKinds', hImpExamples:'hImpExamples', settingsEncourageLabel:'settingsEncourage', settingsEncourageHint:'settingsEncourageHint', lblNotesSemSwitch:'notesBySemester', wkImportBtn:'wkImportBtn', hWkImport:'wkImportBtn', hVp:'vpImportBtn', lblVpLink:'lblVpLink', vpCancelBtn:'cancelBtn', vpSaveBtn:'vpSave', lblWkImportLink:'lblWkImportLink', wkImportGoBtn:'wkImportGo',
+  calendarSubOverviewLabel:'tabOverview', calendarSubCalendarLabel:'tabCalendar', tabBtnTravelLabel:'tabTravel', travelSubPlanBtn:'travelSubPlan', travelSubBookingsBtn:'travelSubBookings', hTripBookings:'travelSubBookings', tripBookPasteBtn:'tripBkPaste', tripBookAddBtn:'tripBkAdd', tripBookReadBtn:'tripBkRead', tripBookPasteCancel:'cancelBtn', hTripShare:'tripShareHead', tripShareToggleLabel:'tripShareToggle', tripShareCopyBtn:'tripShareCopy', travelSubExpensesBtn:'tabExpenditure', lblTripDestination:'lblTripDestination', lblTripTimeZone:'lblTripTimeZone', lblTripCover:'lblTripCover', tripCoverRemoveBtn:'tripCoverRemove', lblQuickNav:'lblQuickNav', yonseiSubCatalogBtn:'tabCourseList', yonseiSubTranscriptBtn:'tabTranscript', hTranscript:'tabTranscript', trImportBtn:'impBtn', hGsisList:'hGsisList', clUploadBtn:'clUpload', courseImportBtn:'impBtn', hCourseImport:'impBtn', impChooseBtn:'impChoose', impDropOr:'impDropOr', impKinds:'impKinds', hImpExamples:'hImpExamples', settingsEncourageLabel:'settingsEncourage', settingsEncourageHint:'settingsEncourageHint', lblNotesSemSwitch:'notesBySemester', wkImportBtn:'wkImportBtn', hWkImport:'wkImportBtn', hVp:'vpImportBtn', hIdoc:'idocBtn', idocImportBtn:'idocBtn', lblIdocText:'lblIdocText', idocChooseBtn:'idocChoose', idocKinds:'idocKinds', idocDropOr:'impDropOr', idocGoBtn:'idocGo', idocCancelBtn:'cancelBtn', idocSaveBtn:'vpSave', lblVpLink:'lblVpLink', vpCancelBtn:'cancelBtn', vpSaveBtn:'vpSave', lblWkImportLink:'lblWkImportLink', wkImportGoBtn:'wkImportGo',
   hExpVacations:'hExpVacations', expNewVacationBtn:'expNewVacationBtn', hExpOverview:'hExpOverview', expMembersBtn:'expMembersBtn',
   lblExpStatTotal:'lblExpStatTotal', lblExpStatSelectedDay:'lblExpStatSelectedDay', lblExpStatMembers:'lblExpStatMembers',
   hExpCategoryBreakdown:'hExpCategoryBreakdown', hExpBalances:'hExpBalances',
@@ -88212,6 +88260,1237 @@ document.getElementById('vpOnceYes').addEventListener('click', ()=>{ vpOnceAsk(f
 document.getElementById('vpOnceNo').addEventListener('click', ()=>{ vpOnceAsk(false); document.getElementById('vpLink').focus(); });
 document.getElementById('vpSaveBtn').addEventListener('click', vpSave);
 document.getElementById('vpLink').addEventListener('input', ()=> vpSay(''));
+// ---- BEGIN itinerary document reader
+/* An itinerary written as a table (real-user request, 16 Dec: "Make sure ...
+   that itineraries are importable like this (below) (or by word or pdf) in a
+   table like that"): the kind made for a visa, one row a day, a column of
+   dates (the day's route under each date), one of activities, one of
+   transport and one of accommodation, with a title, a cover letter and the
+   traveller's personal details above it. It is read from pasted text (Word
+   gives a table's cells with tabs between them and a cell's lines on lines
+   of their own; a PDF copy gives its lines with no columns, often the
+   transport and accommodation cells of a page at its end), from a .docx
+   (word/document.xml's tables), from a .pdf (pdf.js text positions and the
+   table's ruled lines) or from a .txt. All of it on this device: nothing is
+   sent anywhere and no place is looked up.
+   Before anything else reads the text, the personal lines are taken out
+   (name, birth date, passport, ID and residence card numbers, visa, phone,
+   email, in the eleven languages; a label alone on its line takes the line
+   under it too) with the cover letter ("To whom it may concern" and its
+   paragraph) and the sign-off. They are counted for the preview and never
+   kept. A .docx's page header and footer are never opened; a PDF's page
+   header repeats outside the table and is left out with it.
+   What comes out is the plan the other imports make (wkPlanFrom's shape:
+   name, trip dates and destination, stops, books) plus `days` and `left` for
+   the preview:
+   - a day per dated row (dd/mm/yyyy, d.m.yyyy, yyyy-mm-dd, "23 December
+     2026", "Dec 23", "12월 23일", 2026年12月23日 and the like; 03/04 is read
+     day first unless another row says the month comes first); the trip runs
+     from the first to the last;
+   - the date cell's other lines are the day's route ("Seoul - Abu Dhabi"),
+     its first entry; the transport cell, and an accommodation cell that is
+     no stay, go into that entry's note, so nothing written is lost;
+   - each activity line (a bullet, a line, or in a PDF the wrapped lines of
+     one sentence) is an entry with no place, its time from a leading
+     "18:00:" or "7 pm"; long words go into its note;
+   - lines about a flight go through the booking reader (TRIP_BK) and become
+     a flight; "EY823/EY177" with one time each way is one flight with both
+     numbers, and its "Arrive at ... (CPH)" line the next morning is its
+     landing;
+   - the accommodation cells become stays over the nights they cover: "As
+     above" and the same name again carry on, an empty cell between two of
+     the same carries on, "In flight", "transit" and a stay outside this trip
+     ("not part of ...") are no stay.
+   This block touches no page, so check_itin_doc.mjs runs it in node. */
+const ITIN_MONTHS = (()=>{
+  const m = new Map();
+  ['jan january januar janvier enero ene januari janv', 'feb february februar fevrier fevr fev febrero februari',
+    'mar march marz maerz marzo mars maret mac', 'apr april avril avr abril abr', 'may mai mayo mei',
+    'jun june juni juin junio', 'jul july juli juillet juil julio julai', 'aug august aout agosto ago agustus ogos',
+    'sep sept september septembre septiembre setiembre', 'oct october oktober octobre octubre okt',
+    'nov november novembre noviembre', 'dec december dezember decembre diciembre dic desember disember dez des dis',
+  ].forEach((w, i)=> w.split(' ').forEach(x=> m.set(x, i + 1)));
+  return m;
+})();
+const ITIN_WEEKDAY = /^(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|lun(?:di|es)?|mar(?:di|tes)|mer(?:credi)?|mi[eé]rcoles|jeu(?:di)?|jueves|ven(?:dredi)?|viernes|sam(?:edi)?|s[aá]bado|dim(?:anche)?|domingo|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|senin|selasa|rabu|kamis|jumat|sabtu|minggu|isnin|khamis|jumaat|ahad|th[uứ]\s+\S+|ch[uủ]\s+nh[aậ]t)\.?,?\s+/i;
+const itinFold = s=> String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\.$/, '');
+// A date at the start of a text: { y (or null), a, b (day and month, or two
+// numbers either way round), loose (03/04: could be either), len }.
+function itinDateAt(s){
+  const tries = [s];
+  const w = s.match(ITIN_WEEKDAY);
+  if(w) tries.push(s.slice(w[0].length));
+  const day = s.match(/^day\s*\d{1,3}\s*[:,|\-\u2013\u2014]?\s*/i);
+  if(day) tries.push(s.slice(day[0].length));
+  for(const x of tries){
+    const off = s.length - x.length;
+    let m;
+    if((m = x.match(/^(\d{4})\s*[.\/\-]\s*(\d{1,2})\s*[.\/\-]\s*(\d{1,2})(?!\d)\.?/))) return { y: +m[1], a: +m[3], b: +m[2], fixed: true, len: off + m[0].length };
+    if((m = x.match(/^(?:(\d{4})\s*[年년]\s*)?(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일]?/))) return { y: m[1] ? +m[1] : null, a: +m[3], b: +m[2], fixed: true, len: off + m[0].length };
+    if((m = x.match(/^(?:ng[aà]y\s*)?(\d{1,2})\s*(?:th[aá]ng|thg)\s*(\d{1,2})(?:,?\s*(?:n[aă]m\s*)?(\d{4}))?/i))) return { y: m[3] ? +m[3] : null, a: +m[1], b: +m[2], fixed: true, len: off + m[0].length };
+    if((m = x.match(/^(\d{1,2})\s*([.\/\-])\s*(\d{1,2})\s*\2\s*(\d{4}|\d{2})(?![\d:])/))) return { y: m[4].length === 2 ? 2000 + +m[4] : +m[4], a: +m[1], b: +m[3], loose: true, len: off + m[0].length };
+    if((m = x.match(/^(\d{1,2})\/(\d{1,2})(?![\d\/:.])/)) || (m = x.match(/^(\d{1,2})\.(\d{1,2})\.(?!\d)/))) return { y: null, a: +m[1], b: +m[2], loose: true, len: off + m[0].length };
+    if((m = x.match(/^(\d{1,2})(?:st|nd|rd|th|er)?\.?\s*(?:de\s+)?([A-Za-z\u00c0-\u024f]{3,10})\.?(?:\s+de)?,?\s*(\d{4})?(?![\d:])/))){
+      const mo = ITIN_MONTHS.get(itinFold(m[2]));
+      if(mo) return { y: m[3] ? +m[3] : null, a: +m[1], b: mo, fixed: true, len: off + m[0].length };
+    }
+    if((m = x.match(/^([A-Za-z\u00c0-\u024f]{3,10})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?![\d:\/.])(?:,?\s*(\d{4}))?/))){
+      const mo = ITIN_MONTHS.get(itinFold(m[1]));
+      if(mo) return { y: m[3] ? +m[3] : null, a: +m[2], b: mo, fixed: true, len: off + m[0].length };
+    }
+  }
+  return null;
+}
+// "Day 3" with no date (a plan written before its dates are known).
+function itinDayNumAt(s){ const m = s.match(/^(?:day|dag|tag|jour|d[ií]a|hari|ng[aà]y)\s*(\d{1,3})\b|^(\d{1,3})\s*(?:일차|日目|天)|^第\s*(\d{1,3})\s*[天日]/i); return m ? +(m[1] || m[2] || m[3]) : null; }
+const itinKey = (y, m, d)=> y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+function itinValid(y, m, d){
+  if(!(m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1900 && y <= 2200)) return false;
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
+function itinAddDays(key, n){ const t = new Date(key + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function itinDiffDays(a, b){ return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); }
+// Puts dates in order: day first unless a row says otherwise, the year from
+// the rows that have one (or the details above the table), else the next
+// time that day comes.
+function itinResolveDates(found, hints, today){
+  let dmy = true;
+  const loose = found.filter(f=> f && f.loose);
+  if(loose.some(f=> f.b > 12 && f.a <= 12)) dmy = false;
+  if(loose.some(f=> f.a > 12)) dmy = true;
+  else if(loose.length && !loose.some(f=> f.b > 12)){
+    // Either way could be right: the reading whose days follow each other.
+    const span = flip=> { const ks = loose.map(f=> f.y && itinValid(f.y, flip ? f.a : f.b, flip ? f.b : f.a) ? itinKey(f.y, flip ? f.a : f.b, flip ? f.b : f.a) : null); if(ks.some(k=> !k)) return Infinity; let s = 0; for(let i = 1; i < ks.length; i++){ const d = itinDiffDays(ks[i - 1], ks[i]); s += d < 0 ? 1e4 : d; } return s; };
+    if(span(true) < span(false)) dmy = false;
+  }
+  const year = (found.find(f=> f && f.y) || hints.find(f=> f && f.y) || {}).y || null;
+  const now = today instanceof Date ? today : new Date();
+  return found.map(f=>{
+    if(!f) return null;
+    const d = f.fixed || dmy ? f.a : f.b, m = f.fixed || dmy ? f.b : f.a;
+    let y = f.y || year;
+    if(!y){
+      y = now.getUTCFullYear();
+      if(Date.UTC(y, m - 1, d) < now.getTime() - 60 * 864e5) y++;
+    }
+    return itinValid(y, m, d) ? itinKey(y, m, d) : null;
+  });
+}
+
+/* ---- Privacy: the lines that are never read ---- */
+const ITIN_ID_WORDS = [
+  'name', 'full name', 'names?', 'surname', 'given names?', 'first name', 'last name', 'family name', 'applicant(?: name)?', 'travel+er(?: name)?', 'passenger(?: name)?',
+  'date of birth', 'birth ?date', 'd\\.?o\\.?b\\.?', 'born', 'place of birth', 'nationality', 'citizenship', 'sex', 'gender',
+  'passport(?: (?:no\\.?|number|id|#))?', 'id(?: (?:card|no\\.?|number))?', 'identity card(?: (?:no\\.?|number))?', 'national id(?: (?:no\\.?|number))?',
+  'alien registration(?: card)?(?: (?:no\\.?|number))?', 'arc(?: (?:no\\.?|number))?', 'residence (?:card|permit)(?: (?:no\\.?|number))?', 'resident registration(?: (?:no\\.?|number))?', 'registration (?:no\\.?|number)',
+  'visa(?: (?:no\\.?|number|type|grant))?', 'phone(?: (?:no\\.?|number))?', 'tel\\.?', 'telephone', 'mobile(?: (?:phone|no\\.?|number))?', 'cell(?: ?phone)?', 'e-?mail(?: address)?', 'home address', 'permanent address', 'address in korea',
+  '이름', '성 ?명', '영문 ?(?:이름|성명)', '생년월일', '출생일', '국적', '성별', '여권(?: ?번호)?', '외국인 ?등록(?: ?증)?(?: ?번호)?', '주민 ?등록 ?번호', '등록 ?번호', '비자(?: ?번호)?', '사증(?: ?번호)?', '체류 ?자격', '전화(?: ?번호)?', '휴대(?: ?전화|폰)(?: ?번호)?', '연락처', '이메일',
+  '氏名', 'お?名前', '生年月日', '国籍', '性別', '旅券(?:番号)?', 'パスポート(?:番号)?', '在留カード(?:番号)?', '外国人登録(?:番号|証)?', '査証', 'ビザ', '電話(?:番号)?', '携帯(?:電話)?(?:番号)?', '(?:e|E)?メール(?:アドレス)?',
+  '姓名', '名字', '出生(?:日期|年月日)', '國籍', '性别', '护照(?:号码|号)?', '護照(?:號碼|號)?', '身份证(?:号码|号)?', '身分證(?:字號|號碼)?', '居留证(?:号码)?', '居留證(?:號碼)?', '外国人登记(?:证)?', '外國人登記(?:證)?', '签证(?:号码)?', '簽證(?:號碼)?', '电话(?:号码)?', '電話(?:號碼)?', '手机(?:号码)?', '手機(?:號碼)?', '邮箱', '电子邮件', '電子郵件', '電郵',
+  'h[oọ](?: v[aà])? t[eê]n', 't[eê]n', 'ng[aà]y sinh', 'n[oơ]i sinh', 'qu[oố]c t[iị]ch', 'gi[oớ]i t[ií]nh', '(?:s[oố] )?h[oộ] chi[eế]u', 'cmnd', 'cccd', 's[oố] c[aă]n c[uư][oớ]c', 'th[eẻ] (?:c[uư] tr[uú]|t[aạ]m tr[uú])', 'th[iị] th[uự]c', '(?:s[oố] )?[dđ]i[eệ]n tho[aạ]i', 'sđt',
+  'nom(?: complet| de famille)?', 'pr[eé]noms?', 'date de naissance', 'n[eé]e? le', 'lieu de naissance', 'nationalit[eé]', 'sexe', 'passeport', 'n[°ºo]\\.? (?:de )?passeport', 'num[eé]ro de passeport', "carte d'identit[eé]", 'titre de s[eé]jour', 'carte de (?:s[eé]jour|r[eé]sident)', 't[eé]l[eé]phone', 't[eé]l\\.?', 'portable', 'courriel', 'adresse e-?mail',
+  'vorname', 'nachname', 'familienname', 'geburtsdatum', 'geboren(?: am)?', 'geburtsort', 'staatsangeh[oö]rigkeit', 'nationalit[aä]t', 'geschlecht', '(?:reise)?pass(?:nummer|-?nr\\.?)?', '(?:personal)?ausweis(?:nummer|-?nr\\.?)?', 'aufenthalts(?:titel|erlaubnis|karte)', 'visum', 'telefon(?:nummer)?', 'handy(?:nummer)?', 'e-?mail-adresse',
+  'nombre(?: completo)?', 'apellidos?', 'fecha de nacimiento', 'lugar de nacimiento', 'nacionalidad', 'sexo', 'pasaporte', 'n[°ºo]\\.? (?:de )?pasaporte', 'n[uú]mero de pasaporte', 'dni', 'nie', 'tie', 'tarjeta de residencia', 'permiso de residencia', 'visado', 'tel[eé]fono', 'm[oó]vil', 'celular', 'correo(?: electr[oó]nico)?',
+  'nama(?: lengkap)?', 'tempat(?:,|\\/)? ?tanggal lahir', 'tanggal lahir', 'tempat lahir', 'kewarganegaraan', 'jenis kelamin', '(?:nomor |no\\.? )?paspor', 'nik', '(?:no\\.? )?ktp', 'kitas', 'kitap', 'izin tinggal', 'telepon', 'telp\\.?', 'no\\.? hp', 'surel',
+  'tarikh lahir', 'warganegara', 'jantina', '(?:no\\.? |nombor )?pasport', 'kad pengenalan', 'no\\.? kp', 'mykad', 'ic', 'pas', 'no\\.? telefon', 'e-?mel', 'emel',
+];
+const ITIN_ID_LINE = new RegExp('^\\s*(?:[-*\\u2022]\\s*)?(?:' + ITIN_ID_WORDS.join('|') + ')\\s*(?:[:\\uff1a]|\\t|$)', 'i');
+const ITIN_ID_ALONE = new RegExp('^\\s*(?:[-*\\u2022]\\s*)?(?:' + ITIN_ID_WORDS.join('|') + ')\\s*[:\\uff1a]?\\s*$', 'i');
+const ITIN_GREETING = /^\s*(?:to whom it may concern|dear\b|to the (?:consul|embassy|visa officer|immigration officer)|관계자|담당자\s*(?:님|귀하)|ご担当者様|関係者各位|拝啓|致相关|敬[启啟]者|致有关|k[ií]nh g[uử]i|th[aâ]n g[uử]i|[aà] qui de droit|madame,? monsieur|sehr geehrte|a quien (?:corresponda|pueda interesar|le interese)|estimad[oa]s?\b|kepada yang? (?:terhormat|yth|berkenaan)|dengan hormat|tuan\s*\/\s*puan)/i;
+const ITIN_SIGNOFF = /^\s*(?:sincerely|yours (?:sincerely|faithfully|truly)|(?:best|kind|warm) regards|regards,|respectfully|cordialement|bien [aà] vous|mit freundlichen gr[uü](?:ß|ss)en|freundliche gr[uü](?:ß|ss)e|atentamente|saludos cordiales|hormat (?:saya|kami)|salam hormat|yang benar|감사합니다|드림$|올림$|敬具|此致|谨上|謹上|tr[aâ]n tr[oọ]ng)/i;
+const itinIsMail = s=> /^\s*[\w.+-]+@[\w-]+(?:\.[\w-]+)+\s*$/.test(s);
+const itinIsPhone = s=> /^\s*\+?\d[\d\s().\-]{7,}\d\s*$/.test(s) && !itinDateAt(s.trim());
+// Takes the personal lines, the letter and the sign-off out of a list of
+// lines. left counts what went, for the preview.
+function itinPrivacy(lines, left, inTable, mark){
+  const out = [];
+  let skip = 0, letter = false, prose = 0, sign = 0;
+  for(let i = 0; i < lines.length; i++){
+    const raw = lines[i], s = String(raw).replace(/\t+/g, '\t').trim();
+    const cell0 = s.split('\t')[0];
+    if(skip && s){ skip--; left.id++; if(mark) out.push('\u0001'); continue; }
+    if(sign){
+      if(!s){ continue; }
+      if(s.length <= 60 && !itinDateAt(s)){ sign--; left.id++; continue; }
+      sign = 0;
+    }
+    if(ITIN_ID_LINE.test(cell0) || itinIsMail(cell0) || itinIsPhone(cell0)){
+      left.id++;
+      // A label with its value on the next line ("Name:" over "Jane Doe").
+      if(ITIN_ID_ALONE.test(s)) skip = 1;
+      if(mark) out.push('\u0001');
+      continue;
+    }
+    // A personal detail in one cell of a pasted table row: that cell only.
+    if(s.includes('\t')){
+      const cells = String(raw).split('\t');
+      const bad = cells.map(c=> ITIN_ID_LINE.test(c.trim()) || itinIsMail(c) || itinIsPhone(c));
+      if(bad.some(Boolean)){ left.id += bad.filter(Boolean).length; out.push(cells.map((c, k)=> bad[k] ? '' : c).join('\t')); continue; }
+    }
+    if(!inTable && ITIN_GREETING.test(s)){ letter = true; left.letter = true; prose = 0; continue; }
+    if(!inTable && ITIN_SIGNOFF.test(s)){ sign = 4; left.letter = true; continue; }
+    if(letter){
+      // The letter goes on until a list, a short "Label: value" line, the
+      // table, a date or a blank line after some of it.
+      const stop = (!s && prose) || /^[-*\u2022\u25aa\u25cf\uf0b7]/.test(s) || /^[^\s:]{1,20}(?: [^\s:]{1,20}){0,2}\s*:\s*\S/.test(s) && s.length < 160 || s.includes('\t') || itinDateAt(s) || itinHeadRoles(s.split(/\t| {2,}/)).n >= 2 || itinHeadRoles(s.split(' ')).n >= 3;
+      if(!stop){ if(s) prose++; continue; }
+      letter = false;
+    }
+    out.push(raw);
+  }
+  return out;
+}
+
+/* ---- Columns ---- */
+const ITIN_HEAD = [
+  ['date', /^(?:date|dates|day|days|when|datum|tag|fecha|d[ií]a|jour|ng[aà]y|tanggal|hari|tarikh|날짜|일자|일시|日付|日期|日程日|月日)$/i],
+  ['act', /^(?:activit(?:y|ies)|itinerary|plan|plans|schedule|program(?:me)?|agenda|details|description|aktivit[aä]t(?:en)?|programm|reiseplan|actividad(?:es)?|itinerario|programa|activit[eé]s?|itin[eé]raire|programme|ho[aạ]t [dđ][oộ]ng|l[iị]ch tr[iì]nh|kegiatan|aktivitas|jadwal|rencana|aktiviti|jadual|일정|활동|계획|스케줄|行程|活動|活动|予定|スケジュール|日程|安排)$/i],
+  ['trans', /^(?:transport(?:ation)?|travel|getting there|transfer|transportmittel|verkehrsmittel|anreise|transporte|desplazamiento|moyen de transport|ph[uư][oơ]ng ti[eệ]n|di chuy[eể]n|transportasi|pengangkutan|교통(?:편|수단)?|이동(?:수단)?|交通(?:手段)?|移動(?:手段)?)$/i],
+  ['acc', /^(?:accommodation|accomodation|lodging|hotel|hotels|stay|stays|overnight|where to stay|unterkunft|[uü]bernachtung|hotel\/unterkunft|alojamiento|hospedaje|h[eé]bergement|logement|nuit|ch[oỗ] [oở]|kh[aá]ch s[aạ]n|l[uư]u tr[uú]|akomodasi|penginapan|penginapan\/hotel|tempat menginap|숙소|숙박|호텔|宿泊(?:先)?|ホテル|住宿|酒店|住宿地点)$/i],
+  ['title', /^(?:route|location|locations|city|cities|place|places|where|destination|region|area|ort|ruta|lugar|ciudad|lieu|ville|[dđ]i[aạ] [dđ]i[eể]m|th[aà]nh ph[oố]|lokasi|kota|tempat|bandar|지역|장소|도시|경로|場所|都市|ルート|地点|城市|路线)$/i],
+];
+// Which column each header cell is, and how many it knew.
+function itinHeadRoles(cells){
+  let n = 0;
+  const roles = cells.map(c=>{
+    const w = String(c || '').replace(/[*:\uff1a]+$/, '').replace(/\s+/g, ' ').trim();
+    const hit = ITIN_HEAD.find(([, re])=> re.test(w));
+    if(hit) n++;
+    return hit ? hit[0] : w ? 'note' : null;
+  });
+  return { roles, n };
+}
+
+/* ---- One day's cells into entries, flights, notes ---- */
+const ITIN_BULLET = /^(?:[-*\u2022\u2023\u25aa\u25ab\u25cf\u25e6\u2043\u2219\u00b7\u2013\u2014\uf0b7\uf0a7\u2192>o\u00a7](?=\s|$)|\d{1,2}[.)](?=\s))\s*/;
+// A clock time at the start: "18:00:", "7 pm", "18.30 -", "오후 6시", "18h30".
+const ITIN_TIME = /^(?:(오전|오후|午前|午後|上午|下午)\s*)?(\d{1,2})(?:\s*[:h\uff1a]\s*(\d{2})|\.(\d{2})(?=[\s:\-\u2013])|\s*(?:시|時|点|點)(?:\s*(\d{1,2})\s*분?)?)?\s*(am|pm|a\.m\.|p\.m\.)?(?:\s*(?:[-\u2013\u2014~]|to|bis|à|a|đến)\s*(\d{1,2})(?:\s*[:h.\uff1a]\s*(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?)?(?=[\s:\uff1a\-\u2013\u2014(),.]|$)/i;
+function itinClock(h, m, ap, pre){
+  h = +h; m = +(m || 0);
+  const pm = /^p|오후|午後|下午/i.test(ap || '') || /오후|午後|下午/.test(pre || '');
+  const am = /^a|오전|午前|上午/i.test(ap || '') || /오전|午前|上午/.test(pre || '');
+  if(pm && h < 12) h += 12;
+  if(am && h === 12) h = 0;
+  return h <= 23 && m <= 59 ? String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') : null;
+}
+function itinTimeAt(s){
+  const m = s.match(ITIN_TIME);
+  if(!m) return null;
+  // A bare number is a time only with am/pm or 시/時 ("2 hours" is not).
+  if(m[3] == null && m[4] == null && !m[6] && !/[시時点點]/.test(m[0])) return null;
+  const start = itinClock(m[2], m[3] || m[4] || m[5], m[6], m[1]);
+  if(!start) return null;
+  const end = m[7] ? itinClock(m[7], m[8], m[9] || m[6], m[1]) : null;
+  return { start, end, len: m[0].length };
+}
+// A cell's lines as written: in a PDF the lines of a sentence are joined
+// again (a new item starts at a bullet, a time, or after a full stop).
+function itinLogical(lines, wrapped){
+  const out = [];
+  let open = false;
+  lines.forEach(raw=>{
+    let s = String(raw).replace(/\s+/g, ' ').trim();
+    if(!s) return;
+    const b = s.match(ITIN_BULLET);
+    if(b && b[0].trim() === s.trim()){ open = true; return; }
+    if(b){ s = s.slice(b[0].length).trim(); }
+    const last = out[out.length - 1];
+    const fresh = !wrapped || !last || open || !!b || !!itinTimeAt(s)
+      || (/[.!?\u3002\uff01\uff1f:\uff1a]$/.test(last) && !/^[a-z\u00df-\u00ff(]/.test(s));
+    if(fresh) out.push(s); else out[out.length - 1] = last + ' ' + s;
+    open = false;
+  });
+  return out;
+}
+const ITIN_KINDS = [
+  ['museum', /museum|kunstmuseum|gallery|galleri|mus[eé]e|박물관|미술관|美術館|博物館|博物馆/i],
+  ['cafe', /\b(?:coffee|caf[eé]|kaffe)\b|카페|커피|カフェ|咖啡/i],
+  ['food', /\b(?:dinner|lunch|breakfast|brunch|restaurant|meal)\b|식사|저녁|점심|아침|ランチ|夕食|晚餐|午餐/i],
+  ['park', /\b(?:fjord|beach|woodland|forest|park|garden|hike|hiking|lake)\b|공원|해변|등산|公園|公园/i],
+  ['shop', /\b(?:shopping|market|mall)\b|시장|쇼핑|市場|市场/i],
+];
+function itinKind(text){ const hit = ITIN_KINDS.find(([, re])=> re.test(text)); return hit ? hit[0] : null; }
+// One line into an entry: its time, a short title, and the whole line as
+// its note when the title had to leave some of it out.
+function itinEntry(s){
+  const tm = itinTimeAt(s);
+  let rest = (tm ? s.slice(tm.len) : s).replace(/^\s*[:\uff1a\-\u2013\u2014|,]\s*/, '').trim();
+  const words = rest;
+  rest = rest.replace(/^\([^)]{1,30}\)\s*[:\uff1a\-\u2013]?\s*/, '');
+  const first = rest.match(/^.*?[.!?\u3002\uff01\uff1f](?=\s|$)/);
+  let title = (first ? first[0] : rest).replace(/[.\u3002:\uff1a]$/, '').trim();
+  if(title.length > 70){
+    const cut = title.replace(/\s*\([^)]{12,}\)$/, '');
+    if(cut.length >= 12) title = cut;
+  }
+  if(title.length > 140){ const sp = title.lastIndexOf(' ', 140); title = title.slice(0, sp > 60 ? sp : 140); }
+  if(!title) return null;
+  const full = words.replace(/[.\u3002:\uff1a]$/, '');
+  return { time: tm ? tm.start : null, end: tm ? tm.end : null, title, note: full !== title ? words : null };
+}
+const ITIN_FLIGHTISH = /\b(?:flight|flights|fly|flying|airline|airways|air lines|flug|vol|vuelo|penerbangan|chuy[eế]n bay)\b|항공|비행|탑승|便|航班|\b[A-Z][A-Z0-9]\s?\d{2,4}\b/i;
+const ITIN_ARRIVE = /\b(?:arriv\w*|land\w*|ankunft|ankommen|llegada|llega\w*|tiba|sampai|đến)\b|도착|到着|到达|抵达|抵達/i;
+const ITIN_FLIGHT_STOP = /^(?:flight|flights|direct|non-?stop|on|the|with|by|number|no\.?|nr\.?|via|and|from|to|depart\w*|arriv\w*)$/i;
+// The airline's name just before a flight number ("Etihad Airways EY823").
+function itinAirline(line, num){
+  const at = line.indexOf(num);
+  if(at < 0) return '';
+  const words = line.slice(0, at).trim().split(/\s+/);
+  const got = [];
+  let skipped = false;
+  for(let i = words.length - 1; i >= 0 && got.length < 3; i--){
+    const w = words[i].replace(/[,:;]$/, '');
+    if(!got.length && !skipped && /^(?:flight|flug|vol|vuelo)$/i.test(w)){ skipped = true; continue; }
+    if(w !== words[i] || !/^[A-Z][\w&'.-]*$/.test(w) || ITIN_FLIGHT_STOP.test(w)) break;
+    got.unshift(w);
+  }
+  return got.join(' ');
+}
+function itinAirportLabel(bk, code){
+  if(!code) return null;
+  let city = '';
+  try { city = bk && bk.cityOf ? bk.cityOf(code) : ''; } catch(e){}
+  return city ? city + ' (' + code + ')' : code;
+}
+// The flights of a day, read by the booking reader from the day's lines.
+// Lines that are about a flight are taken into its note.
+function itinFlights(day, lines, ctx){
+  const bk = ctx.bk;
+  if(!bk || !lines.some(l=> ITIN_FLIGHTISH.test(l.text))) return [];
+  let r = null;
+  try { r = bk.read(day + '\n' + lines.map(l=> l.text).join('\n'), ctx.today); } catch(e){ r = null; }
+  const got = (r && r.flights || []).filter(f=> f && f.flight_number);
+  const out = [];
+  const used = new Set();
+  got.forEach(f0=>{
+    let f = f0;
+    if(out.some(o=> o.nums.includes(f.flight_number))) return;
+    const all = lines.map(l=> l.text).join('\n');
+    // "EY823/EY177": one flight with both numbers when the second leg has no
+    // times of its own.
+    const esc = f.flight_number.replace(/^([A-Z0-9]{2})/, '$1\\s?');
+    const pair = all.match(new RegExp('\\b' + esc + '\\s*\\/\\s*((?:[A-Z][A-Z0-9]|[A-Z0-9][A-Z])\\s?)?(\\d{1,4})\\b'));
+    const nums = [f.flight_number];
+    if(pair){
+      const second = (pair[1] ? pair[1].replace(/\s/g, '') : f.flight_number.slice(0, 2)) + pair[2];
+      if(!got.some(g=> g.flight_number === second)) nums.push(second);
+    }
+    let airline = '';
+    lines.forEach(l=>{ if(!airline){ const n = l.text.match(new RegExp('\\b' + esc)); if(n) airline = itinAirline(l.text, n[0]); } });
+    const numRe = n=> new RegExp('\\b' + n.replace(/^([A-Z0-9]{2})/, '$1\\s?') + '\\b');
+    // The time that opens the line naming the flight is its departure (the
+    // reader can take another time of the day, "arrive by 10:00").
+    const own = lines.find(l=> l.time && nums.some(n=> numRe(n).test(l.text)));
+    if(own && own.time !== f.departure_time && own.time !== f.arrival_time) f = Object.assign({}, f, { departure_time: own.time });
+    const fromCity = itinAirportLabel(bk, f.from), toCity = itinAirportLabel(bk, f.to);
+    const cityWord = lbl=> lbl && lbl.includes('(') ? lbl.replace(/\s*\(.*$/, '') : '';
+    const mentions = (s, code, lbl)=> !!code && (new RegExp('\\b' + code + '\\b').test(s) || (!!cityWord(lbl) && s.toLowerCase().includes(cityWord(lbl).toLowerCase())));
+    const note = [];
+    lines.forEach((l, i)=>{
+      if(used.has(i)) return;
+      const s = l.text;
+      const numHit = nums.some(n=> numRe(n).test(s));
+      const dep = l.time && l.time === f.departure_time && (ITIN_FLIGHTISH.test(s) || mentions(s, f.from, fromCity));
+      const arr = l.time && f.arrival_time && l.time === f.arrival_time && (ITIN_ARRIVE.test(s) || mentions(s, f.to, toCity));
+      if(numHit || dep || arr || /^(?:flight (?:no\.?|number)|flug(?:nummer|-?nr)|num[eé]ro de vol|n[uú]mero de vuelo|편명|항공편|便名|航班号)/i.test(s)){
+        used.add(i); note.push(l.raw);
+      }
+    });
+    out.push({ f, nums, airline, fromCity, toCity, note, used });
+  });
+  return out;
+}
+
+/* ---- The common part: rows of cells into a plan ---- */
+const ITIN_SAME = /^(?:as above|same(?: as (?:above|before|the (?:day|night) before|previous(?: (?:day|night))?))?|ditto|do\.?|idem|"|\u3003|\u201d|\u201c|wie oben|wie vorher|dito|igual(?: que (?:arriba|antes))?|lo mismo|comme (?:ci-dessus|avant|la veille)|m[eê]me (?:endroit|h[oô]tel)|nh[uư] tr[eê]n|seperti di atas|sama(?: seperti (?:di atas|sebelumnya))?|위와 (?:같음|동일)|상동|동일|上記(?:と同じ)?|同上|同前)\.?$/i;
+const ITIN_NO_STAY = /\bin[- ]flight\b|\bon (?:the|board the) (?:plane|flight)\b|\bovernight (?:flight|train|bus|ferry)\b|^transit\b|\btransit at\b|^(?:none|n\/a|nil|-|\u2013|\u2014|x)\.?$|im flugzeug|en vol|en tr[aá]nsito|en el avi[oó]n|di pesawat|dalam penerbangan|tr[eê]n m[aá]y bay|기내|機内|机上|機上/i;
+const ITIN_OUTSIDE = /\bnot (?:part of|included in|covered by)\b|\boutside (?:of )?(?:this|the) (?:trip|itinerary|stay)|\bonward stay\b|nicht teil|ne fait pas partie|no (?:forma|es) parte|bukan bagian|tidak termasuk|kh[oô]ng thu[oộ]c|포함되지 않|별도|含まれない|不包括|不含/i;
+const ITIN_ADDR = s=> /\d/.test(s) && (/,/.test(s) || /\b\d{4,6}\b/.test(s) || /\d+\s*(?:번길|로|길|동|丁目|号|號)/.test(s));
+// Each row's accommodation as one of: same (carries on), none, empty, or a
+// named stay ({ name, address, rest }).
+function itinStayOf(lines, wrapped){
+  const ls = lines.map(s=> String(s).replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if(!ls.length) return { k: 'empty' };
+  const all = ls.join(' ');
+  if(ITIN_SAME.test(all)) return { k: 'same' };
+  if(ITIN_NO_STAY.test(all) || ITIN_OUTSIDE.test(all)) return { k: 'none', text: wrapped ? all : ls.join('\n') };
+  let at = ls.findIndex((s, i)=> i > 0 && ITIN_ADDR(s));
+  if(at < 0) at = ls.length;
+  const name = (wrapped ? ls.slice(0, at).join(' ') : ls[0]).replace(/[.,;]$/, '');
+  const address = at < ls.length ? ls.slice(at).join(wrapped ? ' ' : ', ') : null;
+  const rest = wrapped ? null : ls.slice(1, at).join('\n') || null;
+  return { k: 'stay', name: name.slice(0, 200), address: address ? address.slice(0, 200) : null, rest };
+}
+const itinNorm = s=> String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// src: { pre: [lines], rows: [{ date: [lines], act, trans, acc, title, note }],
+// wrapped (PDF lines), left: { id, letter } }. ctx: { bk, today }.
+function itinPlan(src, ctx){
+  ctx = ctx || {};
+  const rows = src.rows.map(r=>{
+    const lines = (r.date || []).map(s=> String(s).trim()).filter(Boolean);
+    let at = null, idx = -1;
+    for(let i = 0; i < lines.length && !at; i++){ at = itinDateAt(lines[i]); if(at) idx = i; }
+    const dn = at ? null : lines.length ? itinDayNumAt(lines[0]) : null;
+    const title = [];
+    lines.forEach((s, i)=>{
+      if(i === idx || (!at && i === 0 && dn != null)){
+        s = i === idx ? s.slice(at.len) : s.replace(/^\S+\s*\d+\s*/, '');
+        s = s.replace(/^\s*\((?:[^)]{1,12})\)\s*/, '').replace(/^[\s,:;|\-\u2013\u2014]+/, '');
+      }
+      s = s.trim();
+      if(s) title.push(s);
+    });
+    return { r, at, dn, title: title.concat((r.title || []).map(s=> String(s).trim()).filter(Boolean)) };
+  }).filter(x=> x.at || x.dn != null);
+  if(!rows.length) return null;
+  // Dates, or "Day 1, Day 2" counted from today when nothing has a date.
+  const hints = [];
+  (src.pre || []).forEach(s=>{ const re = /\d{1,4}[.\/\-]\d{1,2}[.\/\-]\d{1,4}|\d{1,2}\s+[A-Za-z]{3,10}\s+\d{4}/g; let m; while((m = re.exec(s))){ const d = itinDateAt(m[0]); if(d) hints.push(d); } });
+  let relative = false, days;
+  if(rows.some(x=> x.at)){
+    days = itinResolveDates(rows.map(x=> x.at), hints, ctx.today);
+  } else {
+    relative = true;
+    const base = (ctx.today instanceof Date ? ctx.today : new Date()).toISOString().slice(0, 10);
+    const first = Math.min(...rows.map(x=> x.dn));
+    days = rows.map(x=> itinAddDays(base, x.dn - first));
+  }
+  // Rows of the same day become one.
+  const byDay = new Map();
+  rows.forEach((x, i)=>{
+    const day = days[i];
+    if(!day) return;
+    if(!byDay.has(day)) byDay.set(day, { day, title: [], act: [], trans: [], acc: [], note: [] });
+    const d = byDay.get(day);
+    d.title.push(...x.title);
+    ['act', 'trans', 'acc', 'note'].forEach(k=> d[k].push(...(x.r[k] || [])));
+  });
+  const list = [...byDay.values()].sort((a, b)=> a.day.localeCompare(b.day));
+  if(!list.length) return null;
+  const wrapped = !!src.wrapped;
+  const stops = [], books = [];
+  // Every day's entries, with its flights read first.
+  const dayInfo = list.map(d=>{
+    const act = itinLogical(d.act, wrapped).map(raw=>{ const e = itinEntry(raw); return e ? Object.assign(e, { raw, text: raw }) : null; }).filter(Boolean);
+    const trans = itinLogical(d.trans, wrapped).map(raw=> ({ raw, text: raw, time: (itinTimeAt(raw) || {}).start || null }));
+    const lines = act.map(e=> ({ raw: e.raw, text: e.raw, time: e.time })).concat(trans);
+    const flights = itinFlights(d.day, lines, ctx);
+    const taken = new Set();
+    flights.forEach(fl=> fl.used.forEach(i=> taken.add(i)));
+    return { d, act, trans, flights, taken, stay: itinStayOf(d.acc, wrapped) };
+  });
+  dayInfo.forEach((info, k)=>{
+    const { d, act, trans, flights, taken } = info;
+    let order = 0;
+    const dayStops = [];
+    const add = (row)=>{ order++; dayStops.push(Object.assign({ day: d.day, sort_order: order, link: null, place_id: null, lat: null, lng: null, coords_at: null, duration_min: null }, row)); };
+    flights.forEach(fl=>{
+      const f = fl.f;
+      const dep = f.departure_time || null, arr = f.arrival_time || null;
+      let endDay = f.flight_date || d.day, endTime = arr;
+      if(dep && arr && arr < dep) endDay = itinAddDays(endDay, 1);
+      if(!arr){
+        // Its landing written on the next day ("06:25: Arrive at ... (CPH)").
+        const next = dayInfo[k + 1];
+        if(next && next.d.day === itinAddDays(d.day, 1)){
+          const city = fl.toCity && fl.toCity.includes('(') ? fl.toCity.replace(/\s*\(.*$/, '').toLowerCase() : '';
+          const hit = next.act.find(e=> e.time && ITIN_ARRIVE.test(e.raw) && f.to && (new RegExp('\\b' + f.to + '\\b').test(e.raw) || (city && e.raw.toLowerCase().includes(city))));
+          if(hit){ endDay = next.d.day; endTime = hit.time; hit.absorbed = true; fl.note.push(hit.raw); }
+        }
+      }
+      books.push({ kind: 'flight', title: ((fl.airline ? fl.airline + ' ' : '') + fl.nums.join('/')).slice(0, 200), code: null,
+        starts_at: (f.flight_date || d.day) + 'T' + (dep || '00:00') + ':00', ends_at: endTime ? endDay + 'T' + endTime + ':00' : null,
+        from_text: fl.fromCity, to_text: fl.toCity, note: fl.note.join('\n').slice(0, 4000) || null,
+        place_id: null, lat: null, lng: null, coords_at: null });
+    });
+    // The day's note: the transport cell (less what a flight took) and an
+    // accommodation cell that is no stay.
+    const tx = [];
+    trans.forEach((l, i)=>{ if(!taken.has(act.length + i)) tx.push(l.raw); });
+    const noteLines = tx.slice();
+    if(info.stay.k === 'none') noteLines.push(info.stay.text);
+    noteLines.push(...d.note.map(s=> String(s).trim()).filter(Boolean));
+    const title = d.title.join(' ').replace(/\s+/g, ' ').trim();
+    const routeLike = /\s(?:[-\u2013\u2014>\u2192]|to)\s/.test(title);
+    if(title) add({ title: title.slice(0, 200), start_time: null, kind: routeLike ? 'transport' : null, note: noteLines.join('\n').slice(0, 4000) || null });
+    let noteDone = !!title;
+    act.forEach((e, i)=>{
+      if(taken.has(i) || e.absorbed) return;
+      add({ title: e.title, start_time: e.time ? e.time + ':00' : null, kind: itinKind(e.title),
+        duration_min: e.time && e.end && e.end > e.time ? (+e.end.slice(0, 2) * 60 + +e.end.slice(3)) - (+e.time.slice(0, 2) * 60 + +e.time.slice(3)) : null,
+        note: [e.note, !noteDone ? noteLines.join('\n') : null].filter(Boolean).join('\n').slice(0, 4000) || null });
+      noteDone = true;
+    });
+    if(!noteDone && noteLines.length) add({ title: noteLines[0].slice(0, 200), start_time: null, kind: 'transport', note: noteLines.length > 1 ? noteLines.join('\n').slice(0, 4000) : null });
+    stops.push(...dayStops);
+  });
+  // Stays over the nights they cover.
+  let cur = null;
+  const closeStay = ()=>{ if(cur){ books.push({ kind: 'stay', title: cur.name, code: null, starts_at: cur.from + 'T00:00:00', ends_at: itinAddDays(cur.last, 1) + 'T00:00:00', from_text: null, to_text: cur.address, note: cur.rest, place_id: null, lat: null, lng: null, coords_at: null }); cur = null; } };
+  dayInfo.forEach((info, k)=>{
+    const st = info.stay, day = info.d.day;
+    if(st.k === 'same'){ if(cur) cur.last = day; return; }
+    if(st.k === 'empty'){
+      // An empty cell carries on only into a later "As above" or the same name.
+      if(!cur) return;
+      const later = dayInfo.slice(k + 1).find(x=> x.stay.k !== 'empty');
+      if(later && (later.stay.k === 'same' || (later.stay.k === 'stay' && itinNorm(later.stay.name) === itinNorm(cur.name)))) cur.last = day;
+      else closeStay();
+      return;
+    }
+    if(st.k === 'none'){ closeStay(); return; }
+    if(cur && itinNorm(st.name) === itinNorm(cur.name)){ cur.last = day; if(!cur.address && st.address) cur.address = st.address; return; }
+    closeStay();
+    cur = { name: st.name, address: st.address, rest: st.rest, from: day, last: day };
+  });
+  closeStay();
+  // The name and destination from the lines above the table.
+  let name = null, destination = null;
+  const pre = (src.pre || []).map(s=> String(s).replace(/\t/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  pre.forEach(s=>{
+    const m = s.replace(ITIN_BULLET, '').match(/^(?:destinations?|where|reiseziel|ziel|destino|lieu|[dđ]i[eể]m [dđ][eế]n|tujuan|destinasi|목적지|여행지|目的地)\s*[:\uff1a]\s*(.+)$/i);
+    if(m && !destination) destination = m[1].replace(/\s*\([^)]*\)/g, '').replace(/\s+,/g, ',').replace(/\s+/g, ' ').trim().slice(0, 200) || null;
+  });
+  const titleLine = pre.find(s=> s.length >= 3 && s.length <= 80 && !/[:\uff1a]/.test(s) && !ITIN_BULLET.test(s) && !itinDateAt(s) && /\p{L}/u.test(s));
+  if(titleLine){
+    name = titleLine;
+    // A title in capitals reads better in title case.
+    if(name === name.toUpperCase() && /\p{Lu}/u.test(name)) name = name.toLowerCase().replace(/(^|[\s\-\u2013(])(\p{L})/gu, (a, b, c)=> b + c.toUpperCase());
+    name = name.slice(0, 200);
+  }
+  const first = list[0].day, last = list[list.length - 1].day;
+  return {
+    key: null, isTrip: true, stops, books, name, relative,
+    currency: 'KRW',
+    trip: { date_start: first, date_end: last, time_zone: null, destination, dest_place_id: null, dest_lat: null, dest_lng: null, dest_coords_at: null },
+    days: list.map(d=> ({ day: d.day, title: d.title.join(' ').replace(/\s+/g, ' ').trim() || null })),
+    left: { id: src.left ? src.left.id : 0, letter: !!(src.left && src.left.letter) },
+  };
+}
+
+/* ---- Text: pasted from Word (tabs) or from a PDF (lines) ---- */
+function itinClean(text){
+  return String(text || '').replace(/\r\n?/g, '\n').replace(/[\u000b\u2028\u2029\f]/g, '\n').replace(/[\u00a0\u2007\u2009\u202f]/g, ' ').replace(/[\u200b-\u200d\ufeff]/g, '').slice(0, 400000);
+}
+const ITIN_ROW_GLYPH = /^[-*\u2022\u25aa\u25cf\u25e6\u2013\uf0b7\uf0a7o\u00a7]$/;
+function itinFromText(text, ctx){
+  const left = { id: 0, letter: false };
+  const lines = itinPrivacy(itinClean(text).split('\n'), left, false, true);
+  const tabbed = lines.filter(s=> s.includes('\t')).length >= 2;
+  const plan = tabbed ? itinTabRows(lines, left, ctx) : itinLineRows(lines, left, ctx);
+  return plan;
+}
+// Word's copy of a table: cells split by tabs, a cell's lines by line
+// breaks, so a row ends where the next starts with a date in the first
+// column once the row before has all its cells.
+function itinTabRows(lines, left, ctx){
+  lines = lines.filter(s=> s !== '\u0001');
+  let hi = -1, head = null;
+  for(let i = 0; i < lines.length && hi < 0; i++){
+    if(!lines[i].includes('\t')) continue;
+    const h = itinHeadRoles(lines[i].split('\t'));
+    if(h.n >= 2){ hi = i; head = h.roles; }
+  }
+  let start = hi + 1;
+  if(hi < 0){
+    start = lines.findIndex(s=> s.includes('\t') || itinDateAt(s.trim()));
+    if(start < 0) return null;
+    while(start > 0 && itinDateAt(lines[start - 1].trim()) && !lines[start - 1].includes('\t')) start--;
+  }
+  const pre = lines.slice(0, hi >= 0 ? hi : start);
+  const body = lines.slice(start);
+  const tabsIn = s=> (s.match(/\t/g) || []).length;
+  let n = head ? head.length : Math.max(2, ...body.map(s=> tabsIn(s.replace(/(^|\t)[-*\u2022\u25aa\u25cf\u2013\uf0b7]\t/g, '$1- ')) + 1));
+  const rows = [];
+  let cur = null, tabs = 0;
+  body.forEach(s=>{
+    const first = s.split('\t')[0].trim();
+    if(itinDateAt(first) || (itinDayNumAt(first) != null)){
+      if(!cur || tabs >= n - 1){ cur = []; rows.push(cur); tabs = 0; }
+    }
+    if(!cur){ return; }
+    cur.push(s);
+    tabs += tabsIn(s);
+  });
+  const roles = head || itinGuessRoles(rows.map(r=> itinTabCells(r.join('\n'), n)), n);
+  return itinPlan({ pre, rows: rows.map(r=> itinCellsToRow(itinTabCells(r.join('\n'), n), roles)), wrapped: false, left }, ctx);
+}
+function itinTabCells(text, n){
+  let cells = text.split('\t');
+  // A bulleted paragraph gives its bullet and a tab ("-\tChristmas Eve"):
+  // while there are too many cells, a lone bullet joins the one after it.
+  for(let i = 0; cells.length > n && i < cells.length - 1; i++){
+    const tail = cells[i].split('\n'), lastLine = tail[tail.length - 1].trim();
+    if(ITIN_ROW_GLYPH.test(lastLine) && cells[i + 1].trim()){
+      tail[tail.length - 1] = lastLine + ' ' + cells[i + 1].replace(/^\s+/, '');
+      cells.splice(i, 2, tail.join('\n'));
+      i--;
+    }
+  }
+  if(cells.length > n){ const extra = cells.splice(n - 1); cells.push(extra.join(' ')); }
+  while(cells.length < n) cells.push('');
+  return cells.map(c=> c.split('\n'));
+}
+// With no header: the date column is where dates are, then the activities
+// (the longest), transport and accommodation by their words.
+function itinGuessRoles(rows, n){
+  const roles = new Array(n).fill(null);
+  const score = (i, f)=> rows.reduce((s, r)=> s + (f(r[i] || []) ? 1 : 0), 0);
+  let dateCol = 0, best = -1;
+  for(let i = 0; i < n; i++){ const s = score(i, c=> c.length && itinDateAt(String(c[0]).trim())); if(s > best){ best = s; dateCol = i; } }
+  roles[dateCol] = 'date';
+  const rest = [...Array(n).keys()].filter(i=> i !== dateCol);
+  const accCol = rest.map(i=> [i, score(i, c=> ITIN_SAME.test(c.join(' ').trim()) || /\b(?:hotel|hostel|home of|airbnb|stay)\b|숙소|호텔/i.test(c.join(' ')))]).sort((a, b)=> b[1] - a[1])[0];
+  if(accCol && accCol[1] > 0) roles[accCol[0]] = 'acc';
+  const trCol = rest.filter(i=> !roles[i]).map(i=> [i, score(i, c=> ITIN_TRANS.test(c.join(' ').trim()))]).sort((a, b)=> b[1] - a[1])[0];
+  const len = i=> rows.reduce((s, r)=> s + (r[i] || []).join(' ').length, 0);
+  const actCol = rest.filter(i=> !roles[i]).sort((a, b)=> len(b) - len(a))[0];
+  if(actCol != null) roles[actCol] = 'act';
+  if(trCol && trCol[1] > 0 && !roles[trCol[0]]) roles[trCol[0]] = 'trans';
+  return roles.map(r=> r || 'note');
+}
+function itinCellsToRow(cells, roles){
+  const row = { date: [], act: [], trans: [], acc: [], title: [], note: [] };
+  cells.forEach((c, i)=>{ const k = roles[i] || 'note'; (row[k] || row.note).push(...c); });
+  return row;
+}
+// A transport cell's words at the start of a line (capitalised, so "flight
+// departs the Schengen Area" in an activity is not one).
+const ITIN_TRANS = /^(?:Car|Cars|Bus|Buses|Coach|Train|Trains|Taxi|Uber|Grab|Ferry|Boat|Metro|Subway|Tram|Bike|Bicycle|Walk|Walking|On foot|Drive|Driving|By (?:car|bus|train|taxi|plane|air|ferry)|Rental car|Rent(?:ed)? car|Shuttle|Transfer|Public transport|Direct flight|Flight|Flights|Plane|KTX|SRT|Auto|Zug|Bahn|Voiture|Coche|Tren|Mobil|Kereta|Xe|T[aà]u|자동차|차량|버스|기차|택시|도보|지하철|렌터카|비행기|항공|電車|バス|タクシー|徒歩|地下鉄|飛行機|汽车|汽車|公交|巴士|火车|火車|出租车|計程車|步行|地铁|捷運|飞机|飛機)\b/;
+const ITIN_ACC_START = /^(?:as above|same(?: as)?\b|ditto\b|home of\b|stay(?:ing)? (?:at|with|in)\b|onward stay\b|hotel\b|hostel\b|airbnb\b|guest ?house\b|apartment\b|accommodation\b|overnight\b|in[- ]flight\b|on the plane\b|wie oben|comme ci-dessus|igual que arriba|seperti di atas|nh[uư] tr[eê]n|위와 같|숙소|호텔|上記|同上|酒店)/i;
+const ITIN_ACC_END = /\s+(as above|same as above|ditto|wie oben|comme ci-dessus|igual que arriba|seperti di atas|nh[uư] tr[eê]n|위와 같음|同上)\.?$/i;
+// A PDF's text has no columns: rows start at a date line, the route lines
+// follow it, and from the row's end back come the accommodation and the
+// transport (by their words); the rest is activities. A page that gives its
+// transport and accommodation cells together at its end (Preview does)
+// hands them back to its rows in order.
+function itinLineRows(lines, left, ctx){
+  let hi = lines.findIndex(s=> { const w = s.trim().split(/\s+/); return itinHeadRoles(s.trim().split(/\s{2,}/)).n >= 2 || (w.length <= 8 && itinHeadRoles(w).n >= 3); });
+  let start = hi >= 0 ? hi + 1 : lines.findIndex(s=> itinDateAt(s.trim()));
+  if(start < 0) return null;
+  const pre = lines.slice(0, hi >= 0 ? hi : start);
+  // Lines that repeat a line above the table are a page's header (the title
+  // on every page); "Page 2 of 3" is a footer.
+  const preSet = new Set(pre.map(s=> s.trim()).filter(s=> s.length > 3 && !itinDateAt(s.trim())));
+  const body = [];
+  let pageTop = false;
+  lines.slice(start).forEach(s=>{
+    const t = s.trim();
+    if(t === '\u0001' || preSet.has(t) || /^(?:page|side|seite|p[aá]gina|trang|halaman|muka surat|페이지)?\s*\d{1,3}\s*(?:\/|of|von|de|sur|dari|daripada)\s*\d{1,3}$/i.test(t) || /^-?\s*\d{1,3}\s*-?$/.test(t) && t.length < 6){ pageTop = true; return; }
+    body.push({ s: t, pageTop });
+    pageTop = false;
+  });
+  const rows = [];
+  let cur = null, orphans = [];
+  body.forEach((l, i)=>{
+    if(!l.s) return;
+    if(l.pageTop && cur) { orphans = []; }
+    const d = itinDateAt(l.s) || (itinDayNumAt(l.s) != null && l.s.length < 40 ? true : null);
+    if(d){
+      cur = { lines: [l.s], orphans: orphans.slice() };
+      rows.push(cur);
+      orphans = [];
+      return;
+    }
+    if(!cur){ return; }
+    // After a page's header and before its first date: held until it is
+    // clear whose they are.
+    if(l.pageTop || orphans.length){ orphans.push(l.s); return; }
+    cur.lines.push(l.s);
+  });
+  if(orphans.length && cur) cur.lines.push(...orphans);
+  // Orphans go to the row before unless their sentence runs on into the row
+  // after (they end mid-sentence, or the row's own first line starts small).
+  rows.forEach((r, i)=>{
+    if(!r.orphans.length) return;
+    const lastOrphan = r.orphans[r.orphans.length - 1];
+    const own = itinSplitRow(r.lines, r.orphans);
+    const runsOn = !/[.!?\u3002:]$/.test(lastOrphan) || (own.firstAct && /^[a-z\u00df-\u00ff]/.test(own.firstAct));
+    if(runsOn || i === 0) r.lead = r.orphans;
+    else rows[i - 1].lines.push(...r.orphans);
+  });
+  const split = rows.map(r=> itinSplitRow(r.lines, r.lead || []));
+  // Transport and accommodation handed out at a page's end.
+  for(let i = 0; i < split.length; i++){
+    const r = split[i];
+    const tr = itinTransParts(r.trans), ac = itinAccParts(r.acc);
+    const k = Math.max(tr.length, ac.length);
+    if(k < 2) continue;
+    const before = [];
+    for(let j = i - 1; j >= 0 && before.length < k - 1 && !split[j].trans.length && !split[j].acc.length; j--) before.unshift(j);
+    if(before.length !== k - 1) continue;
+    const owners = before.concat([i]);
+    owners.forEach((j, x)=>{
+      split[j].trans = tr.length === k ? [tr[x]] : j === i ? r.trans : [];
+      split[j].acc = ac.length === k ? [ac[x]] : j === i ? r.acc : [];
+    });
+  }
+  return itinPlan({ pre: pre.filter(s=> s !== '\u0001'), rows: split.map(r=> ({ date: r.date, act: r.act, trans: r.trans, acc: r.acc, title: [], note: [] })), wrapped: true, left }, ctx);
+}
+function itinTransParts(lines){
+  const text = lines.join(' ').replace(/\s+/g, ' ').trim();
+  if(!text) return [];
+  return text.split(new RegExp('\\s+(?=' + ITIN_TRANS.source.slice(1) + ')')).map(s=> s.trim()).filter(Boolean).reduce((out, s)=>{
+    // "Car with Alex or Peter; walking." stays one: only a new capitalised
+    // transport word after a finished part starts another.
+    if(out.length && !/[.;!?]$/.test(out[out.length - 1]) && !/^(?:Car|Bus|Train|Taxi|Ferry|Direct flight|Walking)\b/.test(s)) out[out.length - 1] += ' ' + s;
+    else out.push(s);
+    return out;
+  }, []);
+}
+function itinAccParts(lines){
+  const out = [];
+  lines.forEach(s=>{
+    const t = s.trim();
+    if(!t) return;
+    if(ITIN_SAME.test(t) || !out.length || ITIN_ACC_START.test(t)) out.push(t);
+    else out[out.length - 1] += '\n' + t;
+  });
+  return out;
+}
+// One row's lines into its cells.
+function itinSplitRow(lines, lead){
+  const date = [lines[0]];
+  let i = 1;
+  // The route under the date: short lines of names, joined while one ends
+  // or starts with a dash or "and".
+  const dashName = s=> /^[-\u2013\u2014>\u2192]\s*\S/.test(s) && s.replace(/^[-\u2013\u2014>\u2192]\s*/, '').split(/\s+/).length <= 3 && !/\s(?!and\b|und\b|et\b|y\b|dan\b)[a-z]/.test(' ' + s.replace(/^[-\u2013\u2014>\u2192]\s*/, ''));
+  const routeish = s=> s.length <= 32 && !/[.!?:;]$/.test(s) && (!ITIN_BULLET.test(s) || dashName(s)) && !itinTimeAt(s) && !ITIN_ACC_START.test(s) && !ITIN_TRANS.test(s);
+  while(i < lines.length && i <= 4 && routeish(lines[i])){
+    const prev = date[date.length - 1], s = lines[i];
+    const joins = date.length === 1 || /(?:[-\u2013\u2014>\u2192]|\band|\bund|\bet|\by|\bdan)$/i.test(prev) || /^[-\u2013\u2014>\u2192]/.test(s) || (/^\p{Lu}\S*$/u.test(s) && s.split(' ').length === 1 && !/[,.]$/.test(prev));
+    if(!joins) break;
+    date.push(s); i++;
+  }
+  let rest = lines.slice(i);
+  // A line holding transport and "As above" side by side is two.
+  rest = rest.flatMap(s=>{ const m = s.match(ITIN_ACC_END); return m && m.index > 0 ? [s.slice(0, m.index), m[1]] : [s]; });
+  let accAt = -1;
+  for(let j = rest.length - 1; j >= 0; j--){ if(ITIN_ACC_START.test(rest[j])){ accAt = j; break; } }
+  // The accommodation is the last block; an "As above" list keeps going up.
+  if(accAt >= 0) while(accAt > 0 && ITIN_SAME.test(rest[accAt - 1])) accAt--;
+  const acc = accAt >= 0 ? rest.slice(accAt) : [];
+  const upto = accAt >= 0 ? accAt : rest.length;
+  let trAt = -1;
+  const runsOn = (a, b)=> !/[.!?\u3002]$/.test(a) || /^[a-z\u00df-\u00ff]/.test(b);
+  for(let j = upto - 1; j >= 0; j--){
+    if(ITIN_TRANS.test(rest[j])){ trAt = j; continue; }
+    if(j > 0 && !ITIN_BULLET.test(rest[j]) && runsOn(rest[j - 1], rest[j])) continue;
+    break;
+  }
+  const trans = trAt >= 0 ? rest.slice(trAt, upto) : [];
+  const act = (lead || []).concat(rest.slice(0, trAt >= 0 ? trAt : upto));
+  return { date, act, trans, acc, firstAct: rest[0] || '' };
+}
+
+/* ---- .docx: its tables, read from word/document.xml ---- */
+// One file out of a zip (stored or deflated), or null.
+async function itinUnzip(bytes, want){
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for(let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--){ if(dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; } }
+  if(eocd < 0) return null;
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const dec = new TextDecoder();
+  for(let k = 0; k < count && p + 46 <= u8.length; k++){
+    if(dv.getUint32(p, true) !== 0x02014b50) return null;
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+    p += 46 + nl + xl + cl;
+    if(name !== want) continue;
+    const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+    const data = u8.subarray(start, start + size);
+    if(method === 0) return dec.decode(data);
+    if(method !== 8 || typeof DecompressionStream === 'undefined') return null;
+    const out = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    return dec.decode(out);
+  }
+  return null;
+}
+const itinXmlText = s=> s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#x([0-9a-f]+);/gi, (a, h)=> String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (a, d)=> String.fromCodePoint(+d)).replace(/&amp;/g, '&');
+// The body in order: paragraphs ({ p, bullet }) and tables ({ rows: [[cell
+// lines]] }). A cell's paragraphs and line breaks are its lines; a merged
+// cell keeps the columns after it in place; a table inside a cell is read
+// as lines of that cell.
+function itinDocxBody(xml){
+  const body = xml.slice(Math.max(0, xml.indexOf('<w:body')));
+  const tagRe = /<(\/?)(w:(?:p|tbl|tr|tc|t|tab|br|cr|numPr|gridSpan|del|instrText|noBreakHyphen))\b([^>]*?)(\/?)>/g;
+  const blocks = [];
+  const stack = [];
+  let para = null, text = '', inT = false, del = 0, instr = false, lastEnd = 0;
+  const top = ()=> stack[stack.length - 1];
+  let m;
+  while((m = tagRe.exec(body))){
+    if(inT && !del && !instr) text += itinXmlText(body.slice(lastEnd, m.index));
+    lastEnd = m.index + m[0].length;
+    const close = m[1] === '/', tag = m[2], self = m[4] === '/';
+    if(tag === 'w:t'){ inT = !close && !self; continue; }
+    if(tag === 'w:del'){ if(!self) del += close ? -1 : 1; continue; }
+    if(tag === 'w:instrText'){ instr = !close && !self; continue; }
+    if(del) continue;
+    if(tag === 'w:tab' && para){ text += '\t'; continue; }
+    if(tag === 'w:noBreakHyphen' && para){ text += '-'; continue; }
+    if((tag === 'w:br' || tag === 'w:cr') && para){ text += '\n'; continue; }
+    if(tag === 'w:numPr' && para){ para.bullet = true; continue; }
+    if(tag === 'w:gridSpan'){ const v = m[3].match(/w:val="(\d+)"/); const tc = stack.slice().reverse().find(x=> x.type === 'tc'); if(tc && v) tc.span = +v[1]; continue; }
+    if(tag === 'w:p'){
+      if(self && !close){ const t0 = top(); if(t0 && t0.type === 'tc') t0.lines.push(''); else if(!stack.length) blocks.push({ p: '', bullet: false }); continue; }
+      if(!close){ para = { bullet: false }; text = ''; continue; }
+      const line = (para && para.bullet ? '- ' : '') + text;
+      const tc = stack.slice().reverse().find(x=> x.type === 'tc');
+      if(tc) tc.lines.push(...line.split('\n'));
+      else blocks.push({ p: text, bullet: !!(para && para.bullet) });
+      para = null; text = '';
+      continue;
+    }
+    if(tag === 'w:tbl'){
+      if(!close){ stack.push({ type: 'tbl', rows: [] }); continue; }
+      const tbl = stack.pop();
+      const tc = stack.slice().reverse().find(x=> x.type === 'tc');
+      if(tc) tbl.rows.forEach(r=> r.forEach(c=> tc.lines.push(...c)));
+      else blocks.push({ rows: tbl.rows });
+      continue;
+    }
+    if(tag === 'w:tr'){
+      if(!close){ stack.push({ type: 'tr', cells: [] }); continue; }
+      const tr = stack.pop();
+      const tbl = top();
+      if(tbl && tbl.type === 'tbl') tbl.rows.push(tr.cells);
+      continue;
+    }
+    if(tag === 'w:tc'){
+      if(!close){ stack.push({ type: 'tc', lines: [], span: 1 }); continue; }
+      const tc = stack.pop();
+      const tr = top();
+      if(tr && tr.type === 'tr'){ tr.cells.push(tc.lines); for(let k = 1; k < tc.span; k++) tr.cells.push([]); }
+      continue;
+    }
+  }
+  return blocks;
+}
+// The table with the most dated rows is the itinerary (with any tables
+// after it that have the same columns); the paragraphs before it are its
+// title and details.
+function itinFromDocxXml(xml, ctx){
+  const blocks = itinDocxBody(xml);
+  const left = { id: 0, letter: false };
+  const dated = b=> b.rows ? b.rows.filter(r=> r.some(c=> c.length && itinDateAt(String(c[0]).trim()))).length : 0;
+  let best = -1, most = 0;
+  blocks.forEach((b, i)=>{ const n = dated(b); if(n > most){ most = n; best = i; } });
+  if(best < 0) return itinFromText(blocks.map(b=> b.rows ? b.rows.map(r=> r.map(c=> c.join('\n')).join('\t')).join('\n') : (b.bullet ? '- ' : '') + b.p).join('\n'), ctx);
+  const pre = itinPrivacy(blocks.slice(0, best).filter(b=> !b.rows).flatMap(b=> ((b.bullet ? '- ' : '') + b.p).split('\n')), left, false);
+  const tables = [blocks[best]].concat(blocks.slice(best + 1).filter(b=> b.rows && dated(b)));
+  let roles = null;
+  const rows = [];
+  tables.forEach(tb=>{
+    tb.rows.forEach(r=>{
+      const cells = r.map(c=> itinPrivacy(c, left, true));
+      const h = itinHeadRoles(cells.map(c=> c.join(' ')));
+      if(h.n >= 2){ roles = h.roles; return; }
+      rows.push(cells);
+    });
+  });
+  if(!roles){ const n = Math.max(...rows.map(r=> r.length)); roles = itinGuessRoles(rows, n); }
+  return itinPlan({ pre, rows: rows.map(c=> itinCellsToRow(c, roles)), wrapped: false, left }, ctx);
+}
+async function itinFromDocx(bytes, ctx){
+  const xml = await itinUnzip(bytes, 'word/document.xml');
+  return xml ? itinFromDocxXml(xml, ctx) : null;
+}
+
+/* ---- .pdf: text with its positions ---- */
+// pages: [{ w, h, items: [{ s, x, y (baseline from the top), w, h (size) }],
+// hr: [{ y, x0, x1 }], vr: [{ x, y0, y1 }] }]: the table's ruled lines
+// mark its cells. Without them the header's words mark the columns and the
+// gaps between lines the rows.
+function itinPdfLines(items){
+  const sorted = items.filter(it=> it.s && it.s.trim()).slice().sort((a, b)=> a.y - b.y || a.x - b.x);
+  const lines = [];
+  sorted.forEach(it=>{
+    const l = lines.find(x=> Math.abs(x.y - it.y) < Math.max(2, it.h * 0.35));
+    if(l) l.items.push(it); else lines.push({ y: it.y, h: it.h, items: [it] });
+  });
+  lines.forEach(l=> l.items.sort((a, b)=> a.x - b.x));
+  return lines.sort((a, b)=> a.y - b.y);
+}
+function itinJoinItems(items){
+  let out = '', end = null;
+  items.forEach(it=>{
+    const gap = end == null ? 0 : it.x - end;
+    if(out && gap > Math.max(1, it.h * 0.18) && !/\s$/.test(out) && !/^\s/.test(it.s)) out += ' ';
+    out += it.s;
+    end = it.x + (it.w || 0);
+  });
+  return out.replace(/\s+/g, ' ').trim();
+}
+function itinFromPdfPages(pages, ctx){
+  const left = { id: 0, letter: false };
+  const merge = (vals, tol)=> vals.slice().sort((a, b)=> a - b).reduce((out, v)=>{ if(!out.length || v - out[out.length - 1] > tol) out.push(v); return out; }, []);
+  // The header: the first line with two or more column words.
+  let headPage = -1, headLine = null, cols = null, roles = null;
+  const pl = pages.map(p=> itinPdfLines(p.items || []));
+  for(let pi = 0; pi < pl.length && headPage < 0; pi++){
+    for(const l of pl[pi]){
+      const h = itinHeadRoles(l.items.map(it=> it.s.trim()));
+      if(h.n >= 2){ headPage = pi; headLine = l; break; }
+    }
+  }
+  if(headPage < 0) return itinFromText(pl.map(ls=> ls.map(l=> itinJoinItems(l.items)).join('\n')).join('\n'), ctx);
+  const headItems = headLine.items;
+  const vx = merge((pages[headPage].vr || []).filter(v=> v.y1 > headLine.y - headLine.h * 2).map(v=> v.x), 3);
+  // A page's own header and footer: the same words at the same height on
+  // two pages or more, near the top or the bottom.
+  const seen = new Map();
+  pl.forEach((ls, pi)=> ls.forEach(l=>{ const k = itinJoinItems(l.items); (seen.get(k) || seen.set(k, []).get(k)).push({ pi, y: l.y }); }));
+  const pageFrame = (l, pi)=>{
+    const k = itinJoinItems(l.items), h = pages[pi].h || 842;
+    if(ITIN_ID_LINE.test(k)) return true;
+    if(l.y > h * 0.15 && l.y < h * 0.88) return false;
+    const at = seen.get(k) || [];
+    return at.some(o=> o.pi !== pi && Math.abs(o.y - l.y) < 4);
+  };
+  if(vx.length >= 3){
+    cols = vx.slice(0, -1).map((x, i)=> ({ x0: x, x1: vx[i + 1] }));
+  } else {
+    // No ruled lines: the columns part where no line of the table has any
+    // text (between each two header words, the widest such gap).
+    const below = [];
+    pl.forEach((ls, pi)=>{ if(pi >= headPage) ls.forEach(l=>{ if((pi > headPage || l.y > headLine.y + 1) && !pageFrame(l, pi)) below.push(l); }); });
+    const spans = below.flatMap(l=> l.items.map(it=> [it.x, it.x + Math.max(it.w || 0, 1)])).sort((a, b)=> a[0] - b[0]);
+    const merged = [];
+    spans.forEach(([a, b])=>{ const last = merged[merged.length - 1]; if(last && a <= last[1] + 1) last[1] = Math.max(last[1], b); else merged.push([a, b]); });
+    const gaps = merged.slice(1).map((g, i)=> [merged[i][1], g[0]]);
+    const hs = headItems.map(it=> ({ c: it.x + (it.w || 0) / 2, x0: it.x, x1: it.x + (it.w || 0) }));
+    const edges = [];
+    for(let i = 0; i < hs.length - 1; i++){
+      const g = gaps.filter(g=> (g[0] + g[1]) / 2 > hs[i].c && (g[0] + g[1]) / 2 < hs[i + 1].c).sort((a, b)=> (b[1] - b[0]) - (a[1] - a[0]))[0];
+      edges.push(g ? (g[0] + g[1]) / 2 : (hs[i].x1 + hs[i + 1].x0) / 2);
+    }
+    cols = hs.map((h, i)=> ({ x0: i ? edges[i - 1] : -1e9, x1: i < edges.length ? edges[i] : 1e9 }));
+  }
+  roles = cols.map(c=> { const its = headItems.filter(it=> it.x + 1 >= c.x0 && it.x < c.x1); return itinHeadRoles([its.map(it=> it.s).join(' ')]).roles[0]; });
+  const tableX0 = cols[0].x0 === -1e9 ? -1e9 : cols[0].x0 - 2, tableX1 = cols[cols.length - 1].x1 === 1e9 ? 1e9 : cols[cols.length - 1].x1 + 2;
+  const colOf = it=> { const cx = it.x + Math.min(it.w || 0, 6) / 2; const i = cols.findIndex(c=> cx >= c.x0 && cx < c.x1); return i; };
+  const dateCol = Math.max(0, roles.indexOf('date'));
+  const pre = [];
+  const bands = [];
+  pl.forEach((lines, pi)=>{
+    if(pi < headPage) return;
+    const hys = merge((pages[pi].hr || []).filter(h=> h.x1 > tableX0 + 10 && h.x0 < tableX1 - 10 && (h.x1 - h.x0) > 20).map(h=> h.y), 1.5);
+    const top = pi === headPage ? headLine.y : -1e9;
+    if(pi === headPage) lines.filter(l=> l.y < headLine.y - headLine.h * 0.8).forEach(l=> pre.push(itinJoinItems(l.items)));
+    const tableLines = lines.filter(l=> l.y > top + 1 && l.items.some(it=> colOf(it) >= 0) && (hys.length < 2 ? !pageFrame(l, pi) : l.y > hys[0] && l.y < hys[hys.length - 1] + 2));
+    if(hys.length >= 2){
+      for(let k = 0; k < hys.length - 1; k++){
+        const a = hys[k], b = hys[k + 1];
+        const ls = tableLines.filter(l=> l.y - l.h * 0.3 > a && l.y - l.h * 0.3 < b);
+        if(ls.length) bands.push({ pi, lines: ls });
+      }
+    } else {
+      // No rules: each row has one date; between two dates the row ends at
+      // the widest gap (a cell set in its middle puts lines above its date).
+      // Lines above a page's first date go with the row before only past a
+      // wide gap, and the last row ends at the first very wide one.
+      const ls = tableLines;
+      if(!ls.length) return;
+      const anchors = ls.map((l, i)=> l.items.some(it=> colOf(it) === dateCol && itinDateAt(it.s.trim())) ? i : -1).filter(i=> i >= 0);
+      if(!anchors.length){ bands.push({ pi, lines: ls }); return; }
+      const gapAt = j=> ls[j].y - ls[j - 1].y;
+      const all = ls.slice(1).map((l, j)=> gapAt(j + 1)).sort((a, b)=> a - b);
+      const pitch = all.length ? all[Math.floor(all.length / 2)] : 12;
+      const widest = (a, b)=>{ let best = -1, at = b; for(let j = a + 1; j <= b; j++){ const g = gapAt(j); if(g > best + 0.5){ best = g; at = j; } } return { at, g: best }; };
+      let from = 0;
+      if(anchors[0] > 0){ const w = widest(0, anchors[0]); if(w.g > pitch * 1.8){ bands.push({ pi, lines: ls.slice(0, w.at) }); from = w.at; } }
+      for(let k = 1; k < anchors.length; k++){ const w = widest(anchors[k - 1], anchors[k]); bands.push({ pi, lines: ls.slice(from, w.at) }); from = w.at; }
+      let to = ls.length;
+      for(let j = anchors[anchors.length - 1] + 1; j < ls.length; j++) if(gapAt(j) > pitch * 3){ to = j; break; }
+      bands.push({ pi, lines: ls.slice(from, to) });
+    }
+  });
+  // Bands into rows: a band without a date continues the row before (a row
+  // split by a page break); a repeated header is skipped.
+  const rows = [];
+  bands.forEach(b=>{
+    const cells = cols.map(()=> []);
+    b.lines.forEach(l=>{
+      const per = cols.map(()=> []);
+      l.items.forEach(it=>{ const c = colOf(it); if(c >= 0) per[c].push(it); });
+      per.forEach((its, c)=>{ if(its.length) cells[c].push(itinJoinItems(its)); });
+    });
+    if(itinHeadRoles(cells.map(c=> c.join(' '))).n >= 2) return;
+    const clean = cells.map(c=> itinPrivacy(c, left, true));
+    const hasDate = clean[dateCol] && clean[dateCol].some(s=> itinDateAt(s.trim()) || itinDayNumAt(s.trim()) != null);
+    if(!hasDate && rows.length){ const r = rows[rows.length - 1]; clean.forEach((c, i)=> r[i].push(...c)); return; }
+    if(hasDate) rows.push(clean);
+  });
+  const prePriv = itinPrivacy(pre, left, false);
+  return itinPlan({ pre: prePriv, rows: rows.map(c=> itinCellsToRow(c, roles)), wrapped: true, left }, ctx);
+}
+// ---- END itinerary document reader
+/* ---------- IMPORT AN ITINERARY DOCUMENT ----------
+   The window for the reader above (Travel > Trips, beside the other imports):
+   paste the itinerary, or choose or drop a .docx, .pdf or .txt. It is read on
+   this device (a PDF needs pdf.js, loaded the first time), the days are shown
+   with what will go in and a line saying what was left out, and it is saved
+   the way the other imports save: a new trip, its days added after a trip's
+   last day, or in place of a trip's plan (warning first, then Undo). The
+   entries have no places; a place is found later from the entry, as for any
+   other. */
+var idocState = null, idocBusy = false;
+const IDOC_MAX = 15 * 1024 * 1024;
+const idocCtx = ()=> ({ bk: typeof TRIP_BK !== 'undefined' ? TRIP_BK : null, today: new Date() });
+function idocSay(text){
+  const m = document.getElementById('idocMsg');
+  m.textContent = text || '';
+  m.style.color = 'var(--seal)';
+  m.classList.toggle('hidden', !text);
+}
+function idocShow(phase){
+  tripOpsWarn('idoc', null);
+  document.getElementById('idocInForm').classList.toggle('hidden', phase === 'recap');
+  document.getElementById('idocSkel').classList.toggle('hidden', phase !== 'busy');
+  document.getElementById('idocRecap').classList.toggle('hidden', phase !== 'recap');
+  document.getElementById('idocPick').classList.toggle('hidden', phase !== 'recap');
+  document.getElementById('idocActions').classList.toggle('hidden', phase !== 'recap');
+  ['idocText', 'idocGoBtn', 'idocChooseBtn'].forEach(id=>{ document.getElementById(id).disabled = phase === 'busy'; });
+  if(phase === 'busy') document.getElementById('idocSkel').innerHTML = vpSkelHtml();
+}
+function openIdoc(){
+  idocState = null;
+  idocSay('');
+  idocShow('in');
+  document.getElementById('idocModal').classList.remove('hidden');
+  setTimeout(()=> document.getElementById('idocText').focus(), 50);
+}
+function closeIdoc(){
+  document.getElementById('idocModal').classList.add('hidden');
+  idocState = null;
+}
+function idocName(p){ return (p.name || p.trip.destination || t('idocDefaultName')).slice(0, 200); }
+function idocLen(){ const p = idocState.plan; return dateKeyDiffDays(p.trip.date_start, p.trip.date_end) + 1; }
+// A plan of "Day 1, Day 2" starts on the day chosen; a dated one on its own.
+function idocStart(){
+  const p = idocState.plan;
+  const i = document.getElementById('idocNewStart');
+  return p.relative && i && /^\d{4}-\d{2}-\d{2}$/.test(i.value) ? i.value : p.trip.date_start;
+}
+// Reads with the skeleton up after a moment (pdf.js may have to load).
+async function idocRead(getPlan){
+  if(idocBusy) return;
+  idocBusy = true;
+  idocSay('');
+  const skel = setTimeout(()=> idocShow('busy'), 150);
+  let plan = null, err = 'idocNothing';
+  try { plan = await getPlan(); }
+  catch(e){ console.error('Itinerary not read:', e); err = e && e.idoc ? e.idoc : offlineNow() ? 'vpOffline' : 'idocBadFile'; }
+  finally { clearTimeout(skel); idocBusy = false; }
+  if(document.getElementById('idocModal').classList.contains('hidden')) return;
+  if(!plan || !plan.days || !plan.days.length){ idocShow('in'); idocSay(t(err)); return; }
+  idocState = { plan, targets: impTargets(), mode: 'new', targetId: null };
+  idocRenderRecap();
+  idocRenderPick();
+  idocShow('recap');
+}
+function idocReadText(){
+  const text = document.getElementById('idocText').value;
+  if(!text.trim()){ idocSay(t('idocEmpty')); document.getElementById('idocText').focus(); return; }
+  idocRead(async ()=> itinFromText(text, idocCtx()));
+}
+function idocReadFile(file){
+  if(!file) return;
+  const name = String(file.name || '').toLowerCase(), type = String(file.type || '');
+  const kind = /\.docx$/.test(name) || /wordprocessingml/.test(type) ? 'docx'
+    : /\.pdf$/.test(name) || type === 'application/pdf' ? 'pdf'
+    : /\.(txt|text|md|tsv|csv)$/.test(name) || /^text\//.test(type) ? 'txt' : null;
+  if(!kind){ idocSay(t('idocBadFile')); return; }
+  if(file.size > IDOC_MAX){ idocSay(t('idocTooBig')); return; }
+  idocRead(async ()=>{
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if(kind === 'txt'){
+      const le = bytes[0] === 0xff && bytes[1] === 0xfe, be = bytes[0] === 0xfe && bytes[1] === 0xff;
+      return itinFromText(new TextDecoder(le ? 'utf-16le' : be ? 'utf-16be' : 'utf-8').decode(bytes), idocCtx());
+    }
+    if(kind === 'docx') return itinFromDocx(bytes, idocCtx());
+    const pages = await idocPdfPages(bytes);
+    if(!pages.some(p=> p.items.length)){ const e = new Error('no text'); e.idoc = 'idocNoText'; throw e; }
+    return itinFromPdfPages(pages, idocCtx());
+  });
+}
+// A PDF's text pieces where they sit on the page (from the top), and the
+// thin filled or stroked lines of its tables (from the drawing operators,
+// with the transforms before them), in the shape itinFromPdfPages reads.
+async function idocPdfPages(bytes){
+  await needPdfJs();
+  const lib = window.pdfjsLib, OPS = lib.OPS;
+  const pdf = await lib.getDocument({ data: bytes }).promise;
+  const pages = [];
+  for(let n = 1; n <= Math.min(pdf.numPages, 40); n++){
+    const page = await pdf.getPage(n);
+    const vp = page.getViewport({ scale: 1 });
+    const tc = await page.getTextContent();
+    const items = tc.items.filter(it=> it.str && it.str.trim()).map(it=>{
+      const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
+      return { s: it.str, x, y, w: Math.abs(it.width || 0), h: Math.hypot(it.transform[2], it.transform[3]) || it.height || 10 };
+    });
+    const hr = [], vr = [];
+    try {
+      const ol = await page.getOperatorList();
+      let ctm = [1, 0, 0, 1, 0, 0];
+      const stack = [];
+      let path = [];
+      const mul = (m, c)=> [m[0] * c[0] + m[1] * c[2], m[0] * c[1] + m[1] * c[3], m[2] * c[0] + m[3] * c[2], m[2] * c[1] + m[3] * c[3], m[4] * c[0] + m[5] * c[2] + c[4], m[4] * c[1] + m[5] * c[3] + c[5]];
+      const pt = (x, y)=> vp.convertToViewportPoint(ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]);
+      const box = (pts)=>{
+        const xs = pts.map(p=> p[0]), ys = pts.map(p=> p[1]);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        if(y1 - y0 < 2.5 && x1 - x0 > 20) hr.push({ y: (y0 + y1) / 2, x0, x1 });
+        else if(x1 - x0 < 2.5 && y1 - y0 > 20) vr.push({ x: (x0 + x1) / 2, y0, y1 });
+      };
+      const paints = new Set([OPS.stroke, OPS.closeStroke, OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+      for(let i = 0; i < ol.fnArray.length; i++){
+        const fn = ol.fnArray[i], args = ol.argsArray[i];
+        if(fn === OPS.save) stack.push(ctm.slice());
+        else if(fn === OPS.restore) ctm = stack.pop() || ctm;
+        else if(fn === OPS.transform) ctm = mul(args, ctm);
+        else if(fn === OPS.constructPath){
+          const ops = args[0], co = args[1];
+          let k = 0, last = null;
+          ops.forEach(op=>{
+            if(op === OPS.rectangle){ const [x, y, w, h] = co.slice(k, k + 4); k += 4; path.push([pt(x, y), pt(x + w, y), pt(x, y + h), pt(x + w, y + h)]); }
+            else if(op === OPS.moveTo){ last = pt(co[k], co[k + 1]); k += 2; }
+            else if(op === OPS.lineTo){ const p2 = pt(co[k], co[k + 1]); k += 2; if(last) path.push([last, p2]); last = p2; }
+            else if(op === OPS.curveTo){ k += 6; } else if(op === OPS.curveTo2 || op === OPS.curveTo3){ k += 4; }
+          });
+        } else if(paints.has(fn)){ path.forEach(box); path = []; }
+        else if(fn === OPS.endPath){ path = []; }
+      }
+    } catch(e){ console.error('PDF lines not read:', e); }
+    pages.push({ w: vp.width, h: vp.height, items, hr, vr });
+  }
+  return pages;
+}
+// The preview: each day with its entries, flights and stays, as they will
+// be saved, and what was left out.
+// subs: lines of HTML (already escaped) under the name.
+function idocRowHtml(icon, name, subs, note, at){
+  return `<div class="vp-row"><span class="vp-ico">${icon}</span><div class="vp-main"><div class="vp-name">${escapeHtml(name)}</div>`
+    + (subs || []).filter(Boolean).map(x=> `<div class="vp-sub">${x}</div>`).join('') + (note ? `<div class="vp-note">${escapeHtml(note)}</div>` : '') + `</div>${at ? `<span class="vp-at">${escapeHtml(at)}</span>` : '<span></span>'}</div>`;
+}
+function idocRenderRecap(){
+  const p = idocState.plan, box = document.getElementById('idocRecap');
+  const shift = p.relative ? dateKeyDiffDays(p.trip.date_start, idocStart()) : 0;
+  const L = p.left;
+  const left = L.letter && L.id ? tCount('idocLeftBoth', L.id) : L.id ? tCount('idocLeftId', L.id) : L.letter ? t('idocLeftLetter') : '';
+  const clock = ts=> tripBkTime(ts) ? tripBkClock(tripBkTime(ts)) : '';
+  const days = p.days.map(d=>{
+    const rows = p.stops.filter(s=> s.day === d.day).map(s=>
+      idocRowHtml(s.kind ? tripKindIcon(s.kind, 15) : ICON.pin(15), s.title, null, s.note, s.start_time ? tripBkClock(s.start_time.slice(0, 5)) : ''));
+    p.books.filter(b=> tripBkDate(b.starts_at) === d.day).forEach(b=>{
+      if(b.kind === 'stay'){
+        const n = b.ends_at ? dateKeyDiffDays(tripBkDate(b.starts_at), tripBkDate(b.ends_at)) : 0;
+        rows.push(idocRowHtml(ICON.bed(15), b.title, [escapeHtml([n ? tCount('tripBkNights', n) : '', b.to_text || ''].filter(Boolean).join(' | '))], b.note, ''));
+        return;
+      }
+      const route = b.from_text && b.to_text ? `${escapeHtml(b.from_text)}<span class="trip-bk-arrow" aria-hidden="true">${ICON.arrowR(11)}</span>${escapeHtml(b.to_text)}` : escapeHtml(b.to_text || b.from_text || '');
+      const end = b.ends_at && clock(b.ends_at) ? escapeHtml(t('tripBkArrives') + ' ' + clock(b.ends_at) + (tripBkDate(b.ends_at) !== d.day ? ' | ' + tripDayLabel(dateKeyAddDays(tripBkDate(b.ends_at), shift)) : '')) : '';
+      rows.push(idocRowHtml(tripBookIcon(b.kind, 15), b.title, [route, end], '', clock(b.starts_at)));
+    });
+    return `<div class="vp-day"><div class="vp-day-h">${escapeHtml(tripDayLabel(dateKeyAddDays(d.day, shift)))}</div>${rows.join('')}</div>`;
+  }).join('');
+  box.innerHTML = `<div class="vp-head">${escapeHtml(idocName(p))}</div>` + (left ? `<div class="hint idoc-left">${escapeHtml(left)}</div>` : '') + days;
+}
+function idocRenderPick(){
+  const st = idocState, p = st.plan, box = document.getElementById('idocPick');
+  const was = box.querySelector('input[name="idocMode"]:checked');
+  const sel = box.querySelector('.imp-target select');
+  if(sel) st.targetId = sel.value;
+  const target = st.targets.find(v=> v.id === st.targetId) || impDefaultTarget(st.targets);
+  st.targetId = target ? target.id : null;
+  const mode = target ? (was ? was.value : st.mode) : 'new';
+  const start = idocStart();
+  const range = tripRangeText({ date_start: start, date_end: dateKeyAddDays(start, idocLen() - 1) });
+  const extra = p.relative ? `<span class="vp-new-start"><span id="idocNewStartL">${escapeHtml(t('lblNewVacationStart'))}</span><input type="date" id="idocNewStart" value="${start}" aria-labelledby="idocNewStartL"></span>` : '';
+  box.innerHTML = `<div class="wk-pick-head">${escapeHtml(t('wkPickHead'))}</div>` + impChoiceHtml('idoc', mode, target, st.targets, idocName(p) + ' | ' + range, extra);
+  const sync = ()=>{
+    const v = box.querySelector('input[name="idocMode"]:checked');
+    st.mode = v ? v.value : 'new';
+    box.classList.toggle('vp-new-on', st.mode === 'new');
+    const tg = box.querySelector('.imp-target');
+    if(tg) tg.classList.toggle('hidden', st.mode === 'new');
+    document.getElementById('idocSaveBtn').disabled = !v;
+  };
+  box.querySelectorAll('input[name="idocMode"]').forEach(c=> c.addEventListener('change', sync));
+  const d = document.getElementById('idocNewStart');
+  if(d){
+    d.addEventListener('change', ()=>{ idocRenderPick(); idocRenderRecap(); });
+    d.addEventListener('click', e=> e.stopPropagation());
+  }
+  const ts = box.querySelector('.imp-target select');
+  if(ts) ts.addEventListener('change', ()=> idocRenderPick());
+  sync();
+}
+// Saved through the trip operations: a new trip gets every row at once (a
+// failed write takes the trip away again); add and replace go through
+// impIntoTrip, as the other imports do.
+async function idocSave(sure){
+  const st = idocState;
+  const sel = document.querySelector('#idocPick input[name="idocMode"]:checked');
+  if(!st || !sel || idocBusy) return;
+  const mode = sel.value;
+  const target = mode === 'new' ? null : st.targets.find(v=> v.id === st.targetId);
+  if(mode !== 'new' && !target) return;
+  if(mode === 'replace' && sure !== true){ impReplaceWarn('idoc', target, ()=> idocSave(true)); return; }
+  const p = st.plan, len = idocLen();
+  const btn = document.getElementById('idocSaveBtn');
+  idocBusy = true;
+  btn.disabled = true;
+  idocSay('');
+  try {
+    if(mode === 'new'){
+      const start = idocStart(), shift = dateKeyDiffDays(p.trip.date_start, start), name = idocName(p);
+      const vid = await tripOpsCreate({ currency: p.currency, destination: p.trip.destination }, name, start, dateKeyAddDays(start, len - 1), false);
+      try { await tripOpsInsert(vid, p.stops, p.books, { dayOf: s=> s.day ? dateKeyAddDays(s.day, shift) : null, shift: ()=> shift, keepImport: false }); }
+      catch(e){ await tripOpsDropTrip(vid).catch(()=>{}); throw e; }
+      closeIdoc();
+      document.getElementById('idocText').value = '';
+      await tripOpsOpen(vid);
+      shareToast(t('vpSaved').replace('{name}', name));
+    } else {
+      document.getElementById('idocModal').classList.add('hidden');
+      try { await impIntoTrip(target, mode, { stops: p.stops, books: p.books, start: p.trip.date_start, len }, t('vpSaved').replace('{name}', target.name)); }
+      catch(e){ document.getElementById('idocModal').classList.remove('hidden'); throw e; }
+      idocState = null;
+      document.getElementById('idocText').value = '';
+    }
+  } catch(e){
+    console.error('Itinerary not saved:', e);
+    idocSay(t('saveFailed'));
+  } finally {
+    idocBusy = false;
+    btn.disabled = false;
+  }
+}
+document.getElementById('idocImportBtn').addEventListener('click', openIdoc);
+document.getElementById('closeIdocX').addEventListener('click', closeIdoc);
+document.getElementById('idocCancelBtn').addEventListener('click', closeIdoc);
+document.getElementById('idocGoBtn').addEventListener('click', idocReadText);
+document.getElementById('idocSaveBtn').addEventListener('click', ()=> idocSave());
+document.getElementById('idocText').addEventListener('input', ()=> idocSay(''));
+document.getElementById('idocChooseBtn').addEventListener('click', ()=> document.getElementById('idocFile').click());
+document.getElementById('idocFile').addEventListener('change', e=>{ const f = e.target.files && e.target.files[0]; e.target.value = ''; idocReadFile(f); });
+closeOnBackdrop(document.getElementById('idocModal'), closeIdoc);
+(()=>{
+  // A file dropped anywhere on the window's paste box or file row.
+  const drop = document.getElementById('idocInForm');
+  ['dragenter', 'dragover'].forEach(ev=> drop.addEventListener(ev, e=>{ if(e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')){ e.preventDefault(); drop.classList.add('over'); } }));
+  ['dragleave', 'drop'].forEach(ev=> drop.addEventListener(ev, ()=> drop.classList.remove('over')));
+  drop.addEventListener('drop', e=>{ const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if(!f) return; e.preventDefault(); idocReadFile(f); });
+})();
 /* ---------- TRIP OPERATIONS ----------
    His words, 16 Dec: an import can make a new trip, add its days after the
    open trip's last day, or replace the open trip's plan (with a warning);
