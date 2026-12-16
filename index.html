@@ -5031,6 +5031,26 @@ body.dark .cm-who-remove:hover{background:var(--danger-solid);}
 #ptBannerHost{position:fixed;left:50%;top:calc(env(safe-area-inset-top, 0px) + 8px);transform:translateX(-50%);
   z-index:3000;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(440px, calc(100vw - 20px));
   pointer-events:none;}
+/* PULL TO REFRESH (see the script): a round mark parked behind the top bar
+   (one below its sticky spacer's 200), brought down by --ptr-y, turned by
+   --ptr-r as the pull grows. Only transform and opacity move. */
+.ptr-ind{position:fixed;left:50%;top:var(--ptr-top, 0px);z-index:199;width:38px;height:38px;margin-left:-19px;
+  box-sizing:border-box;border-radius:50%;background:var(--paper);color:var(--ink);border:1px solid var(--line);
+  box-shadow:0 3px 10px rgba(0,0,0,0.16);display:flex;align-items:center;justify-content:center;pointer-events:none;
+  transform:translateY(calc(var(--ptr-y, 0px) - 46px)) scale(var(--ptr-s, 1));opacity:var(--ptr-o, 0);}
+.ptr-ind .ptr-ico{display:flex;color:var(--ink-soft);transform:rotate(var(--ptr-r, 0deg));}
+.ptr-ind.ptr-armed .ptr-ico, .ptr-ind.ptr-spin .ptr-ico{color:var(--ink);}
+.ptr-ind.ptr-settle{transition:transform 240ms cubic-bezier(0.2,0.8,0.2,1), opacity 200ms ease;}
+.ptr-ind.ptr-spin .ptr-ico{animation:ptrSpin 0.8s linear infinite;animation-delay:var(--ptr-spin-at, 0s);}
+@keyframes ptrSpin{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+html.ptr-still .ptr-ind{transition:none !important;}
+html.ptr-still .ptr-ind .ptr-ico{animation:none !important;transform:none;}
+.ptr-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;}
+/* What a pull redraws is the same page with new rows: the cards and Home's
+   tiles do not fade in again as if the page had just opened. A zero-length
+   entrance ends at once; the class stays a while after the reads (ptrRun),
+   so taking it away cannot start an entrance still inside its delay. */
+html.ptr-redraw :is(.card, .home-hero, .home-card, .home-space, .enc-slot){animation-duration:0s !important;animation-delay:0s !important;}
 .pt-banner{pointer-events:auto;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:10px;
   padding:10px 10px 10px 12px;border-radius:16px;background:var(--paper);color:var(--ink);
   border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,0.22);cursor:pointer;
@@ -11322,6 +11342,11 @@ body.dark .home-sticky-wrap.sn-handmade::before,body.dark .home-sticky-wrap.sn-h
 <!-- Outside the chat dock, which is hidden when messaging is off: the
      notification banners still have to show. -->
 <div id="ptBannerHost" aria-live="polite"></div>
+<!-- Pull to refresh (see PULL TO REFRESH in the script): the round mark that
+     comes down from under the top bar, and the line a screen reader hears
+     once the view has been read again. -->
+<div id="ptrInd" class="ptr-ind hidden" aria-hidden="true"><span class="ptr-ico"></span></div>
+<span id="ptrStatus" class="ptr-status" role="status" aria-live="polite"></span>
 <!-- THE TOUR: a spotlight over the live page, a card that follows it, and
      the controls in one fixed place (see TOUR in the script). -->
 <div id="tourLayer" class="hidden">
@@ -19608,6 +19633,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    ptrDone:'Updated',
     idocBtn:'Import an itinerary', lblIdocText:'Itinerary text', idocChoose:'Choose a file', idocKinds:'Word, PDF, or text file', idocGo:'Read the text', idocEmpty:'Paste the itinerary or choose a file.', idocNothing:'No days with dates were found.', idocBadFile:'That file cannot be read. Choose a Word (.docx), PDF, or text file.', idocTooBig:'That file is over 15 MB.', idocNoText:'That PDF has no text in it.', idocLeftLetter:'The letter is not copied.', idocLeftId:'{n} lines with personal details are not copied.', idocLeftIdOne:'{n} line with personal details is not copied.', idocLeftBoth:'The letter and {n} lines with personal details are not copied.', idocLeftBothOne:'The letter and {n} line with personal details are not copied.', idocDefaultName:'Imported itinerary',
     lbHideCorner:'Hide me from the leaderboard', lbHideMe:'Hide me', lbHideQ:'Hide yourself from all leaderboards?',
     fdNmMatna:'Tasty Fountain', fdNmBureul:'Full-Belly Fountain', fdNmGoreul:'Choice Fountain', fdNmEoul:'Gathering Fountain', fdNmBoston:'Boston Burger', fdNmMuak:'Muak Dormitory 2', fdNmJejung:'Jejung Dormitory', plWhSuAnnex:'Student Union Annex', plWhMuak2:'Muak Dormitory 2, B1',
@@ -19843,6 +19869,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    ptrDone:'새로 고침했어요',
     idocBtn:'일정표 가져오기', lblIdocText:'일정표 내용', idocChoose:'파일 선택', idocKinds:'Word, PDF, 텍스트 파일', idocGo:'내용 읽기', idocEmpty:'일정표를 붙여넣거나 파일을 선택하세요.', idocNothing:'날짜가 있는 일정을 찾지 못했어요.', idocBadFile:'이 파일은 읽을 수 없어요. Word(.docx), PDF, 텍스트 파일을 선택하세요.', idocTooBig:'15MB가 넘는 파일이에요.', idocNoText:'이 PDF에는 글자가 없어요.', idocLeftLetter:'편지 글은 옮기지 않아요.', idocLeftId:'개인 정보 {n}줄은 옮기지 않아요.', idocLeftBoth:'편지 글과 개인 정보 {n}줄은 옮기지 않아요.', idocDefaultName:'가져온 일정',
     lbHideCorner:'순위표에서 나를 숨기기', lbHideMe:'나 숨기기', lbHideQ:'모든 순위표에서 나를 숨길까요?',
     fdNmMatna:'맛나샘', fdNmBureul:'부를샘', fdNmGoreul:'고를샘', fdNmEoul:'어울샘', fdNmBoston:'보스턴 수제버거', fdNmMuak:'무악2학사', fdNmJejung:'제중학사', plWhSuAnnex:'학생회관 별관', plWhMuak2:'무악2학사 지하 1층',
@@ -20074,6 +20101,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    ptrDone:'Đã cập nhật',
     idocBtn:'Nhập lịch trình', lblIdocText:'Nội dung lịch trình', idocChoose:'Chọn tệp', idocKinds:'Tệp Word, PDF hoặc văn bản', idocGo:'Đọc nội dung', idocEmpty:'Hãy dán lịch trình hoặc chọn một tệp.', idocNothing:'Không tìm thấy ngày nào có ghi ngày tháng.', idocBadFile:'Không đọc được tệp này. Hãy chọn tệp Word (.docx), PDF hoặc văn bản.', idocTooBig:'Tệp này lớn hơn 15 MB.', idocNoText:'Tệp PDF này không có chữ.', idocLeftLetter:'Phần thư không được sao chép.', idocLeftId:'{n} dòng thông tin cá nhân không được sao chép.', idocLeftBoth:'Phần thư và {n} dòng thông tin cá nhân không được sao chép.', idocDefaultName:'Lịch trình đã nhập',
     lbHideCorner:'Ẩn tôi khỏi bảng xếp hạng', lbHideMe:'Ẩn tôi', lbHideQ:'Bạn muốn ẩn mình khỏi mọi bảng xếp hạng?',
     fdNmMatna:'Suối Ngon', fdNmBureul:'Suối No Bụng', fdNmGoreul:'Suối Lựa Chọn', fdNmEoul:'Suối Sum Vầy', fdNmBoston:'Boston Burger', fdNmMuak:'Ký túc xá Muak 2', fdNmJejung:'Ký túc xá Jejung', plWhSuAnnex:'Tòa nhà phụ Hội sinh viên', plWhMuak2:'Ký túc xá Muak 2, tầng hầm 1',
@@ -20306,6 +20334,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    ptrDone:'更新しました',
     idocBtn:'旅程表を取り込む', lblIdocText:'旅程表のテキスト', idocChoose:'ファイルを選択', idocKinds:'Word、PDF、テキストファイル', idocGo:'テキストを読み取る', idocEmpty:'旅程表を貼り付けるか、ファイルを選んでください。', idocNothing:'日付のある日程が見つかりませんでした。', idocBadFile:'このファイルは読み取れません。Word（.docx）、PDF、テキストファイルを選んでください。', idocTooBig:'15MBを超えるファイルです。', idocNoText:'このPDFには文字がありません。', idocLeftLetter:'手紙の部分は取り込みません。', idocLeftId:'個人情報の{n}行は取り込みません。', idocLeftBoth:'手紙の部分と個人情報の{n}行は取り込みません。', idocDefaultName:'取り込んだ旅程',
     lbHideCorner:'ランキングに表示しない', lbHideMe:'非表示にする', lbHideQ:'すべてのランキングで自分を非表示にしますか？',
     fdNmMatna:'美味の泉', fdNmBureul:'満腹の泉', fdNmGoreul:'選びの泉', fdNmEoul:'集いの泉', fdNmBoston:'Boston Burger', fdNmMuak:'ムアク第2学舎', fdNmJejung:'チェジュン学舎', plWhSuAnnex:'学生会館 別館', plWhMuak2:'ムアク第2学舎 地下1階',
@@ -20812,6 +20841,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    ptrDone:'已更新',
     idocBtn:'导入行程表', lblIdocText:'行程表文字', idocChoose:'选择文件', idocKinds:'Word、PDF 或文本文件', idocGo:'读取文字', idocEmpty:'请粘贴行程表或选择文件。', idocNothing:'没有找到带日期的日程。', idocBadFile:'无法读取这个文件。请选择 Word（.docx）、PDF 或文本文件。', idocTooBig:'这个文件超过 15 MB。', idocNoText:'这个 PDF 里没有文字。', idocLeftLetter:'信件部分不会导入。', idocLeftId:'{n} 行个人信息不会导入。', idocLeftBoth:'信件部分和 {n} 行个人信息不会导入。', idocDefaultName:'导入的行程',
     lbHideCorner:'在排行榜中隐藏我', lbHideMe:'隐藏我', lbHideQ:'要在所有排行榜中隐藏你吗？',
     fdNmMatna:'美味泉', fdNmBureul:'饱腹泉', fdNmGoreul:'自选泉', fdNmEoul:'相聚泉', fdNmBoston:'Boston Burger', fdNmMuak:'Muak 第二宿舍', fdNmJejung:'Jejung 宿舍', plWhSuAnnex:'学生会馆 别馆', plWhMuak2:'Muak 第二宿舍 地下1楼',
@@ -21272,6 +21302,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    ptrDone:'已更新',
     idocBtn:'匯入行程表', lblIdocText:'行程表文字', idocChoose:'選擇檔案', idocKinds:'Word、PDF 或文字檔', idocGo:'讀取文字', idocEmpty:'請貼上行程表或選擇檔案。', idocNothing:'找不到有日期的行程。', idocBadFile:'無法讀取這個檔案。請選擇 Word（.docx）、PDF 或文字檔。', idocTooBig:'這個檔案超過 15 MB。', idocNoText:'這個 PDF 裡沒有文字。', idocLeftLetter:'信件部分不會匯入。', idocLeftId:'{n} 行個人資料不會匯入。', idocLeftBoth:'信件部分和 {n} 行個人資料不會匯入。', idocDefaultName:'匯入的行程',
     lbHideCorner:'在排行榜中隱藏我', lbHideMe:'隱藏我', lbHideQ:'要在所有排行榜中隱藏你嗎？',
     fdNmMatna:'美味泉', fdNmBureul:'飽腹泉', fdNmGoreul:'自選泉', fdNmEoul:'相聚泉', fdNmBoston:'Boston Burger', fdNmMuak:'Muak 第二宿舍', fdNmJejung:'Jejung 宿舍', plWhSuAnnex:'學生會館 別館', plWhMuak2:'Muak 第二宿舍 地下1樓',
@@ -21733,6 +21764,7 @@ const I18N = {
     
   },
   fr: {
+    ptrDone:'Mis à jour',
     idocBtn:'Importer un itinéraire', lblIdocText:'Texte de l\'itinéraire', idocChoose:'Choisir un fichier', idocKinds:'Fichier Word, PDF ou texte', idocGo:'Lire le texte', idocEmpty:'Collez l\'itinéraire ou choisissez un fichier.', idocNothing:'Aucun jour daté n\'a été trouvé.', idocBadFile:'Ce fichier ne peut pas être lu. Choisissez un fichier Word (.docx), PDF ou texte.', idocTooBig:'Ce fichier dépasse 15 Mo.', idocNoText:'Ce PDF ne contient pas de texte.', idocLeftLetter:'La lettre n\'est pas copiée.', idocLeftId:'{n} lignes de données personnelles ne sont pas copiées.', idocLeftIdOne:'{n} ligne de données personnelles n\'est pas copiée.', idocLeftBoth:'La lettre et {n} lignes de données personnelles ne sont pas copiées.', idocLeftBothOne:'La lettre et {n} ligne de données personnelles ne sont pas copiées.', idocDefaultName:'Itinéraire importé',
     lbHideCorner:'Me masquer du classement', lbHideMe:'Me masquer', lbHideQ:'Vous masquer de tous les classements ?',
     fdNmMatna:'Fontaine Gourmande', fdNmBureul:'Fontaine du Ventre Plein', fdNmGoreul:'Fontaine du Choix', fdNmEoul:'Fontaine des Rencontres', fdNmBoston:'Boston Burger', fdNmMuak:'Résidence Muak 2', fdNmJejung:'Résidence Jejung', plWhSuAnnex:'Annexe de la Maison des étudiants', plWhMuak2:'Résidence Muak 2, sous-sol 1',
@@ -22181,6 +22213,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    ptrDone:'Aktualisiert',
     idocBtn:'Reiseplan importieren', lblIdocText:'Text des Reiseplans', idocChoose:'Datei auswählen', idocKinds:'Word-, PDF- oder Textdatei', idocGo:'Text lesen', idocEmpty:'Füg den Reiseplan ein oder wähl eine Datei.', idocNothing:'Es wurden keine Tage mit Datum gefunden.', idocBadFile:'Diese Datei kann nicht gelesen werden. Wähl eine Word- (.docx), PDF- oder Textdatei.', idocTooBig:'Diese Datei ist größer als 15 MB.', idocNoText:'Dieses PDF enthält keinen Text.', idocLeftLetter:'Das Anschreiben wird nicht übernommen.', idocLeftId:'{n} Zeilen mit persönlichen Angaben werden nicht übernommen.', idocLeftIdOne:'{n} Zeile mit persönlichen Angaben wird nicht übernommen.', idocLeftBoth:'Das Anschreiben und {n} Zeilen mit persönlichen Angaben werden nicht übernommen.', idocLeftBothOne:'Das Anschreiben und {n} Zeile mit persönlichen Angaben werden nicht übernommen.', idocDefaultName:'Importierter Reiseplan',
     lbHideCorner:'Mich in der Bestenliste ausblenden', lbHideMe:'Mich ausblenden', lbHideQ:'Dich in allen Bestenlisten ausblenden?',
     fdNmMatna:'Genussbrunnen', fdNmBureul:'Sattmacherbrunnen', fdNmGoreul:'Brunnen der Wahl', fdNmEoul:'Brunnen der Begegnung', fdNmBoston:'Boston Burger', fdNmMuak:'Wohnheim Muak 2', fdNmJejung:'Wohnheim Jejung', plWhSuAnnex:'Nebengebäude des Studierendenhauses', plWhMuak2:'Wohnheim Muak 2, Untergeschoss 1',
@@ -22629,6 +22662,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    ptrDone:'Actualizado',
     idocBtn:'Importar un itinerario', lblIdocText:'Texto del itinerario', idocChoose:'Elegir un archivo', idocKinds:'Archivo de Word, PDF o texto', idocGo:'Leer el texto', idocEmpty:'Pega el itinerario o elige un archivo.', idocNothing:'No se encontró ningún día con fecha.', idocBadFile:'No se puede leer ese archivo. Elige un archivo de Word (.docx), PDF o texto.', idocTooBig:'Ese archivo pesa más de 15 MB.', idocNoText:'Ese PDF no tiene texto.', idocLeftLetter:'La carta no se copia.', idocLeftId:'No se copian {n} líneas con datos personales.', idocLeftIdOne:'No se copia {n} línea con datos personales.', idocLeftBoth:'No se copian la carta ni {n} líneas con datos personales.', idocLeftBothOne:'No se copian la carta ni {n} línea con datos personales.', idocDefaultName:'Itinerario importado',
     lbHideCorner:'Ocultarme de la clasificación', lbHideMe:'Ocultarme', lbHideQ:'¿Ocultarte de todas las clasificaciones?',
     fdNmMatna:'Fuente del Sabor', fdNmBureul:'Fuente de la Barriga Llena', fdNmGoreul:'Fuente de la Elección', fdNmEoul:'Fuente del Encuentro', fdNmBoston:'Boston Burger', fdNmMuak:'Residencia Muak 2', fdNmJejung:'Residencia Jejung', plWhSuAnnex:'Anexo del Centro de estudiantes', plWhMuak2:'Residencia Muak 2, sótano 1',
@@ -23077,6 +23111,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    ptrDone:'Diperbarui',
     idocBtn:'Impor rencana perjalanan', lblIdocText:'Teks rencana perjalanan', idocChoose:'Pilih berkas', idocKinds:'Berkas Word, PDF, atau teks', idocGo:'Baca teks', idocEmpty:'Tempel rencana perjalanan atau pilih berkas.', idocNothing:'Tidak ada hari bertanggal yang ditemukan.', idocBadFile:'Berkas ini tidak bisa dibaca. Pilih berkas Word (.docx), PDF, atau teks.', idocTooBig:'Berkas ini lebih dari 15 MB.', idocNoText:'PDF ini tidak berisi teks.', idocLeftLetter:'Suratnya tidak disalin.', idocLeftId:'{n} baris data pribadi tidak disalin.', idocLeftBoth:'Surat dan {n} baris data pribadi tidak disalin.', idocDefaultName:'Rencana perjalanan impor',
     lbHideCorner:'Sembunyikan saya dari papan peringkat', lbHideMe:'Sembunyikan saya', lbHideQ:'Sembunyikan diri Anda dari semua papan peringkat?',
     fdNmMatna:'Mata Air Lezat', fdNmBureul:'Mata Air Kenyang', fdNmGoreul:'Mata Air Pilihan', fdNmEoul:'Mata Air Kebersamaan', fdNmBoston:'Boston Burger', fdNmMuak:'Asrama Muak 2', fdNmJejung:'Asrama Jejung', plWhSuAnnex:'Gedung Tambahan Mahasiswa', plWhMuak2:'Asrama Muak 2, lantai bawah tanah 1',
@@ -23515,6 +23550,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    ptrDone:'Dikemas kini',
     idocBtn:'Import jadual perjalanan', lblIdocText:'Teks jadual perjalanan', idocChoose:'Pilih fail', idocKinds:'Fail Word, PDF atau teks', idocGo:'Baca teks', idocEmpty:'Tampal jadual perjalanan atau pilih fail.', idocNothing:'Tiada hari bertarikh ditemui.', idocBadFile:'Fail ini tidak dapat dibaca. Pilih fail Word (.docx), PDF atau teks.', idocTooBig:'Fail ini melebihi 15 MB.', idocNoText:'PDF ini tiada teks.', idocLeftLetter:'Surat itu tidak disalin.', idocLeftId:'{n} baris maklumat peribadi tidak disalin.', idocLeftBoth:'Surat dan {n} baris maklumat peribadi tidak disalin.', idocDefaultName:'Jadual perjalanan diimport',
     lbHideCorner:'Sembunyikan saya daripada papan pendahulu', lbHideMe:'Sembunyikan saya', lbHideQ:'Sembunyikan diri anda daripada semua papan pendahulu?',
     fdNmMatna:'Mata Air Sedap', fdNmBureul:'Mata Air Kenyang', fdNmGoreul:'Mata Air Pilihan', fdNmEoul:'Mata Air Kebersamaan', fdNmBoston:'Boston Burger', fdNmMuak:'Asrama Muak 2', fdNmJejung:'Asrama Jejung', plWhSuAnnex:'Bangunan Tambahan Kesatuan Pelajar', plWhMuak2:'Asrama Muak 2, tingkat bawah tanah 1',
@@ -25106,6 +25142,8 @@ const ICON_PATHS = {
   music:   '<path d="M9 17.5V5.5l10-2v12"></path><circle cx="6.5" cy="17.5" r="2.5"></circle><circle cx="16.5" cy="15.5" r="2.5"></circle>',
   ball:    '<circle cx="12" cy="12" r="9"></circle><path d="M5.6 5.6c3.6 3.6 3.6 9.2 0 12.8"></path><path d="M18.4 5.6c-3.6 3.6-3.6 9.2 0 12.8"></path>',
   leaf:    '<path d="M5 19.5C4.5 11 9 5 19.5 4.5 19.5 14 14 19.5 5 19.5z"></path><path d="M5 19.5 13.5 11"></path>',
+  // Pull to refresh: three quarters of a circle and the arrow that closes it.
+  refresh: '<path d="M19.6 14.7A8 8 0 1 1 17.7 6.3L21.8 10.2"></path><polyline points="21.8 4.9 21.8 10.2 16.4 10.2"></polyline>',
   wave:    '<path d="M2.5 9.5c2.4 0 2.4-2 4.75-2S9.6 9.5 12 9.5s2.4-2 4.75-2 2.35 2 4.75 2"></path><path d="M2.5 15.5c2.4 0 2.4-2 4.75-2S9.6 15.5 12 15.5s2.4-2 4.75-2 2.35 2 4.75 2"></path>'
 };
 const ICON = {
@@ -25178,6 +25216,7 @@ const ICON = {
   heart:   function(sz){ return svgIcon(ICON_PATHS.heart, sz); },
   reply:   function(sz){ return svgIcon(ICON_PATHS.reply, sz); },
   history: function(sz){ return svgIcon(ICON_PATHS.history, sz); },
+  refresh: function(sz){ return svgIcon(ICON_PATHS.refresh, sz); },
   reorder: function(sz){ return svgIcon(ICON_PATHS.reorder, sz); },
   grip:    function(sz){ return svgIcon(ICON_PATHS.grip, sz); },
   toTop:   function(sz){ return svgIcon(ICON_PATHS.toTop, sz); },
@@ -44015,6 +44054,224 @@ document.addEventListener('visibilitychange', ()=>{
   refreshNotifBell();
   if(circleMessagesLoaded) loadCircleMessages().then(()=>{ if(chatPanelOpen()) renderCircleMessages(); });
 });
+/* ---------- PULL TO REFRESH ----------
+   His ask, 16 Dec: "Also have swipe to refresh on pages on iOS (not in
+   settings and stuff), just pages where refreshing would make sense."
+   Where: a touch screen in the home-screen web app or the iPhone app. A
+   Safari tab has Safari's own pull (a whole reload) and is left to it; a
+   computer has none.
+   A pull reads the view on screen again without reloading the page (a reload
+   costs the sign-in check and the place in the tabs): what loadAllData reads
+   (the same as coming back after a while, above), the bell, and what the view
+   reads for itself (PTR_VIEW_READS: the boards, the menus, the course list).
+   The mark stays until those reads settle, PTR_CAP_MS at most. Every read
+   keeps its rows on screen until the new ones are in, so nothing blanks.
+   Only on the tab pages. Never in a window (Settings and every other
+   .modal-overlay), the tour, the bell's page, the chat, the More sheet, a
+   note or essay being written, a field being typed in, the trip map's sheet,
+   a drag, a box that scrolls by itself, or while the page loads.
+   The iPhone app shows this same mark rather than a UIRefreshControl. The
+   app's web view runs to the top edge of the screen (the page paints its own
+   strip under the clock: viewport-fit=cover, contentInsetAdjustmentBehavior
+   .never), so the system's control would wait in the top 60 points while it
+   spins, behind the Dynamic Island. The app adds the tap you feel when the
+   pull is far enough (appHaptic). */
+const PTR_ARM = 64;        // the mark's travel (px) at which letting go reads again
+const PTR_MAX = 120;       // as far down as it comes
+const PTR_HOLD = 58;       // where it waits while the view is read
+const PTR_SOFT = 150;      // the give: a finger's f px move the mark PTR_MAX * (1 - e^(-f / PTR_SOFT))
+const PTR_CAP_MS = 10000;
+const PTR_SPIN_S = 0.8;
+const PTR_MIN_MS = 500;    // a read that is back at once still shows it went round
+const PTR_REDRAW_MS = 2000;  // html.ptr-redraw stays this long after the reads
+var ptrPull = null;        // the pull under way: { x, y, taken, armed, r }
+var ptrBusy = false, ptrHideTimer = 0, ptrSayTimer = 0, ptrRedrawTimer = 0;
+function ptrStill(){ return !animEnabled('ui') || window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function ptrWhere(){
+  if(IN_DESK || DESK_VIEW) return false;
+  return IN_APP || (isStandaloneApp() && window.matchMedia('(pointer: coarse)').matches);
+}
+function ptrTyping(a){
+  if(!a || a === document.body) return false;
+  if(a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
+  return a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|color|file|image)$/i.test(a.type || '');
+}
+function ptrOn(){
+  if(!ptrWhere() || !appScreenShown() || appDataLoading || (!currentUser && !guestMode) || tourDemo) return false;
+  if(document.querySelector('.modal-overlay:not(.hidden), #tourLayer:not(.hidden), #notifBellPanel:not(.hidden), #chatDock.chat-full')) return false;
+  if(chatPanelOpen() || moreSheetOpen) return false;
+  if(['editorCard', 'notebookEditorCard', 'writingEditorCard'].some(id=>{
+    const el = document.getElementById(id);
+    return el && !el.classList.contains('hidden') && el.getClientRects().length > 0;
+  })) return false;
+  if(ptrTyping(document.activeElement)) return false;
+  const plan = document.getElementById('travelPlanSection');
+  if(activeTab === 'travel' && plan && plan.classList.contains('trip-sheet-on')) return false;
+  if(swGesture || todoDrag || noteDrag || tripDrag || tabDockDrag) return false;
+  return !escOpenPopups().length;
+}
+// Where a finger may start one: the page itself (or the empty room under a
+// short one), not a bar, a sheet, a map, a drawing, a slider, a note's text,
+// or a box with its own scroll (that pull is the box's).
+const PTR_NOT_FROM = '.modal-overlay, #tourLayer, #chatDock, #notifBellPanel, #moreSheet, #tabDock, #subDock, .trip-sheet-body, .gm-style, canvas, .ql-editor, [contenteditable="true"], input[type="range"], .sw-acts';
+function ptrStartOk(el, x){
+  const app = document.getElementById('appScreen');
+  if(!el || !el.closest || !app || el.closest(PTR_NOT_FROM)) return false;
+  if(el !== document.body && el !== document.documentElement && !app.contains(el)) return false;
+  if(x <= EDGE_BACK_PX) return false;
+  for(let n = el; n && n !== app && n !== document.body; n = n.parentElement){
+    if(n.scrollHeight > n.clientHeight + 2 && /^(auto|scroll)$/.test(getComputedStyle(n).overflowY)) return false;
+  }
+  return true;
+}
+function ptrSet(el, y, o, r){
+  el.style.setProperty('--ptr-y', y.toFixed(1) + 'px');
+  el.style.setProperty('--ptr-o', o.toFixed(3));
+  if(r != null) el.style.setProperty('--ptr-r', r.toFixed(1) + 'deg');
+}
+function ptrClean(el){
+  el.classList.add('hidden');
+  el.classList.remove('ptr-settle', 'ptr-spin', 'ptr-armed');
+  ['--ptr-y', '--ptr-o', '--ptr-r', '--ptr-s', '--ptr-spin-at'].forEach(v=> el.style.removeProperty(v));
+}
+// Out from under the top bar (measured now: it condenses as the page scrolls).
+function ptrShow(){
+  const el = document.getElementById('ptrInd');
+  clearTimeout(ptrHideTimer);
+  ptrClean(el);
+  const ico = el.querySelector('.ptr-ico');
+  if(!ico.firstChild) ico.innerHTML = ICON.refresh(18);
+  const bar = document.getElementById('topBar');
+  el.style.setProperty('--ptr-top', Math.round(Math.max(0, bar ? bar.getBoundingClientRect().bottom : 0)) + 'px');
+  document.documentElement.classList.toggle('ptr-still', ptrStill());
+  ptrSet(el, 0, 0, 0);
+  el.classList.remove('hidden');
+}
+// The mark follows the finger and turns with it; far enough, it darkens and
+// (in the app) taps. With motion off it does not travel: it is simply there,
+// where it waits, once the pull is far enough.
+function ptrDraw(p, f){
+  const el = document.getElementById('ptrInd');
+  const y = PTR_MAX * (1 - Math.exp(-Math.max(0, f) / PTR_SOFT));
+  const armed = y >= PTR_ARM;
+  if(armed !== p.armed){
+    p.armed = armed;
+    el.classList.toggle('ptr-armed', armed);
+    if(armed) appHaptic('light');
+  }
+  if(ptrStill()){ ptrSet(el, PTR_HOLD, armed ? 1 : 0, 0); return; }
+  p.r = y * 4;
+  ptrSet(el, y, Math.min(1, y / 40), p.r);
+}
+function ptrAway(el, shrink){
+  clearTimeout(ptrHideTimer);
+  if(ptrStill()){ ptrClean(el); return; }
+  el.classList.add('ptr-settle');
+  if(shrink){ el.style.setProperty('--ptr-s', '0.3'); el.style.setProperty('--ptr-o', '0'); }
+  else ptrSet(el, 0, 0);
+  ptrHideTimer = setTimeout(()=>{ if(!ptrPull || !ptrPull.taken) ptrClean(el); }, 280);
+}
+function ptrLetGo(go){
+  const p = ptrPull;
+  ptrPull = null;
+  if(!p || !p.taken) return;
+  const el = document.getElementById('ptrInd');
+  if(go && p.armed && !ptrBusy) ptrRun(el, p);
+  else ptrAway(el, false);
+}
+document.addEventListener('touchstart', (e)=>{
+  ptrPull = null;
+  if(ptrBusy || e.touches.length !== 1 || window.scrollY > 1) return;
+  const t0 = e.touches[0];
+  if(!ptrOn() || !ptrStartOk(e.target, t0.clientX)) return;
+  ptrPull = { x: t0.clientX, y: t0.clientY, taken: false, armed: false, r: 0 };
+}, { passive: true, capture: true });
+document.addEventListener('touchmove', (e)=>{
+  const p = ptrPull;
+  if(!p) return;
+  if(e.touches.length !== 1){ ptrLetGo(false); return; }
+  const t0 = e.touches[0], dx = t0.clientX - p.x, dy = t0.clientY - p.y;
+  if(!p.taken){
+    if(!dx && !dy) return;
+    // Settled on the first move, the only one the page may still keep from
+    // scrolling: down, more down than sideways, the page still at its top.
+    // Anything else is the page's (a scroll, a swipe on a row).
+    if(!e.cancelable || dy <= 0 || Math.abs(dx) >= dy || window.scrollY > 1 || !ptrOn()){ ptrPull = null; return; }
+    p.taken = true;
+    ptrShow();
+  }
+  if(e.cancelable) e.preventDefault();
+  ptrDraw(p, dy);
+}, { passive: false, capture: true });
+document.addEventListener('touchend', ()=>{ if(ptrPull) ptrLetGo(true); }, { passive: true, capture: true });
+document.addEventListener('touchcancel', ()=>{ if(ptrPull) ptrLetGo(false); }, { passive: true, capture: true });
+// What each view reads for itself, beside loadAllData (which covers Home's
+// calendar and to-dos, Korean, Courses and their notes and to-dos, Reading,
+// Jobs and Travel with the open trip).
+const PTR_VIEW_READS = {
+  'calendar.overview': ()=> loadStickyNotes(),
+  'study.topik': ()=> topikSchedRefresh(true),
+  'yonsei.catalog': ()=> clLoad(true).then(renderCourseList, (e)=> console.error('Course list not read:', e)),
+  'yonsei.transcript': ()=> ptrTranscript(),
+  'yonsei.boards': ()=> yonseiBoardsRefresh(),
+  'yonsei.food': ()=> openFood(true),
+  'yonsei.libraries': ()=> libLoad(true),
+  'jobs.jobboard': ()=> fetchJobBoardItems(),
+};
+async function ptrTranscript(){
+  const keep = trFor;
+  trFor = null;
+  try { await trLoad(); } catch(e){ trFor = keep; console.error('Transcript not read:', e); }
+  renderTranscript();
+}
+// The views on screen: the open tab's sub-tab (both halves of a split).
+function ptrViews(){
+  const tab = TAB_STRUCTURE.find(x=> x.key === activeTab);
+  if(!tab) return [];
+  const out = tab.subs.filter(s=>{ const b = document.getElementById(s.btnId); return b && b.classList.contains('active'); }).map(s=> s.key);
+  if(splitView && splitView.group === activeTab){
+    [splitView.left, splitView.right].forEach(v=>{ const k = activeTab + '.' + v; if(!out.includes(k)) out.push(k); });
+  }
+  return out;
+}
+function ptrReads(){
+  const jobs = [];
+  const run = (fn)=>{
+    try { jobs.push(Promise.resolve(fn()).catch(e=> console.error('Pull to refresh:', e))); }
+    catch(e){ console.error('Pull to refresh:', e); }
+  };
+  run(async ()=>{
+    // A refresh already waiting on a change is this one.
+    if(sharedDataRefreshTimer){ clearTimeout(sharedDataRefreshTimer); sharedDataRefreshTimer = null; }
+    await loadAllData();
+    acReveal(renderAll);
+  });
+  run(()=> refreshNotifBell());
+  ptrViews().forEach(v=>{ if(PTR_VIEW_READS[v]) run(PTR_VIEW_READS[v]); });
+  return jobs;
+}
+async function ptrRun(el, p){
+  ptrBusy = true;
+  clearTimeout(ptrHideTimer);
+  // The turn goes on from where the pull left it.
+  const r = ((p.r % 360) + 360) % 360;
+  el.style.setProperty('--ptr-spin-at', (-r / 360 * PTR_SPIN_S).toFixed(3) + 's');
+  el.classList.add('ptr-settle', 'ptr-spin');
+  ptrSet(el, PTR_HOLD, 1);
+  const say = document.getElementById('ptrStatus');
+  clearTimeout(ptrSayTimer);
+  say.textContent = '';
+  clearTimeout(ptrRedrawTimer);
+  document.documentElement.classList.add('ptr-redraw');
+  const wait = (ms)=> new Promise(res=> setTimeout(res, ms));
+  await Promise.all([Promise.race([Promise.allSettled(ptrReads()), wait(PTR_CAP_MS)]), wait(PTR_MIN_MS)]);
+  ptrRedrawTimer = setTimeout(()=> document.documentElement.classList.remove('ptr-redraw'), PTR_REDRAW_MS);
+  ptrBusy = false;
+  // Offline nothing new came (the offline line already says so).
+  say.textContent = offlineNow() ? '' : t('ptrDone');
+  ptrSayTimer = setTimeout(()=>{ say.textContent = ''; }, 4000);
+  if(!ptrPull || !ptrPull.taken) ptrAway(el, true);
+}
 // Every table here is visible to more than just its own row owner (shared
 // circle data, same class of bug the job board had -- see
 // subscribeJobBoardRealtime): the calendar, courses, the study feed,
@@ -49055,6 +49312,7 @@ var yonseiBoardPart = 'gsis';
 function yonseiPartOf(src){ return src === 'unotices' ? 'yonsei' : YONSEI_EVENT_SOURCES.includes(src) ? 'events' : 'gsis'; }
 var yonseiSrcCaches = {}; // source -> { items, error, at } (notices keep yonseiBoardsCache below)
 var yonseiSrcLoading = {};
+var yonseiSrcQuiet = {};
 var yonseiWhenPending = {};
 // applyLanguage reaches this before the lines above have run: undefined reads as GSIS Board.
 function yonseiSrc(){ return yonseiBoardPart === 'yonsei' ? 'unotices' : yonseiBoardPart === 'events' ? (yonseiEventSource || 'uevents') : 'notices'; }
@@ -49071,11 +49329,18 @@ function yonseiBoardsEnsure(){
   const c = yonseiSrcCaches[src];
   if(!c || (c.error && Date.now() - c.at > 5000)) fetchYonseiSource(src);
 }
-// The other lists are small enough to come in one read.
-async function fetchYonseiSource(src){
-  if(yonseiSrcLoading[src]) return;
-  yonseiSrcLoading[src] = true;
-  if(yonseiSrc() === src) renderYonseiBoards();
+// The other lists are small enough to come in one read. quiet: a pull to
+// refresh, which leaves the rows on screen (no skeleton) while the new ones
+// come, and keeps them if the read fails.
+async function fetchYonseiSource(src, quiet){
+  if(yonseiSrcLoading[src] || yonseiSrcQuiet[src]) return;
+  const old = yonseiSrcCaches[src];
+  quiet = !!(quiet && old && !old.error && old.items.length);
+  if(quiet) yonseiSrcQuiet[src] = true;
+  else {
+    yonseiSrcLoading[src] = true;
+    if(yonseiSrc() === src) renderYonseiBoards();
+  }
   let cache;
   try {
     const res = await fetch(`${YONSEI_BOARD_FUNCTION_URL}?board=${src}&limit=${YONSEI_SOURCE_LIMIT[src]}`, { headers: { apikey: SUPABASE_ANON_KEY } });
@@ -49083,9 +49348,21 @@ async function fetchYonseiSource(src){
     const data = await res.json();
     cache = { items: (data.items || []).map(it=> Object.assign({}, it, { src })), error: !!data.error, at: Date.now() };
   } catch(e){ cache = { items: [], error: true, at: Date.now() }; }
-  yonseiSrcCaches[src] = cache;
+  if(!(quiet && cache.error)) yonseiSrcCaches[src] = cache;
   yonseiSrcLoading[src] = false;
+  yonseiSrcQuiet[src] = false;
   if(yonseiSrc() === src) renderYonseiBoards();
+}
+// A pull to refresh on Boards: the chosen list read again, its rows kept on
+// screen meanwhile. GSIS notices come back as deep as they had been loaded.
+async function yonseiBoardsRefresh(){
+  const src = yonseiSrc();
+  if(src !== 'notices') return fetchYonseiSource(src, true);
+  if(!yonseiBoardsCache || yonseiBoardsLoading || yonseiBoardsLoadingMore){ yonseiBoardsEnsure(); return; }
+  const full = yonseiBoardsFullyLoaded;
+  const ok = await fetchYonseiBoardsRaw(Math.max(YONSEI_BOARD_PAGE_SIZE, yonseiBoardsLoadedLimit || 0));
+  if(!ok) yonseiBoardsFullyLoaded = full;
+  renderYonseiBoards();
 }
 // Turns the list to a source: its part on the row, and for an event source
 // the menu's choice too.
@@ -90606,14 +90883,15 @@ function foodSeoulToday(){ return new Date(Date.now() + 9 * 3600 * 1000).toISOSt
 function foodCached(lang){
   try { const c = JSON.parse(localStorage.getItem(FOOD_CACHE_KEY + ':' + lang) || 'null'); return c && c.data && Array.isArray(c.data.days) ? c : null; } catch(e){ return null; }
 }
-async function openFood(){
+// force: a pull to refresh reads the menus again however new the copy is.
+async function openFood(force){
   const lang = currentLang;
   if(foodDataLang !== lang){ foodData = null; foodDataLang = lang; }
   const c = foodCached(lang);
   const today = foodSeoulToday();
   const sameWeek = c && c.data.days.some(d=> d.date === today);
   if(c && sameWeek){ foodData = c.data; renderFood(); }
-  if(c && sameWeek && Date.now() - c.at < FOOD_FRESH_MS) return;
+  if(!force && c && sameWeek && Date.now() - c.at < FOOD_FRESH_MS) return;
   if(foodLoading) return;
   foodLoading = true; foodFailed = false;
   if(!foodData) renderFood();
@@ -90832,9 +91110,9 @@ function libMerge(ranges){
 function libLsGet(k){ try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch(e){ return null; } }
 function libLsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 function libPostLink(no){ return YONSEI_BOARD_URL + '?mode=view&articleNo=' + no; }
-async function libReadList(){
+async function libReadList(force){
   const c = libLsGet(LIB_LIST_KEY);
-  if(c && Array.isArray(c.items) && Date.now() - c.at < LIB_LIST_FRESH_MS) return c.items;
+  if(!force && c && Array.isArray(c.items) && Date.now() - c.at < LIB_LIST_FRESH_MS) return c.items;
   try {
     const res = await fetch(`${YONSEI_BOARD_FUNCTION_URL}?limit=200`, { headers: { apikey: SUPABASE_ANON_KEY } });
     if(!res.ok) throw new Error('status ' + res.status);
@@ -90862,10 +91140,10 @@ async function libReadPost(it){
     return out;
   } catch(e){ return null; }
 }
-async function libReadHours(){
+async function libReadHours(force){
   const c = libLsGet(LIB_HOURS_KEY);
   if(c && c.data) libHours = c.data;
-  if(libHoursTried || (c && c.data && Date.now() - c.at < LIB_HOURS_FRESH_MS)) return;
+  if(!force && (libHoursTried || (c && c.data && Date.now() - c.at < LIB_HOURS_FRESH_MS))) return;
   libHoursTried = true;
   try {
     const res = await fetch(LIB_HOURS_URL, { headers: { apikey: SUPABASE_ANON_KEY } });
@@ -90883,12 +91161,14 @@ function libFromCache(){
   const h = libLsGet(LIB_HOURS_KEY);
   if(!libHours && h && h.data) libHours = h.data;
 }
-async function libLoad(){
+// force: a pull to refresh reads the board's list and the rooms' hours again
+// (a post itself never changes, so those stay as kept).
+async function libLoad(force){
   if(libLoading) return;
   libLoading = true;
   if(typeof yonseiCalRefresh === 'function') yonseiCalRefresh().then(libRenderIfShown, ()=>{});
-  const hoursRead = libReadHours();
-  const items = await libReadList();
+  const hoursRead = libReadHours(force);
+  const items = await libReadList(force);
   if(items === null) libPostsFailed = !libPosts;
   else { libPosts = (await Promise.all(items.map(libReadPost))).filter(Boolean); libPostsFailed = false; }
   await hoursRead;
