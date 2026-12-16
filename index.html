@@ -30125,7 +30125,7 @@ function appTripSnapshot(){
     .sort((a, b)=> (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || (a.sort_order - b.sort_order))
     .slice(0, 80)
     .forEach(x=>{
-      const row = { id: String(x.id), t: x.title || '', d: x.day, v: !!x.visited_at };
+      const row = { id: String(x.id), t: tripName(x), d: x.day, v: !!x.visited_at };
       if(x.start_time) row.s = String(x.start_time).slice(0, 5);
       if(x.duration_min) row.m = Number(x.duration_min);
       if(tripHasCoords(x)){ row.la = Number(x.lat); row.lo = Number(x.lng); }
@@ -30137,7 +30137,7 @@ function appTripSnapshot(){
     const sd = tripBkDate(b.starts_at), ed = tripBkDate(b.ends_at);
     const add = (d, time, label, end)=>{
       if(!d || d < today || d > vac.date_end || trip.books.length >= 40) return;
-      const row = { id: String(b.id) + (end ? ':end' : ':start'), l: t(label), t: b.title || '', d };
+      const row = { id: String(b.id) + (end ? ':end' : ':start'), l: t(label), t: tripName(b), d };
       if(time) row.s = time;
       trip.books.push(row);
     };
@@ -83151,8 +83151,9 @@ function openExpenseModal(existing, defaultDate, stop){
   expEditingId = existing ? existing.id : null;
   expFormStop = existing ? (existing.trip_stop_id ? (tripStops.find(x=> x.id === existing.trip_stop_id) || { id: existing.trip_stop_id, title: '' }) : null) : (stop || null);
   const forEl = document.getElementById('expFormForStop');
-  forEl.textContent = expFormStop && expFormStop.title ? t('expForStop').replace('{name}', expFormStop.title) : '';
-  forEl.classList.toggle('hidden', !(expFormStop && expFormStop.title));
+  const forName = expFormStop ? tripName(expFormStop) : '';
+  forEl.textContent = forName ? t('expForStop').replace('{name}', forName) : '';
+  forEl.classList.toggle('hidden', !forName);
   document.getElementById('expModalTitle').textContent = existing ? t('expEditExpense') : t('expAddExpense');
   document.getElementById('expFormDate').value = existing ? existing.date : (defaultDate || expSelectedDate || expTodayStr());
   document.getElementById('expFormAmount').value = existing ? existing.amount : '';
@@ -83168,7 +83169,7 @@ function openExpenseModal(existing, defaultDate, stop){
   renderExpCategoryPickerBtn();
   document.getElementById('expCustomCategoryName').value = (existing && !isKnownCategory) ? existing.category : '';
   updateExpCustomCategoryFieldVisibility();
-  document.getElementById('expFormDescription').value = existing ? (existing.description||'') : (stop ? stop.title : '');
+  document.getElementById('expFormDescription').value = existing ? (existing.description||'') : (stop ? tripName(stop) : '');
   const paidBySel = document.getElementById('expFormPaidBy');
   paidBySel.innerHTML = acceptedMemberIds().map(uid=> `<option value="${uid}">${escapeHtml(nameFor(uid))}</option>`).join('');
   paidBySel.value = existing ? existing.paid_by : currentUser.id;
@@ -88245,7 +88246,10 @@ function vpActKind(name){ const hit = VP_ACT_WORDS.find(([, re])=> re.test(name)
 // you generated from"): the Korean name only for a reader using the site in Korean, otherwise the
 // name the video gives (English or romanized). name_ko still helps find the place on Google.
 function vpName(it){ return currentLang === 'ko' && it.name_ko ? it.name_ko : it.name; }
-function vpTitle(it){ return it.type === 'stall' && it.inside ? vpName(it) + ' | ' + it.inside : vpName(it); }
+function vpTitle(it, name){ name = name || vpName(it); return it.type === 'stall' && it.inside ? name + ' | ' + it.inside : name; }
+// "+ an English version if it differs" (his words, 16 Dec): the video's own name (it.name) beside
+// the title, kept only when it is not the same; the site shows it while it is in English.
+function vpTitleEn(it, title){ const en = it.name ? vpTitle(it, String(it.name)).slice(0, 200) : ''; return en && en !== title ? en : null; }
 function vpAtText(s){ const m = Math.floor(s / 60), x = s % 60; return m + ':' + String(x).padStart(2, '0'); }
 function vpRowSubHtml(e){
   if(e.it.type === 'activity') return escapeHtml(t(TRIP_ACTS[vpActKind(e.it.name)].key));
@@ -88533,12 +88537,14 @@ async function vpSave(sure){
       const it = e.it, pick = e.m && e.m.status === 'sure' ? e.m.pick : null;
       const link = 'https://youtu.be/' + st.id + (it.at_s != null ? '?t=' + it.at_s : '');
       const title = vpTitle(it).slice(0, 200);
+      const titleEn = vpTitleEn(it, title);
+      const named = titleEn ? { title, title_en: titleEn } : { title };
       const importId = ('yt:' + st.id + ':' + e.n).slice(0, 100);
       const k = stays.indexOf(e);
       if(k >= 0 && at.day){
         const next = stays.slice(k + 1).map(x=> dayOf(x, list.indexOf(x))).find(x=> x && x.day && x.day > at.day);
         const end = next ? next.day : dateKeyAddDays(start, Math.min(len, vpDaysNeeded(st)));
-        books.push(Object.assign({ id: tripNewId(), vacation_id: vid, kind: 'stay', title, code: null,
+        books.push(Object.assign({ id: tripNewId(), vacation_id: vid, kind: 'stay' }, named, { code: null,
           starts_at: tripBkJoin(at.day), ends_at: tripBkJoin(end), from_text: null,
           to_text: pick && pick.address ? String(pick.address).slice(0, 200) : null,
           note: [it.note, link].filter(Boolean).join('\n').slice(0, 4000), import_id: importId }, where(pick)));
@@ -88548,7 +88554,7 @@ async function vpSave(sure){
       const order = (top.get(kk) || 0) + 1;
       top.set(kk, order);
       const row = Object.assign({
-        id: tripNewId(), vacation_id: vid, day: at.day, sort_order: order, title,
+        id: tripNewId(), vacation_id: vid, day: at.day, sort_order: order }, named, {
         note: it.note ? String(it.note).slice(0, 4000) : null, link, import_id: importId,
         kind: it.type === 'stay' ? 'stay' : pick ? tripKindFromTypes(pick.types) : null,
       }, where(pick));
@@ -90283,9 +90289,9 @@ function tripOpsSplitItems(){
   if(!d) return [];
   const days = tripOpsDays(st.vac, d.stops);
   const out = [];
-  days.forEach((day, i)=> d.stops.filter(s=> s.day === day).forEach(s=> out.push({ g: tripOpsDayLabel(i + 1, day), id: s.id, title: s.title })));
-  d.stops.filter(s=> !s.day).forEach(s=> out.push({ g: t('tripIdeas'), id: s.id, title: s.title }));
-  d.books.slice().sort((x, y)=> String(x.starts_at || '').localeCompare(String(y.starts_at || ''))).forEach(b=> out.push({ g: t('travelSubBookings'), id: b.id, title: b.title }));
+  days.forEach((day, i)=> d.stops.filter(s=> s.day === day).forEach(s=> out.push({ g: tripOpsDayLabel(i + 1, day), id: s.id, title: tripName(s) })));
+  d.stops.filter(s=> !s.day).forEach(s=> out.push({ g: t('tripIdeas'), id: s.id, title: tripName(s) }));
+  d.books.slice().sort((x, y)=> String(x.starts_at || '').localeCompare(String(y.starts_at || ''))).forEach(b=> out.push({ g: t('travelSubBookings'), id: b.id, title: tripName(b) }));
   return out;
 }
 function tripOpsSplitHtml(){
@@ -92247,12 +92253,16 @@ async function tripPdfDoc(vac){
   const sep = ' | ';
   const hasKo = s=> /[가-힣]/.test(s || '');
   // The Korean name and address for the driver, and the name without the
-  // bracketed Korean when that is where the Korean came from.
-  const names = (title, extra)=>{
-    const h = tripHangul(title);
+  // bracketed Korean when that is where the Korean came from. x is the stop
+  // or booking: its shown name (tripName), and when that is its English one,
+  // the Korean from the name it was made in.
+  const names = (x, extra)=>{
+    const title = tripName(x);
+    const own = tripHangul(title);
+    const h = own || (title !== String(x.title || '') ? tripHangul(x.title) : null);
     const koName = (extra && extra.ko) || (h && h.text) || null;
     const koAddr = extra && hasKo(extra.address) ? extra.address : null;
-    const shown = h && h.bracket && koName === h.text ? String(title).replace(h.bracket, '').replace(/\s+/g, ' ').trim() : title;
+    const shown = own && own.bracket && koName === own.text ? String(title).replace(own.bracket, '').replace(/\s+/g, ' ').trim() : title;
     return {
       title: shown || title,
       ko: koName || koAddr ? { name: koName, address: koAddr } : null,
@@ -92275,10 +92285,10 @@ async function tripPdfDoc(vac){
       const id = b.id + (ev.end ? ':end' : ':start');
       if(b.kind === 'flight'){
         return { id, mark: 'plane', num: null, time, end: '', title: [ev.label, ev.end ? b.to_text : b.from_text].filter(Boolean).join(sep),
-          meta: b.title, note: null, ko: null, address: null, lat: null, lng: null, stayKey: null };
+          meta: tripName(b), note: null, ko: null, address: null, lat: null, lng: null, stayKey: null };
       }
       if(b.kind === 'stay'){
-        const n = names(b.title, stayExtra(b));
+        const n = names(b, stayExtra(b));
         const nights = !ev.end ? tripStayNights(b) : 0;
         if(tripHasCoords(b)) geo.push(b);
         return { id, mark: 'bed', num: null, time, end: '', title: n.title, meta: ev.label + (nights ? sep + tCount('tripBkNights', nights) : ''),
@@ -92286,11 +92296,11 @@ async function tripPdfDoc(vac){
       }
       const route = b.from_text && b.to_text ? b.from_text + ' → ' + b.to_text : (b.to_text || b.from_text || '');
       if(tripHasCoords(b)) geo.push(b);
-      return { id, mark: 'other', num: null, time, end: '', title: b.title, meta: [ev.label, t(TRIP_BOOK_KIND_KEY[b.kind] || 'tripBkOther')].join(sep),
+      return { id, mark: 'other', num: null, time, end: '', title: tripName(b), meta: [ev.label, t(TRIP_BOOK_KIND_KEY[b.kind] || 'tripBkOther')].join(sep),
         note: route || null, ko: null, address: null, lat: tripHasCoords(b) ? b.lat : null, lng: tripHasCoords(b) ? b.lng : null, stayKey: null };
     };
     const stopRow = s=>{
-      const n = names(s.title, wk.stops[s.import_id]);
+      const n = names(s, wk.stops[s.import_id]);
       const start = tripTimeMinutes(s.start_time);
       const end = start != null && s.duration_min ? tripFmtClock(start + s.duration_min) : '';
       const kind = TRIP_KINDS[s.kind] ? t(TRIP_KINDS[s.kind].key) : '';
@@ -92315,7 +92325,7 @@ async function tripPdfDoc(vac){
     });
     flush();
     const st = tripDayStays(k).tonight;
-    const tonight = st ? (()=>{ const n = names(st.title, stayExtra(st)); return { name: n.title, ko: n.ko, address: n.address }; })() : null;
+    const tonight = st ? (()=>{ const n = names(st, stayExtra(st)); return { name: n.title, ko: n.ko, address: n.address }; })() : null;
     const numbered = rows.filter(r=> r.mark === 'num');
     const gist = (numbered.length ? numbered.slice(0, 3) : rows.slice(0, 2)).map(r=> r.title).join(sep);
     const dayNo = range.indexOf(k);
@@ -92370,14 +92380,14 @@ async function tripPdfDoc(vac){
     const sd = tripBkDate(b.starts_at), ed = tripBkDate(b.ends_at);
     const dep = tripBkTime(b.starts_at), arr = tripBkTime(b.ends_at);
     const plus = sd && ed ? dateKeyDiffDays(sd, ed) : 0;
-    return { head: b.title, date: sd ? fmt(sd, { weekday: 'short', month: 'short', day: 'numeric' }) : null,
+    return { head: tripName(b), date: sd ? fmt(sd, { weekday: 'short', month: 'short', day: 'numeric' }) : null,
       from: airport(b.from_text), to: airport(b.to_text),
       dep: dep ? tripBkClock(dep) : null, arr: arr ? tripBkClock(arr) : null,
       plus: plus > 0 ? '+' + plus : null, code: b.code || null };
   });
   const stays = tripBookings.filter(b=> b.kind === 'stay').sort(byStart).map(b=>{
     const sd = tripBkDate(b.starts_at), ed = tripBkDate(b.ends_at);
-    const n = names(b.title, stayExtra(b));
+    const n = names(b, stayExtra(b));
     const nights = tripStayNights(b);
     return { name: n.title, sub: (sd && wk.cities[sd]) || null,
       inDate: sd ? fmt(sd, { month: 'short', day: 'numeric' }) : null, inDay: sd ? fmt(sd, { weekday: 'short' }) : null,
@@ -92385,7 +92395,7 @@ async function tripPdfDoc(vac){
       nights: nights ? tCount('tripBkNights', nights) : null, ko: n.ko, address: n.address, code: b.code || null };
   });
   const others = tripBookings.filter(b=> b.kind !== 'flight' && b.kind !== 'stay').sort(byStart).map(b=> ({
-    title: b.title, kind: t(TRIP_BOOK_KIND_KEY[b.kind] || 'tripBkOther'), when: tripBookWhenText(b) || null,
+    title: tripName(b), kind: t(TRIP_BOOK_KIND_KEY[b.kind] || 'tripBkOther'), when: tripBookWhenText(b) || null,
     from: b.from_text || null, to: b.to_text || null, code: b.code || null,
   }));
   const files = tripPdfFiles();
@@ -92522,6 +92532,25 @@ function switchTravelSubTab(view){
 document.getElementById('travelSubPlanBtn').addEventListener('click', ()=> switchTravelSubTab('plan'));
 document.getElementById('travelSubBookingsBtn').addEventListener('click', ()=> switchTravelSubTab('bookings'));
 document.getElementById('travelSubExpensesBtn').addEventListener('click', ()=> switchTravelSubTab('expenses'));
+
+// A trip entry's shown name (stops and bookings alike; 16 Dec, his ask: "just
+// need in the language you generated from" "+ an English version if it
+// differs (and if you switch back to English, it only shows that english
+// name)"). title = the name it was made in; title_en = an English one, set
+// only when it differs, shown only while the site is in English.
+function tripName(x){
+  if(!x) return '';
+  return currentLang === 'en' && x.title_en ? String(x.title_en) : String(x.title || '');
+}
+// The field a rename writes: the English name while it is the one showing.
+function tripNameField(x){ return currentLang === 'en' && x && x.title_en ? 'title_en' : 'title'; }
+// The patch for a rename to `name` (already trimmed and cut). An English name
+// cleared or made the same as the other one goes back to NULL, so the entry
+// shows its one name again.
+function tripNamePatch(x, name){
+  if(tripNameField(x) !== 'title_en') return { title: name };
+  return { title_en: name && name !== x.title ? name : null };
+}
 
 // Owner, or a member whose edit switch is on (can_edit_trip in the database).
 function tripCanEdit(vac){
@@ -92718,7 +92747,7 @@ const TRIP_AIRPORT_RE = /airport|a[eé]roport|flughafen|aeropuerto|bandara|lapan
 function tripIsAirport(x){
   if(!x) return false;
   if(x.kind === 'airport') return true;
-  return (!x.kind || x.kind === 'transport' || x.kind === 'other') && TRIP_AIRPORT_RE.test(x.title || '');
+  return (!x.kind || x.kind === 'transport' || x.kind === 'other') && TRIP_AIRPORT_RE.test((x.title || '') + ' ' + (x.title_en || ''));
 }
 function tripKindFromTypes(types){
   const T = new Set(types || []);
@@ -92843,7 +92872,7 @@ function renderTripBkMove(vac){
   box.innerHTML = `<div class="trip-bkmove-head">${escapeHtml(t('tripBkKeptHead'))}</div>`
     + rows.map(({ m, b })=>{
       const from = tripOpsBkDay(b), to = dateKeyAddDays(from, m.n);
-      return `<div class="trip-bkmove-row"><div class="trip-bkmove-txt"><b>${escapeHtml(b.title || b.code || '')}</b>`
+      return `<div class="trip-bkmove-row"><div class="trip-bkmove-txt"><b>${escapeHtml(tripName(b) || b.code || '')}</b>`
         + `<span class="hint">${escapeHtml(t('tripBkKeptRow').replace('{from}', tripBkDayText(from)).replace('{to}', tripBkDayText(to)))}</span></div>`
         + `<button type="button" class="export-btn act-save" data-bkmove="${escapeHtml(m.id)}">${escapeHtml(t('tripBkMoveTo').replace('{to}', tripBkDayText(to)))}</button></div>`;
     }).join('')
@@ -92972,7 +93001,7 @@ function renderTripToday(vac){
   if(ev){
     const go = tripHasCoords(ev.b) ? `<a class="trip-go-btn" href="${escapeHtml(tripDirectionsUrl(null, ev.b, 'transit'))}" target="_blank" rel="noopener noreferrer">${ICON.pin(15)}<span>${escapeHtml(t('tripDirections'))}</span></a>` : '';
     el.innerHTML = `<div class="trip-today-text"><span class="trip-today-label">${escapeHtml(t('tripToday'))} | ${escapeHtml(t('tripNext'))}</span>
-        <div class="trip-today-title">${escapeHtml(ev.b.title)}</div>
+        <div class="trip-today-title">${escapeHtml(tripName(ev.b))}</div>
         <div class="trip-today-meta">${escapeHtml(ev.label + ' ' + tripFmtClock(ev.time))}</div>
       </div>${go}`;
     return;
@@ -92985,7 +93014,7 @@ function renderTripToday(vac){
   const time = tripStopTimeText(next);
   const mode = next.leg_mode || 'transit';
   el.innerHTML = `<div class="trip-today-text">${head}
-      <div class="trip-today-title">${escapeHtml(next.title)}</div>
+      <div class="trip-today-title">${escapeHtml(tripName(next))}</div>
       ${time ? `<div class="trip-today-meta">${escapeHtml(time)}</div>` : ''}
     </div>
     <a class="trip-go-btn" href="${escapeHtml(tripDirectionsUrl(null, next, mode))}" target="_blank" rel="noopener noreferrer">${ICON.pin(15)}<span>${escapeHtml(t('tripDirections'))}</span></a>`;
@@ -93707,7 +93736,7 @@ function tripDetailHtml(s, prev, canEdit){
   const acts = [];
   if(prev && tripHasCoords(prev) && tripHasCoords(s)){
     const info = tripLegInfo(prev, s);
-    acts.push(`<a class="trip-detail-act tap-word" href="${escapeHtml(tripDirectionsUrl(prev, s, info ? info.mode : 'transit'))}" target="_blank" rel="noopener noreferrer">${ICON.pin(14)}<span>${escapeHtml(t('tripDirFromPrev').replace('{name}', prev.title))}</span></a>`);
+    acts.push(`<a class="trip-detail-act tap-word" href="${escapeHtml(tripDirectionsUrl(prev, s, info ? info.mode : 'transit'))}" target="_blank" rel="noopener noreferrer">${ICON.pin(14)}<span>${escapeHtml(t('tripDirFromPrev').replace('{name}', tripName(prev)))}</span></a>`);
   }
   if(s.place_id || tripHasCoords(s)){
     const u = new URL('https://www.google.com/maps/search/');
@@ -93799,7 +93828,7 @@ function tripInlineTimingHtml(s, info){
   const unit = tripDurUnit();
   const uLab = t(unit === 'h' ? 'tripUnitH' : 'tripUnitMin');
   const uTip = escapeHtml(t(unit === 'h' ? 'tripUnitToMin' : 'tripUnitToH'));
-  const durLab = escapeHtml(t(unit === 'h' ? 'tripStopDurationH' : 'tripStopDuration') + ': ' + s.title);
+  const durLab = escapeHtml(t(unit === 'h' ? 'tripStopDurationH' : 'tripStopDuration') + ': ' + tripName(s));
   // The end beside the start, as the row showed it before (real-user request,
   // 15 Dec: "i liked that it showed you the time before. Not just the mins").
   // Changing the end changes the minutes there. With no length yet (none,
@@ -93808,17 +93837,17 @@ function tripInlineTimingHtml(s, info){
   // after if you have 0 mins, it can just have a little +").
   const hasLen = Number(s.duration_min) > 0;
   if(!hasLen && !tripInlOpen.has(s.id)){
-    const plusLab = escapeHtml(t('tripAddLength') + ': ' + s.title);
-    return `<span class="trip-inl trip-inl-time${hm ? '' : ' trip-inl-none'}"><span class="trip-inl-face" aria-hidden="true">${escapeHtml(face)}</span><input type="time" class="trip-inl-in" data-inl="start_time" data-id="${id}" value="${escapeHtml(hm)}" aria-label="${escapeHtml(t('tripStopTime') + ': ' + s.title)}"></span>${guess}`
+    const plusLab = escapeHtml(t('tripAddLength') + ': ' + tripName(s));
+    return `<span class="trip-inl trip-inl-time${hm ? '' : ' trip-inl-none'}"><span class="trip-inl-face" aria-hidden="true">${escapeHtml(face)}</span><input type="time" class="trip-inl-in" data-inl="start_time" data-id="${id}" value="${escapeHtml(hm)}" aria-label="${escapeHtml(t('tripStopTime') + ': ' + tripName(s))}"></span>${guess}`
       + `<button type="button" class="trip-inl-plus" data-inl-open="${id}" title="${plusLab}" aria-label="${plusLab}">${ICON.plus(12)}</button>`;
   }
   let end = '';
   if(hm){
     const em = s.duration_min ? (tripTimeMinutes(hm) + Number(s.duration_min)) % 1440 : null;
     const ehm = em == null ? '' : String(Math.floor(em / 60)).padStart(2, '0') + ':' + String(em % 60).padStart(2, '0');
-    end = `<span class="trip-inl-to" aria-hidden="true">\u2013</span><span class="trip-inl trip-inl-time trip-inl-end${ehm ? '' : ' trip-inl-none'}"><span class="trip-inl-face" aria-hidden="true">${escapeHtml(ehm ? tripFmtClock(em) : '--:--')}</span><input type="time" class="trip-inl-in" data-inl="end_time" data-id="${id}" value="${escapeHtml(ehm)}" aria-label="${escapeHtml(t('tripBkEnds') + ': ' + s.title)}"></span>`;
+    end = `<span class="trip-inl-to" aria-hidden="true">\u2013</span><span class="trip-inl trip-inl-time trip-inl-end${ehm ? '' : ' trip-inl-none'}"><span class="trip-inl-face" aria-hidden="true">${escapeHtml(ehm ? tripFmtClock(em) : '--:--')}</span><input type="time" class="trip-inl-in" data-inl="end_time" data-id="${id}" value="${escapeHtml(ehm)}" aria-label="${escapeHtml(t('tripBkEnds') + ': ' + tripName(s))}"></span>`;
   }
-  return `<span class="trip-inl-range"><span class="trip-inl trip-inl-time${hm ? '' : ' trip-inl-none'}"><span class="trip-inl-face" aria-hidden="true">${escapeHtml(face)}</span><input type="time" class="trip-inl-in" data-inl="start_time" data-id="${id}" value="${escapeHtml(hm)}" aria-label="${escapeHtml(t('tripStopTime') + ': ' + s.title)}"></span>${end}</span>${guess}`
+  return `<span class="trip-inl-range"><span class="trip-inl trip-inl-time${hm ? '' : ' trip-inl-none'}"><span class="trip-inl-face" aria-hidden="true">${escapeHtml(face)}</span><input type="time" class="trip-inl-in" data-inl="start_time" data-id="${id}" value="${escapeHtml(hm)}" aria-label="${escapeHtml(t('tripStopTime') + ': ' + tripName(s))}"></span>${end}</span>${guess}`
     + `<span class="trip-inl trip-inl-dur"><input type="text" class="trip-inl-in" data-inl="duration_min" data-id="${id}" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="--" value="${escapeHtml(tripDurShow(s.duration_min, unit))}" aria-label="${durLab}"><button type="button" class="trip-unit-btn" data-unit="${unit === 'h' ? 'min' : 'h'}" title="${uTip}" aria-label="${uTip}">${escapeHtml(uLab)}</button></span>`;
 }
 // What an editor can do from the entry itself (real-user request, 15 Dec:
@@ -93835,15 +93864,15 @@ function tripKindPickHtml(s){
   const kinds = Object.keys(TRIP_KINDS).filter(k=> !TRIP_KINDS[k].cols || tripHasCols())
     .map(k=> `<option value="${k}"${k === now ? ' selected' : ''}>${escapeHtml(t(TRIP_KINDS[k].key))}</option>`).join('');
   const acts = Object.keys(TRIP_ACTS).map(k=> `<option value="act:${k}"${'act:' + k === now ? ' selected' : ''}>${escapeHtml(t(TRIP_ACTS[k].key))}</option>`).join('');
-  return `<span class="trip-kind-pick">${face}<select class="trip-kind-sel" data-id="${id}" aria-label="${escapeHtml(t('tripStopKind') + ': ' + s.title)}">${now ? '' : '<option value="" selected></option>'}<optgroup label="${escapeHtml(t('tripEntryPlace'))}">${kinds}</optgroup><optgroup label="${escapeHtml(t('tripEntryActivity'))}">${acts}</optgroup></select></span>`;
+  return `<span class="trip-kind-pick">${face}<select class="trip-kind-sel" data-id="${id}" aria-label="${escapeHtml(t('tripStopKind') + ': ' + tripName(s))}">${now ? '' : '<option value="" selected></option>'}<optgroup label="${escapeHtml(t('tripEntryPlace'))}">${kinds}</optgroup><optgroup label="${escapeHtml(t('tripEntryActivity'))}">${acts}</optgroup></select></span>`;
 }
 function tripRowMoreHtml(s, ideas){
   const id = escapeHtml(s.id);
   const lab = (k)=> escapeHtml(t(k));
-  let h = `<button type="button" class="sw-btn trip-note-btn" data-id="${id}" title="${lab('tripStopNote')}" aria-label="${escapeHtml(t('tripStopNote') + ': ' + s.title)}">${ICON.doc(15)}</button>`;
+  let h = `<button type="button" class="sw-btn trip-note-btn" data-id="${id}" title="${lab('tripStopNote')}" aria-label="${escapeHtml(t('tripStopNote') + ': ' + tripName(s))}">${ICON.doc(15)}</button>`;
   const nPh = (Array.isArray(s.photos) ? s.photos.length : 0) + (tripPhotoBusy.get(s.id) || 0);
-  if(tripHasCols() && nPh < TRIP_PHOTO_MAX) h += `<label class="sw-btn trip-photo-sw" title="${lab('tripPhotoAdd')}">${ICON.image(15)}<input type="file" class="trip-photo-in" data-id="${id}" accept="image/*" multiple aria-label="${escapeHtml(t('tripPhotoAdd') + ': ' + s.title)}"></label>`;
-  if(tripHasCols() && !ideas && !s.alt_of) h += `<button type="button" class="sw-btn trip-alt-sw" data-id="${id}" title="${lab('tripAltAdd')}" aria-label="${escapeHtml(t('tripAltAdd') + ': ' + s.title)}">${ICON.repeat(15)}</button>`;
+  if(tripHasCols() && nPh < TRIP_PHOTO_MAX) h += `<label class="sw-btn trip-photo-sw" title="${lab('tripPhotoAdd')}">${ICON.image(15)}<input type="file" class="trip-photo-in" data-id="${id}" accept="image/*" multiple aria-label="${escapeHtml(t('tripPhotoAdd') + ': ' + tripName(s))}"></label>`;
+  if(tripHasCols() && !ideas && !s.alt_of) h += `<button type="button" class="sw-btn trip-alt-sw" data-id="${id}" title="${lab('tripAltAdd')}" aria-label="${escapeHtml(t('tripAltAdd') + ': ' + tripName(s))}">${ICON.repeat(15)}</button>`;
   return h;
 }
 function tripSetKind(id, v){
@@ -94027,7 +94056,7 @@ function tripStopRowHtml(s, i, ideas, canEdit, info){
   // The number is the tick: anyone on the trip may mark a stop visited.
   const mark = ideas
     ? `<span class="trip-stop-num" aria-hidden="true">${ICON.pin(13)}</span>`
-    : `<button type="button" class="trip-stop-num trip-visit-btn" data-id="${id}" aria-pressed="${visited}" title="${escapeHtml(vLabel)}" aria-label="${escapeHtml(vLabel + ': ' + s.title)}">${visited ? ICON.check(13) : String(i + 1)}</button>`;
+    : `<button type="button" class="trip-stop-num trip-visit-btn" data-id="${id}" aria-pressed="${visited}" title="${escapeHtml(vLabel)}" aria-label="${escapeHtml(vLabel + ': ' + tripName(s))}">${visited ? ICON.check(13) : String(i + 1)}</button>`;
   const grip = canEdit ? `<button type="button" class="trip-grip" data-id="${id}" aria-label="${escapeHtml(t('noteDragTip'))}" title="${escapeHtml(t('noteDragTip'))}">${ICON.grip(14)}</button>` : '';
   const alts = tripAltsOf(s.id);
   const altsOpen = alts.length && tripAltOpen.has(s.id) || tripAddAlt === s.id;
@@ -94036,9 +94065,9 @@ function tripStopRowHtml(s, i, ideas, canEdit, info){
   const row = `<div class="trip-stop sw-row${visited ? ' visited' : ''}${ideas ? ' idea' : ''}" data-id="${id}" data-sw-key="tripstop:${id}">
       ${grip}${mark}
       <div class="trip-stop-main">
-        <div class="trip-stop-title"><button type="button" class="trip-stop-open" data-id="${id}" aria-expanded="${tripDetailId === s.id}">${escapeHtml(s.title)}</button>${visited ? `<span class="trip-sr"> (${escapeHtml(t('tripVisited'))})</span>` : ''}</div>
+        <div class="trip-stop-title"><button type="button" class="trip-stop-open" data-id="${id}" aria-expanded="${tripDetailId === s.id}">${escapeHtml(tripName(s))}</button>${visited ? `<span class="trip-sr"> (${escapeHtml(t('tripVisited'))})</span>` : ''}</div>
         ${timing || cost || kindHtml ? `<div class="trip-stop-meta">${timing}${kindHtml}${cost ? `<span class="trip-stop-cost">${expShowMoneyCompact(cost, (activeVacation() || {}).currency)}</span>` : ''}</div>` : ''}
-        ${canEdit && tripNoteOpen === s.id ? `<textarea class="trip-note-in" data-id="${id}" rows="2" maxlength="4000" aria-label="${escapeHtml(t('tripStopNote') + ': ' + s.title)}">${escapeHtml(s.note || '')}</textarea>` : s.note ? `<div class="trip-stop-note${canEdit ? ' trip-note-edit' : ''}" data-id="${id}">${escapeHtml(s.note)}</div>` : ''}
+        ${canEdit && tripNoteOpen === s.id ? `<textarea class="trip-note-in" data-id="${id}" rows="2" maxlength="4000" aria-label="${escapeHtml(t('tripStopNote') + ': ' + tripName(s))}">${escapeHtml(s.note || '')}</textarea>` : s.note ? `<div class="trip-stop-note${canEdit ? ' trip-note-edit' : ''}" data-id="${id}">${escapeHtml(s.note)}</div>` : ''}
         ${tripPhotoStripHtml(s, false)}
         ${warns.map(w=> `<div class="trip-stop-warn">${ICON.clock(13)}<span>${escapeHtml(w.text)}</span>${dismiss ? `<button type="button" class="trip-warn-x" data-id="${id}" data-warn="${w.k}" title="${dl}" aria-label="${dl}">✕</button>` : ''}</div>`).join('')}
         ${altBtn}
@@ -94061,8 +94090,8 @@ function tripAltsHtml(s, alts, canEdit){
       const id = escapeHtml(a.id);
       return `<div class="trip-alt sw-row" data-id="${id}" data-sw-key="tripalt:${id}">
         <span class="trip-alt-mark" aria-hidden="true">${ICON.repeat(12)}</span>
-        <div class="trip-alt-main"><span class="trip-alt-title">${escapeHtml(a.title)}</span>${tripEntryKindHtml(a) ? `<span class="trip-stop-meta">${tripEntryKindHtml(a)}</span>` : ''}${a.note ? `<span class="trip-stop-note">${escapeHtml(a.note)}</span>` : ''}</div>
-        ${canEdit ? `<button type="button" class="linkbtn tap-word trip-alt-pick" data-id="${id}" title="${escapeHtml(t('tripAltChooseTip').replace('{name}', a.title))}">${pick}</button>` : ''}
+        <div class="trip-alt-main"><span class="trip-alt-title">${escapeHtml(tripName(a))}</span>${tripEntryKindHtml(a) ? `<span class="trip-stop-meta">${tripEntryKindHtml(a)}</span>` : ''}${a.note ? `<span class="trip-stop-note">${escapeHtml(a.note)}</span>` : ''}</div>
+        ${canEdit ? `<button type="button" class="linkbtn tap-word trip-alt-pick" data-id="${id}" title="${escapeHtml(t('tripAltChooseTip').replace('{name}', tripName(a)))}">${pick}</button>` : ''}
         ${swipeActsHtml('', canEdit ? swipeEditBtnHtml('trip-edit-btn', `data-id="${id}"`, t('editBtn')) + swipeDelBtnHtml('trip-del-btn', `data-id="${id}"`, t('tipDelete')) : '')}
       </div>${tripEditId === a.id ? tripEditPanelHtml(a) : ''}`;
     }).join('')}
@@ -94133,11 +94162,11 @@ function tripPushOfferHtml(s){
   const id = escapeHtml(s.id);
   const dl = escapeHtml(t('tripDismiss'));
   const order = st.start > st.ns;
-  return `<div class="trip-push" data-for="${id}" role="group" aria-label="${escapeHtml(t('tripPushHead').replace('{name}', st.next.title))}">
-    <span class="trip-push-text">${escapeHtml(t('tripPushHead').replace('{name}', st.next.title))}</span>
+  return `<div class="trip-push" data-for="${id}" role="group" aria-label="${escapeHtml(t('tripPushHead').replace('{name}', tripName(st.next)))}">
+    <span class="trip-push-text">${escapeHtml(t('tripPushHead').replace('{name}', tripName(st.next)))}</span>
     <span class="trip-push-acts">
       ${st.later.length > 1 ? `<button type="button" class="linkbtn tap-word trip-push-all" data-id="${id}">${escapeHtml(t('tripPushAll').replace('{time}', tripFmtMinutes(st.delta)))}</button>` : ''}
-      <button type="button" class="linkbtn tap-word trip-push-next" data-id="${id}">${escapeHtml(t('tripPushNext').replace('{name}', st.next.title).replace('{time}', tripFmtClock(st.end)))}</button>
+      <button type="button" class="linkbtn tap-word trip-push-next" data-id="${id}">${escapeHtml(t('tripPushNext').replace('{name}', tripName(st.next)).replace('{time}', tripFmtClock(st.end)))}</button>
       ${order ? `<button type="button" class="linkbtn tap-word trip-push-sort" data-day="${escapeHtml(s.day)}">${escapeHtml(t('tripSortByTime'))}</button>` : ''}
     </span>
     <button type="button" class="trip-warn-x trip-push-x" title="${dl}" aria-label="${dl}">✕</button>
@@ -94269,7 +94298,7 @@ function tripPhotoStripHtml(s, full){
   const tiles = shown.map(ph=>{
     const c = tripPhotoCached(ph.p);
     const inner = c && c.url
-      ? `<a class="trip-photo" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(c.url)}" alt="${escapeHtml(t('tripPhotoOf').replace('{name}', s.title))}" loading="lazy"></a>`
+      ? `<a class="trip-photo" href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(c.url)}" alt="${escapeHtml(t('tripPhotoOf').replace('{name}', tripName(s)))}" loading="lazy"></a>`
       : c ? `<span class="trip-photo trip-photo-gone" aria-hidden="true">${ICON.image(16)}</span>` : '<span class="trip-photo skel-bar" aria-hidden="true"></span>';
     return canDel ? `<span class="trip-photo-wrap">${inner}<button type="button" class="trip-photo-x" data-id="${escapeHtml(s.id)}" data-ph="${escapeHtml(ph.id || ph.p)}" title="${rm}" aria-label="${rm}">✕</button></span>` : inner;
   }).join('') + Array.from({ length: busy }, ()=> '<span class="trip-photo skel-bar" aria-hidden="true"></span>').join('')
@@ -94358,7 +94387,7 @@ function tripEditPanelHtml(s){
   const guessHm = guess != null ? String(Math.floor(guess / 60) % 24).padStart(2, '0') + ':' + String(guess % 60).padStart(2, '0') : '';
   return `<div class="notes-panel trip-edit" data-for="${id}">
     <div class="log-form trip-edit-form" data-enter-add=".trip-edit-save">
-      <div class="field wide"><label class="req" for="tripEditTitle">${escapeHtml(t('tripStopTitle'))}</label><input type="text" id="tripEditTitle" data-k="title" maxlength="200" aria-required="true" value="${escapeHtml(val('title', s.title))}"></div>
+      <div class="field wide"><label class="req" for="tripEditTitle">${escapeHtml(t('tripStopTitle'))}</label><input type="text" id="tripEditTitle" data-k="title" maxlength="200" aria-required="true" value="${escapeHtml(val('title', tripName(s)))}"></div>
       ${s.alt_of ? '' : `<div class="field"><label for="tripEditDay">${escapeHtml(t('tripStopDay'))}</label><select id="tripEditDay" data-k="day">${opts}</select></div>`}
       <div class="field"><label for="tripEditTime">${escapeHtml(t('tripStopTime'))}</label><input type="time" id="tripEditTime" data-k="start_time" value="${escapeHtml(time)}">${guessHm ? `<button type="button" class="linkbtn tap-word trip-use-time" data-time="${guessHm}">${escapeHtml(t('tripUseTime').replace('{time}', tripFmtClock(guess)))}</button>` : ''}</div>
       <div class="field trip-dur-field"><span class="trip-dur-head"><label for="tripEditDur" class="trip-dur-label">${escapeHtml(t(unit === 'h' ? 'tripStopDurationH' : 'tripStopDuration'))}</label>
@@ -94630,8 +94659,10 @@ async function tripSaveEdit(id){
   const panel = document.querySelector('.trip-edit[data-for="' + CSS.escape(id) + '"]');
   if(!panel) return;
   const get = k=> panel.querySelector('[data-k="' + k + '"]').value;
-  const title = get('title').trim();
-  if(!title){ alert(t('tripStopNeedsTitle')); return; }
+  const title = get('title').trim().slice(0, 200);
+  // In English an entry with an English name renames that one, and an empty
+  // box drops it (the entry shows its other name again).
+  if(!title && tripNameField(s) !== 'title_en'){ alert(t('tripStopNeedsTitle')); return; }
   const dayEl = panel.querySelector('[data-k="day"]');
   const dayVal = dayEl ? dayEl.value : (s.day || 'ideas');
   const day = dayVal === 'ideas' ? null : dayVal;
@@ -94643,7 +94674,7 @@ async function tripSaveEdit(id){
   const linkRaw = get('link').trim();
   const link = linkRaw ? safeExternalUrl(linkRaw) : null;
   if(linkRaw && !link){ alert(t('tripLinkInvalid')); return; }
-  const patch = { title, start_time: time ? time.slice(0, 5) + ':00' : null, duration_min: dur, note: note || null, link: link ? link.slice(0, 1000) : null };
+  const patch = Object.assign(tripNamePatch(s, title), { start_time: time ? time.slice(0, 5) + ':00' : null, duration_min: dur, note: note || null, link: link ? link.slice(0, 1000) : null });
   // "Other" on a stop that never had a kind is no change.
   if(!(kindVal === 'other' && !s.kind) && kindVal !== s.kind) patch.kind = kindVal;
   const entryEl = panel.querySelector('[data-k="entry"]');
@@ -94682,7 +94713,7 @@ function tripDeleteStop(id){
   const photos = (Array.isArray(s.photos) ? s.photos : []).map(x=> x && x.p).filter(Boolean);
   const byId = k=> tripStops.find(x=> x.id === k);
   deleteWithUndo({
-    label: s.title,
+    label: tripName(s),
     hide: ()=>{
       tripStops = tripStops.filter(x=> x.id !== id);
       const h = heir && byId(heir.id);
@@ -94856,7 +94887,7 @@ function tripDragBegin(row, x, y, touch){
   if(!s) return;
   const ghost = document.createElement('div');
   ghost.className = 'trip-drag-ghost';
-  ghost.innerHTML = `${ICON.grip(14)}<span>${escapeHtml(s.title)}</span>`;
+  ghost.innerHTML = `${ICON.grip(14)}<span>${escapeHtml(tripName(s))}</span>`;
   document.body.appendChild(ghost);
   row.classList.add('dragging');
   document.body.classList.add('trip-dragging');
@@ -95258,11 +95289,11 @@ function tripMapsClearMarks(){
 // and synced change, and every pin used to be taken off and put back each
 // time, and the map refitted.
 function tripMapsDrawKey(vac, ideas, days){
-  const pt = x=> x ? [x.id, x.lat, x.lng] : null;
+  const pt = x=> x ? [x.id, x.lat, x.lng, tripName(x)] : null;
   return JSON.stringify([tripMaps.scheme, ideas, vac.dest_lat, vac.dest_lng, days.map(k=>{
     const all = tripStopsFor(k);
     const a = ideas ? {} : tripDayAnchors(k);
-    return [k, ideas ? '' : tripDayColor(vac, k), all.filter(tripHasCoords).map(s=> [s.id, s.lat, s.lng, all.indexOf(s), s.visited_at ? 1 : 0, s.title]),
+    return [k, ideas ? '' : tripDayColor(vac, k), all.filter(tripHasCoords).map(s=> [s.id, s.lat, s.lng, all.indexOf(s), s.visited_at ? 1 : 0, tripName(s)]),
       pt(a.from), pt(a.to)];
   })]);
 }
@@ -95286,7 +95317,7 @@ function tripMapsDraw(vac, lib){
       pin.className = 'trip-pin' + (s.visited_at ? ' visited' : '') + (ideas ? ' idea' : '');
       pin.style.setProperty('--day', color);
       pin.textContent = ideas ? '' : String(all.indexOf(s) + 1);
-      const m = new lib.marker.AdvancedMarkerElement({ map: tripMaps.map, position: { lat: s.lat, lng: s.lng }, content: pin, title: s.title, gmpClickable: true });
+      const m = new lib.marker.AdvancedMarkerElement({ map: tripMaps.map, position: { lat: s.lat, lng: s.lng }, content: pin, title: tripName(s), gmpClickable: true });
       m.addEventListener('gmp-click', ()=> tripFlashStop(s.id));
       tripMaps.markers.push(m);
       bounds.extend({ lat: s.lat, lng: s.lng });
@@ -95302,7 +95333,7 @@ function tripMapsDraw(vac, lib){
       const pin = document.createElement('div');
       pin.className = 'trip-pin stay';
       pin.innerHTML = ICON.bed(14);
-      tripMaps.markers.push(new lib.marker.AdvancedMarkerElement({ map: tripMaps.map, position: { lat: b.lat, lng: b.lng }, content: pin, title: b.title }));
+      tripMaps.markers.push(new lib.marker.AdvancedMarkerElement({ map: tripMaps.map, position: { lat: b.lat, lng: b.lng }, content: pin, title: tripName(b) }));
       bounds.extend({ lat: b.lat, lng: b.lng });
       count++; only = b;
     });
@@ -95541,7 +95572,7 @@ function tripShowDup(dup){
   const box = document.getElementById('tripAddDup');
   const vac = activeVacation();
   const where = dup.day ? tripDayTitle(tripRangeDays(vac), dup.day) : t('tripIdeas');
-  box.innerHTML = `<span>${escapeHtml(t('tripDupOn').replace('{day}', where).replace('{name}', dup.title))}</span>
+  box.innerHTML = `<span>${escapeHtml(t('tripDupOn').replace('{day}', where).replace('{name}', tripName(dup)))}</span>
     <button type="button" class="linkbtn tap-word" id="tripDupShowBtn">${escapeHtml(t('tripDupShow'))}</button>
     <button type="button" class="linkbtn tap-word" id="tripDupAddBtn">${escapeHtml(t('tripDupAdd'))}</button>`;
   box.classList.remove('hidden');
@@ -95950,7 +95981,7 @@ function tripBookSorted(){
 }
 function tripBookFieldsOf(b){
   return {
-    kind: b.kind || 'other', title: b.title || '', code: b.code || '',
+    kind: b.kind || 'other', title: tripName(b), code: b.code || '',
     sd: tripBkDate(b.starts_at), st: tripBkTime(b.starts_at), ed: tripBkDate(b.ends_at), et: tripBkTime(b.ends_at),
     from: b.from_text || '', to: b.to_text || '', note: b.note || '',
     place: b.place_id ? { place_id: b.place_id, lat: b.lat, lng: b.lng, text: b.to_text || '', at: b.coords_at } : null,
@@ -96032,7 +96063,7 @@ function tripBookRowHtml(b, canEdit){
   const row = `<div class="trip-bk${canEdit ? ' sw-row' : ''}" data-id="${id}"${canEdit ? ` data-sw-key="tripbk:${id}"` : ''}>
       <span class="trip-bk-icon" aria-hidden="true">${tripBookIcon(b.kind, 16)}</span>
       <div class="trip-bk-main">
-        <div class="trip-bk-title">${escapeHtml(b.title)}<span class="trip-sr"> (${escapeHtml(t(TRIP_BOOK_KIND_KEY[b.kind] || 'tripBkOther'))})</span></div>
+        <div class="trip-bk-title">${escapeHtml(tripName(b))}<span class="trip-sr"> (${escapeHtml(t(TRIP_BOOK_KIND_KEY[b.kind] || 'tripBkOther'))})</span></div>
         ${when ? `<div class="trip-bk-when">${escapeHtml(when)}</div>` : ''}
         ${route ? `<div class="trip-bk-route">${route}</div>` : ''}
         ${code ? `<div class="trip-bk-code-row">${code}</div>` : ''}
@@ -96151,20 +96182,21 @@ async function tripBookSave(fid){
   const panel = document.querySelector('.trip-bk-form[data-for="' + CSS.escape(fid) + '"]');
   if(!panel) return;
   const get = k=>{ const el = panel.querySelector('[data-k="' + k + '"]'); return el ? el.value.trim() : ''; };
-  const title = get('title');
-  if(!title){ alert(t('tripBkNeedsTitle')); panel.querySelector('[data-k="title"]').focus(); return; }
+  const title = get('title').slice(0, 200);
+  // A booking with an English name renames that one in English, and an empty
+  // box there drops it (the booking shows its other name again).
+  const was = fid === 'new' ? null : tripBookings.find(x=> x.id === fid);
+  if(!title && !(was && tripNameField(was) === 'title_en')){ alert(t('tripBkNeedsTitle')); panel.querySelector('[data-k="title"]').focus(); return; }
   const kind = TRIP_BOOK_KINDS.includes(get('kind')) ? get('kind') : 'other';
   const L = tripBookLabels(kind);
-  const row = {
-    kind,
-    title: title.slice(0, 200),
+  const row = Object.assign({ kind }, was ? tripNamePatch(was, title) : { title }, {
     code: get('code').slice(0, 100) || null,
     starts_at: tripBkJoin(get('sd'), get('st')),
     ends_at: tripBkJoin(get('ed'), get('et')),
     from_text: L.from ? (get('from').slice(0, 200) || null) : null,
     to_text: get('to').slice(0, 200) || null,
     note: get('note').slice(0, 4000) || null,
-  };
+  });
   if(row.starts_at && row.ends_at && row.ends_at < row.starts_at){ alert(t('tripBkEndBeforeStart')); return; }
   // The place found on the map, while the address still says it.
   const dp = (tripBookDraft || {}).place;
@@ -96209,7 +96241,7 @@ function tripBookDelete(id){
   if(!b) return;
   if(tripBookFormFor === id){ tripBookFormFor = null; tripBookDraft = null; }
   deleteWithUndo({
-    label: b.title,
+    label: tripName(b),
     hide: ()=>{ tripBookings = tripBookings.filter(x=> x.id !== id); },
     restore: ()=>{ if(!tripBookings.some(x=> x.id === id)) tripBookings.push(b); },
     commit: async ()=>{
@@ -96341,14 +96373,14 @@ function tripBookEventHtml(ev, canEdit){
         <span class="trip-bkrow-icon" aria-hidden="true">${tripBookIcon(b.kind, 15)}</span>
         <span class="trip-bkrow-main">
           <span class="trip-bkrow-when">${escapeHtml(when)}${nights ? ` <span class="trip-bkrow-nights">| ${escapeHtml(tCount('tripBkNights', nights))}</span>` : ''}</span>
-          <span class="trip-bkrow-title">${escapeHtml(b.title)}</span>
+          <span class="trip-bkrow-title">${escapeHtml(tripName(b))}</span>
           ${route ? `<span class="trip-bkrow-route">${route}</span>` : ''}
         </span>
       </button>${anchor}
     </div>`;
 }
 function tripAnchorRowHtml(b, back){
-  return `<div class="trip-anchor-row"><span class="trip-anchor-mark" aria-hidden="true">${ICON.bed(13)}</span><span>${escapeHtml(t(back ? 'tripBackTo' : 'tripFromStay').replace('{name}', b.title))}</span></div>`;
+  return `<div class="trip-anchor-row"><span class="trip-anchor-mark" aria-hidden="true">${ICON.bed(13)}</span><span>${escapeHtml(t(back ? 'tripBackTo' : 'tripFromStay').replace('{name}', tripName(b)))}</span></div>`;
 }
 // The day's body in order: bookings with no time, the way out from the stay,
 // each stop (bookings slotted in by time, the way from the place before), the
