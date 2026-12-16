@@ -4,7 +4,8 @@
 // { recap, title, cached, left } or { error } with one of:
 //   bad_link, unavailable (private, unlisted, removed, live), too_long,
 //   used (the free plan is gone), nothing (no trip in the video),
-//   failed, signed_out, not_ready (a secret is missing).
+//   failed, signed_out, not_ready (a secret is missing), busy (another
+//   call is still making this video's recap: ask again).
 //
 // The video is never scraped: its length and title come from the YouTube
 // Data API (videos.list) or Gemini's token count, and Gemini watches the public video
@@ -28,6 +29,15 @@
 // Time: Supabase ends a request that has not answered in 150 s, so all the
 // parts together get PLAN_BUDGET_MS (WK: an hour's video took about 45 s in
 // five parts, a 15-minute one about 11 s in one call).
+//
+// The page may go away mid-run (the window closed and the page reloaded, the
+// app sent to the background): the work is kept alive with
+// EdgeRuntime.waitUntil, so the recap is still kept (and the plan spent, or
+// given back on a failure). The page then asks again for the same video, and
+// a call that finds the video's recap being made by another call (a pending
+// use of it, younger than a run can last) waits for that recap instead of
+// starting a second run: a free plan would read as used, and a big one would
+// pay Gemini twice.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { cleanRecap, geminiJson, isoSeconds, mergeParts, type Part, partNote, type Recap, type RecapRow, RECAP_PROMPT, RECAP_SCHEMA, videoIdFrom, videoParts } from "./recap.ts";
@@ -129,7 +139,33 @@ async function readVideo(id: string, key: string, durationS: number | null, star
   return out;
 }
 
-Deno.serve(async (req) => {
+// A run that started at most this long ago may still be going.
+const RUN_LIVE_MS = PLAN_BUDGET_MS + 15000;
+// How long a call waits for another call's run (Supabase's 150 s, less room).
+const RUN_WAIT_MS = 135000;
+async function cachedRecap(id: string) {
+  const { data } = await admin.from("video_recaps").select("recap,title,duration_s").eq("video_id", id).maybeSingle();
+  return data;
+}
+async function runGoing(id: string): Promise<boolean> {
+  const since = new Date(Date.now() - RUN_LIVE_MS).toISOString();
+  const { data } = await admin.from("video_plan_uses").select("id").eq("video_id", id).eq("status", "pending").gt("created_at", since).limit(1);
+  return !!(data && data.length);
+}
+
+// Kept alive past a closed connection (see the top).
+function keepAlive(p: Promise<unknown>) {
+  const rt = (globalThis as unknown as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+  try { rt?.waitUntil(p); } catch { /* not this runtime */ }
+}
+
+Deno.serve((req) => {
+  const p = handle(req);
+  keepAlive(p.catch(() => {}));
+  return p;
+});
+
+async function handle(req: Request): Promise<Response> {
   const cors = corsFor(req);
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -157,7 +193,18 @@ Deno.serve(async (req) => {
   const id = url.length <= 500 ? videoIdFrom(url) : null;
   if (!id) return json({ error: "bad_link" }, 400);
 
-  const { data: cached } = await admin.from("video_recaps").select("recap,title,duration_s").eq("video_id", id).maybeSingle();
+  let cached = await cachedRecap(id);
+  if (!cached && await runGoing(id)) {
+    let going = true;
+    while (!cached && going && Date.now() - started < RUN_WAIT_MS) {
+      await new Promise((r) => setTimeout(r, 3000));
+      cached = await cachedRecap(id);
+      if (!cached) going = await runGoing(id);
+    }
+    // Still going: the page asks again (busy). Ended without a recap: the
+    // other run failed and its plan was given back.
+    if (!cached) return json({ error: going ? "busy" : "failed" }, going ? 503 : 502);
+  }
   if (cached && (cached.duration_s == null || cached.duration_s <= allow.max_s)) {
     return json({ recap: cached.recap, title: cached.title, cached: true, left: allow.left });
   }
@@ -192,8 +239,14 @@ Deno.serve(async (req) => {
   }
 
   // A failed part, no time left or an empty answer gives the plan back.
-  const parts = await readVideo(id, gKey, info.duration, started);
-  const recap = parts ? mergeParts(parts, id) : null;
+  let parts: Recap[] | null = null, recap: Recap | null = null;
+  try {
+    parts = await readVideo(id, gKey, info.duration, started);
+    recap = parts ? mergeParts(parts, id) : null;
+  } catch (e) {
+    console.error("Recap not made:", e);
+    parts = null; recap = null;
+  }
   const title = info.title || recap?.title || "";
   if (!recap) {
     await admin.rpc("video_plan_release", { p_use: useId });
@@ -204,4 +257,4 @@ Deno.serve(async (req) => {
   });
   if (finErr) console.error("Recap not kept:", finErr.message);
   return json({ recap, title, cached: false, left: allow.big ? null : Math.max(0, allow.left - 1) });
-});
+}
