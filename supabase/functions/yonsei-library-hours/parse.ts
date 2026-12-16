@@ -98,7 +98,7 @@ function cellText(html: string): string {
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/span>\s*<span\b/gi, "</span><span")
     .replace(/<[^>]+>/g, "");
-  return decode(s).split("\n").map((l) => l.replace(/[ \t ]+/g, " ").trim()).filter(Boolean).join("\n");
+  return decode(s).split("\n").map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim()).filter(Boolean).join("\n");
 }
 function rowsOf(tableHtml: string): string[][] {
   const body = (/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/i.exec(tableHtml) || [])[1] || tableHtml;
