@@ -3305,6 +3305,17 @@ body.no-anim-ui .tip-jar-btn:hover{transform:none;}
 .food-hours summary{cursor:pointer;width:fit-content;}
 .food-hours div{white-space:pre-line;margin-top:4px;line-height:1.45;}
 .food-line{margin-top:12px;}
+/* Folds (his ask, 17 Dec): the cafeteria's name and each counter's name are
+   the buttons; the words grow (tap-row), the row stays still. */
+.food-fold{display:inline-flex;align-items:center;gap:6px;background:none;border:none;padding:0;margin:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0;max-width:100%;}
+.food-fold:hover, .food-fold:focus{background:none;color:inherit;}
+.food-fold .tap-row-word{gap:6px;}
+.food-fold .dd-chev{color:var(--ink-soft);}
+.food-line-fold .food-line-name{margin-bottom:0;}
+.food-line > .food-line-fold{margin-bottom:4px;}
+.food-line-meals{display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle;}
+.food-fold-body[hidden]{display:none;}
+.food-other > .food-line-fold{margin-bottom:4px;}
 .food-line-name{font-size:12px;font-weight:700;letter-spacing:.2px;color:var(--ink-soft);margin-bottom:4px;}
 .food-line-ko{font-weight:500;opacity:.8;margin-left:2px;}
 .food-item{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:3px 0;}
@@ -91432,6 +91443,8 @@ document.getElementById('foodMap').addEventListener('click', (e)=>{
 function foodFlash(key){
   const el = [...document.querySelectorAll('#yonseiFoodSection .food-place')].find(x=> (x.dataset.name || '').startsWith(key));
   if(!el) return;
+  const fb = el.querySelector(':scope > .food-place-head > .food-fold');
+  if(fb && fb.getAttribute('aria-expanded') !== 'true') foodToggle(fb, true);
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   el.classList.remove('food-flash'); void el.offsetWidth; el.classList.add('food-flash');
 }
@@ -91494,6 +91507,35 @@ function foodCounterLabel(name){
   const said = parts.map(one);
   return said.length && said.every(Boolean) ? said.join(' | ') : null;
 }
+// FOLDS (17 Dec, his ask: "make the menus, and the subcategories for the
+// cafeterias in the food section in general foldable/expandable"): every
+// cafeteria's menu, each counter in it, and the other places fold on their
+// own. Open unless folded on this device (foodFolds_v1: key -> false), keyed by
+// the cafeteria's Korean name, 'name|counter', and 'other'. A press folds in
+// place, without drawing the list again.
+var FOOD_FOLD_KEY = 'foodFolds_v1';
+function foodFolds(){ try { const o = JSON.parse(localStorage.getItem(FOOD_FOLD_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch(e){ return {}; } }
+function foodIsOpen(key){ return foodFolds()[key] !== false; }
+function foodSetOpen(key, open){
+  const o = foodFolds();
+  if(open) delete o[key]; else o[key] = false;
+  try { localStorage.setItem(FOOD_FOLD_KEY, JSON.stringify(o)); } catch(e){}
+}
+function foodFoldBtn(key, inner, cls){
+  const open = foodIsOpen(key);
+  return `<button type="button" class="food-fold tap-row${cls ? ' ' + cls : ''}" data-ffold="${escapeHtml(key)}" aria-expanded="${open}"><span class="tap-row-word">${ddChevHtml(cls ? 12 : 14, open)}${inner}</span></button>`;
+}
+function foodFoldBody(key, html){ return `<div class="food-fold-body" data-ffold-body="${escapeHtml(key)}"${foodIsOpen(key) ? '' : ' hidden'}>${html}</div>`; }
+function foodToggle(btn, open){
+  const key = btn.dataset.ffold;
+  if(open == null) open = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(open));
+  const ch = btn.querySelector('.dd-chev');
+  if(ch) ch.classList.toggle('open', open);
+  const body = [...document.querySelectorAll('#yonseiFoodSection [data-ffold-body]')].find(x=> x.dataset.ffoldBody === key);
+  if(body) body.hidden = !open;
+  foodSetOpen(key, open);
+}
 function foodDayHasMenu(d){ return d.places.some(pl=> pl.lines.some(l=> l.items.length)); }
 function foodPrice(pr){
   const n = String(pr || '').replace(/[^0-9]/g, '');
@@ -91523,8 +91565,9 @@ function renderFood(){
   if(!days) return;
   document.getElementById('hYonseiFood').textContent = t('hYonseiFood');
   src.innerHTML = escapeHtml(t('foodSource')).replace('{site}', '<a href="https://www.yonsei.ac.kr/ysdiet/ytop/list.do" target="_blank" rel="noopener">yonsei.ac.kr</a>');
-  const other = `<div class="food-other"><div class="food-line-name">${escapeHtml(t('foodOther'))}</div><div class="hint" style="margin:0 0 4px;">${escapeHtml(t('foodOtherNote'))}</div>`
-    + FOOD_OTHER.map(o=> `<div class="food-place" data-name="${escapeHtml(o.name)}"><div class="food-place-head">${foodTitleHtml(o.name)}${foodWhereHtml(o.name)}</div><div class="food-hours">${escapeHtml(t('foodWeekdays').replace('{t}', o.hours))}</div></div>`).join('') + '</div>';
+  const other = `<div class="food-other">${foodFoldBtn('other', `<span class="food-line-name">${escapeHtml(t('foodOther'))}</span>`, 'food-line-fold')}`
+    + foodFoldBody('other', `<div class="hint" style="margin:0 0 4px;">${escapeHtml(t('foodOtherNote'))}</div>`
+    + FOOD_OTHER.map(o=> `<div class="food-place" data-name="${escapeHtml(o.name)}"><div class="food-place-head">${foodTitleHtml(o.name)}${foodWhereHtml(o.name)}</div><div class="food-hours">${escapeHtml(t('foodWeekdays').replace('{t}', o.hours))}</div></div>`).join('')) + '</div>';
   if(!foodData){
     days.innerHTML = '';
     body.innerHTML = foodFailed ? `<div class="empty">${escapeHtml(t('foodFailed'))}</div>` + other
@@ -91543,19 +91586,25 @@ function renderFood(){
   if(!day){ body.innerHTML = `<div class="empty">${escapeHtml(t('foodNone'))}</div>` + other; return; }
   body.innerHTML = day.places.filter(pl=> pl.lines.some(l=> l.items.length)).map(pl=>{
     const where = (pl.info || '').split('\n')[0].replace(/^신촌캠퍼스\s*/, '');
-    return `<div class="food-place" data-name="${escapeHtml(pl.name)}"><div class="food-place-head">${foodTitleHtml(pl.name)}${foodWhereHtml(pl.name, where)}</div>`
-      + (pl.hours ? `<details class="food-hours"><summary>${escapeHtml(t('foodHours'))}</summary><div>${escapeHtml(pl.hours)}</div></details>` : '')
+    return `<div class="food-place" data-name="${escapeHtml(pl.name)}"><div class="food-place-head">${foodFoldBtn(pl.name, foodTitleHtml(pl.name))}${foodWhereHtml(pl.name, where)}</div>`
+      + foodFoldBody(pl.name, (pl.hours ? `<details class="food-hours"><summary>${escapeHtml(t('foodHours'))}</summary><div>${escapeHtml(pl.hours)}</div></details>` : '')
       + pl.lines.filter(l=> l.items.length).map(l=>{
         // When every dish on a line is served at the same meals, the meal
         // shows once beside the line's name instead of on every dish.
         const same = l.items.every(it=> it.meals === l.items[0].meals) ? foodMeals(l.items[0].meals) : '';
         const label = currentLang !== 'ko' && /[가-힣]/.test(l.name) ? foodCounterLabel(l.name) : null;
         const lname = label ? `${escapeHtml(label)} <span class="food-line-ko">${escapeHtml(l.name)}</span>` : escapeHtml(l.name);
-        return `<div class="food-line"><div class="food-line-name">${lname}${same ? ' ' + same : ''}</div>${l.items.map(it=> foodItemHtml(it, !!same)).join('')}</div>`;
-      }).join('')
+        const lk = pl.name + '|' + l.name;
+        return `<div class="food-line">${foodFoldBtn(lk, `<span class="food-line-name">${lname}</span>`, 'food-line-fold')}${same ? `<span class="food-line-meals">${same}</span>` : ''}`
+          + foodFoldBody(lk, l.items.map(it=> foodItemHtml(it, !!same)).join('')) + '</div>';
+      }).join(''))
       + '</div>';
   }).join('') + other;
 }
+document.getElementById('foodBody').addEventListener('click', (e)=>{
+  const b = e.target.closest('.food-fold');
+  if(b) foodToggle(b);
+});
 document.getElementById('foodDays').addEventListener('click', (e)=>{
   const b = e.target.closest('.food-day');
   if(!b) return;
