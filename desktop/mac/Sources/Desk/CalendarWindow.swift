@@ -73,6 +73,12 @@ final class CalendarController: NSObject, WKNavigationDelegate {
     var onNotesChanged: (([String: Any]) -> Void)?
     /// The desktop widgets' data (DeskWidgets.swift).
     var onSnapshot: (([String: Any]) -> Void)?
+    /// Where the page's clickable parts are (DeskSpots.swift).
+    var onSpots: (([String: Any]) -> Void)?
+    /// A new page is loading (its clickable parts are not known yet).
+    var onLoad: (() -> Void)?
+    /// The window moved or changed size.
+    var onFrame: (() -> Void)?
     private var finderTimer: Timer?
 
     override init() {
@@ -114,8 +120,9 @@ final class CalendarController: NSObject, WKNavigationDelegate {
 
     func load() {
         pageReady = false
+        onLoad?()
         var c = URLComponents(url: Prefs.baseURL.appendingPathComponent("index.html"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [URLQueryItem(name: "desk", value: "calendar"), URLQueryItem(name: "lang", value: Lang.code)] + (Prefs.calendarShown ? [] : [URLQueryItem(name: "off", value: "1")]) + grid.dict.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: String($0.value)) }
+        c.queryItems = [URLQueryItem(name: "desk", value: "calendar"), URLQueryItem(name: "lang", value: Lang.code)] + (Prefs.calendarShown ? [] : [URLQueryItem(name: "off", value: "1")]) + (Prefs.signInBoxHidden ? [URLQueryItem(name: "nosignin", value: "1")] : []) + grid.dict.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: String($0.value)) }
         web.load(URLRequest(url: c.url!))
     }
 
@@ -146,6 +153,7 @@ final class CalendarController: NSObject, WKNavigationDelegate {
             grid = g
             send("grid", g.dict)
         }
+        onFrame?()
     }
 
     func recalibrated() { fit() }
@@ -199,6 +207,8 @@ final class CalendarController: NSObject, WKNavigationDelegate {
             onNotesChanged?(data)
         case "snapshot":
             onSnapshot?(data)
+        case "spots":
+            onSpots?(data)
         default: break
         }
     }

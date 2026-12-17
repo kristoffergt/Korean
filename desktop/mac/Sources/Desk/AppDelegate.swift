@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var siteWeb: WKWebView?
     private var siteSignedIn: Bool?
     private var widgets: DeskWidgetStore!
+    private var spots: DeskSpots!
     private let updates = Updates()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -50,6 +51,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         widgets = DeskWidgetStore(calendar: calendar) { [weak self] url in self?.openWidgetLink(url) }
         widgets.onWantShown = { [weak self] in self?.setAllHidden(false, reason: "widget switch") }
         calendar.onSnapshot = { [weak self] data in self?.widgets.receive(data) }
+        // The calendar's buttons and its sign-in box: click windows over them.
+        spots = DeskSpots(calendar: calendar)
+        spots.shown = Prefs.calendarShown
+        spots.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
+        calendar.onSpots = { [weak self] data in self?.spots.update(data) }
+        calendar.onLoad = { [weak self] in self?.spots?.clear() }
+        calendar.onFrame = { [weak self] in self?.spots?.place() }
         clicks = DoubleClickWatcher(calendar: calendar, icons: { [weak self] in self?.files.iconRects ?? [] }) { [weak self] date, entry, p in
             guard let self else { return }
             EntryPanel.show(date: date, entry: entry, at: p, calendar: self.calendar) { [weak self] in self?.openSite() }
@@ -119,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if c.calendar != Prefs.calendarOn {
             Prefs.calendarOn = c.calendar
             calendar.setShown(Prefs.calendarShown)
+            spots.shown = Prefs.calendarShown
             if Prefs.calendarShown { clicks.start() } else { clicks.stop() }
         }
         if c.notes != Prefs.notesOn {
@@ -205,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         let info = ["grid": calendar.grid.dict, "frame": [calendar.window.frame.minX, calendar.window.frame.minY, calendar.window.frame.width, calendar.window.frame.height], "signedIn": calendar.signedIn] as [String: Any]
         if let j = try? JSONSerialization.data(withJSONObject: info) { try? j.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-info.json")) }
-        for w in NSApp.windows where w.isVisible && w.title == L("Set up Desk") {
+        for w in NSApp.windows where w.isVisible && (w.title == SetupPanel.title(first: true) || w.title == SetupPanel.title(first: false)) {
             guard let v = w.contentView?.superview else { continue }
             let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)
             if let rep { v.cacheDisplay(in: v.bounds, to: rep) }
@@ -213,6 +222,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         widgets.drawPictures(to: dir)
         snapshotNotes(to: dir, hover: false)
+        drawMenu(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-menu.png"))
+        drawMenu(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-menu-dark.png"), dark: true)
+        // Where the click windows sit, beside the calendar window's frame.
+        if let j = try? JSONSerialization.data(withJSONObject: ["frame": [calendar.window.frame.minX, calendar.window.frame.minY, calendar.window.frame.width, calendar.window.frame.height], "spots": spots.frames], options: [.prettyPrinted, .sortedKeys]) {
+            try? j.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-spots.json"))
+        }
     }
 
     /// Testing: every note drawn by itself, and all of them laid out as on
@@ -310,13 +325,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    /// The menu bar menu as rows of text (a menu cannot draw itself off screen).
-    private func drawMenu(to url: URL) {
+    /// The menu bar menu drawn as the menu draws it (a menu cannot draw
+    /// itself off screen): headers, icons, ticks, shortcuts. `dark` draws
+    /// it on the dark menu colours.
+    private func drawMenu(to url: URL, dark: Bool = false) {
         let menu = NSMenu()
         fillMenu(menu)
         let font = NSFont.menuFont(ofSize: 13)
-        let rowH: CGFloat = 22, width: CGFloat = 330, pad: CGFloat = 6
-        let height = menu.items.reduce(pad * 2) { $0 + ($1.isSeparatorItem ? 11 : rowH) }
+        let rowH: CGFloat = 22, headH: CGFloat = 26, width: CGFloat = 330, pad: CGFloat = 6
+        let height = menu.items.reduce(pad * 2) { $0 + ($1.isSeparatorItem ? 11 : $1.isSectionHeader ? headH : rowH) }
         let scale: CGFloat = 2
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width * scale), pixelsHigh: Int(height * scale),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -324,22 +341,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         rep.size = NSSize(width: width, height: height)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        NSColor(white: 0.96, alpha: 1).setFill()
+        let bg = dark ? NSColor(white: 0.17, alpha: 1) : NSColor(white: 0.96, alpha: 1)
+        let inkOn: NSColor = dark ? NSColor(white: 0.95, alpha: 1) : .black
+        let soft = dark ? NSColor(white: 0.62, alpha: 1) : NSColor(white: 0.45, alpha: 1)
+        let off = dark ? NSColor(white: 0.45, alpha: 1) : NSColor(white: 0.6, alpha: 1)
+        bg.setFill()
         NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: width, height: height), xRadius: 10, yRadius: 10).fill()
         var y = height - pad
         for i in menu.items {
             if i.isSeparatorItem {
                 y -= 11
-                NSColor(white: 0.8, alpha: 1).setFill()
+                (dark ? NSColor(white: 0.3, alpha: 1) : NSColor(white: 0.8, alpha: 1)).setFill()
                 NSRect(x: 14, y: y + 5, width: width - 28, height: 1).fill()
                 continue
             }
+            if i.isSectionHeader {
+                y -= headH
+                (i.title as NSString).draw(at: NSPoint(x: 14, y: y + 4), withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: soft])
+                continue
+            }
             y -= rowH
-            let ink: NSColor = i.isEnabled ? .black : NSColor(white: 0.6, alpha: 1)
+            let ink: NSColor = i.isEnabled ? inkOn : off
             let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]
             let mark = i.state == .on ? "\u{2713}" : i.state == .mixed ? "\u{2013}" : ""
             (mark as NSString).draw(at: NSPoint(x: 10, y: y + 3), withAttributes: attrs)
-            (i.title as NSString).draw(at: NSPoint(x: 26, y: y + 3), withAttributes: attrs)
+            if let img = i.image, let tinted = img.copy() as? NSImage {
+                tinted.lockFocus()
+                ink.set()
+                NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
+                tinted.unlockFocus()
+                let s = tinted.size
+                tinted.draw(in: NSRect(x: 26 + (18 - s.width) / 2, y: y + (rowH - s.height) / 2, width: s.width, height: s.height))
+            }
+            if let a = i.attributedTitle, !i.isEnabled, i.action == nil {
+                a.draw(at: NSPoint(x: 48 + CGFloat(i.indentationLevel) * 12, y: y + 4))
+            } else {
+                (i.title as NSString).draw(at: NSPoint(x: 48, y: y + 3), withAttributes: attrs)
+            }
             var keys = ""
             if !i.keyEquivalent.isEmpty {
                 let m = i.keyEquivalentModifierMask
@@ -351,7 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             } else if i.hasSubmenu { keys = "\u{203A}" }
             let k = keys as NSString
             let kw = k.size(withAttributes: [.font: font]).width
-            k.draw(at: NSPoint(x: width - 14 - kw, y: y + 3), withAttributes: [.font: font, .foregroundColor: NSColor(white: 0.45, alpha: 1)])
+            k.draw(at: NSPoint(x: width - 14 - kw, y: y + 3), withAttributes: [.font: font, .foregroundColor: soft])
         }
         NSGraphicsContext.restoreGraphicsState()
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
@@ -396,49 +434,101 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         fillMenu(menu)
     }
 
+    /// The menu bar menu (17 Dec, his ask: "make the design of the menus a
+    /// bit more stylish, in line with our app"): one line icon per item (SF
+    /// Symbols, regular weight, as thin as the site's 2px marks), the items
+    /// grouped under section headers instead of a separator between each.
     private func fillMenu(_ menu: NSMenu) {
-        func item(_ title: String, _ action: Selector, on: Bool? = nil, key: String = "", shows: Bool = false) -> NSMenuItem {
+        func item(_ title: String, _ action: Selector, icon: [String] = [], on: Bool? = nil, key: String = "", shows: Bool = false) -> NSMenuItem {
             let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
             i.target = self
+            i.image = Self.menuIcon(icon)
             if !key.isEmpty { i.keyEquivalentModifierMask = HotKeys.menuModifiers }
             // A show switch that is on but put away by Hide everything: a dash, not a tick.
             if let on { i.state = on ? (shows && Prefs.allHidden ? .mixed : .on) : .off }
             menu.addItem(i)
             return i
         }
-        // Hide everything first, then the two switches, with their shortcuts (HotKeys: from anywhere).
-        _ = item(Prefs.allHidden ? L("Show everything") : L("Hide everything"), #selector(toggleAll), key: "d")
-        menu.addItem(.separator())
-        _ = item(L("Show calendar on desktop"), #selector(toggleCalendar), on: Prefs.calendarOn, key: "c", shows: true)
-        _ = item(L("Show sticky notes"), #selector(toggleNotes), on: Prefs.notesOn, key: "n", shows: true)
-        _ = item(L("New sticky note"), #selector(newNote))
-        if Prefs.notesShown && notes.anyBehind { _ = item(L("Bring notes to front"), #selector(bringNotesFront)) }
-        menu.addItem(.separator())
-        let f = item(L("Snap files to dates"), #selector(toggleFiles), on: Prefs.filesOn)
+        func note(_ text: String) {
+            // A quiet line under an item (when the calendars last synced).
+            let e = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            e.isEnabled = false
+            e.indentationLevel = 1
+            e.attributedTitle = NSAttributedString(string: text, attributes: [.font: NSFont.menuFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
+            menu.addItem(e)
+        }
+        // Hide everything first, with its shortcut (HotKeys: from anywhere).
+        _ = item(Prefs.allHidden ? L("Show everything") : L("Hide everything"), #selector(toggleAll),
+                 icon: Prefs.allHidden ? ["eye"] : ["eye.slash"], key: "d")
+
+        menu.addItem(.sectionHeader(title: L("On the desktop")))
+        _ = item(L("Show calendar on desktop"), #selector(toggleCalendar), icon: ["calendar"], on: Prefs.calendarOn, key: "c", shows: true)
+        _ = item(L("Show sticky notes"), #selector(toggleNotes), icon: ["note.text"], on: Prefs.notesOn, key: "n", shows: true)
+        _ = item(L("New sticky note"), #selector(newNote), icon: ["plus.square", "plus"])
+        if Prefs.notesShown && notes.anyBehind { _ = item(L("Bring notes to front"), #selector(bringNotesFront), icon: ["square.stack", "square.on.square"]) }
+        let w = widgets.menuItem()
+        w.image = Self.menuIcon(["square.grid.2x2"])
+        menu.addItem(w)
+        let f = item(L("Snap files to dates"), #selector(toggleFiles), icon: ["doc.badge.clock", "doc"], on: Prefs.filesOn)
         f.isEnabled = Prefs.calendarShown
-        menu.addItem(.separator())
-        let mc = item(L("Mac calendars..."), #selector(chooseCalendars))
+
+        menu.addItem(.sectionHeader(title: L("Calendar sync")))
+        let mc = item(L("Mac calendars..."), #selector(chooseCalendars), icon: ["calendar.badge.checkmark", "calendar.badge.plus", "calendar"])
         mc.toolTip = L("Google calendars show here once your Google account is in System Settings > Internet Accounts.")
         if macCals.ready {
-            let s = item(L("Sync now"), #selector(syncNow))
+            let s = item(L("Sync now"), #selector(syncNow), icon: ["arrow.triangle.2.circlepath", "arrow.clockwise"])
             s.isEnabled = calendar.signedIn
             if let err = Prefs.lastSyncError {
-                let e = NSMenuItem(title: err, action: nil, keyEquivalent: ""); e.isEnabled = false; menu.addItem(e)
+                note(err)
             } else if let at = Prefs.lastSync {
                 let f = DateFormatter(); f.dateStyle = Calendar.current.isDateInToday(at) ? .none : .short; f.timeStyle = .short
-                let e = NSMenuItem(title: String(format: L("Synced %@"), f.string(from: at)), action: nil, keyEquivalent: ""); e.isEnabled = false; menu.addItem(e)
+                note(String(format: L("Synced %@"), f.string(from: at)))
             }
         }
+
         menu.addItem(.separator())
-        // Desktop widgets and Open at login (their own block).
-        menu.addItem(widgets.menuItem())
-        menu.addItem(.separator())
-        _ = item(calendar.signedIn ? L("Open the site") : L("Sign in"), #selector(openSite))
-        _ = item(L("Setup..."), #selector(openSetup))
-        _ = item(L("Open at login"), #selector(toggleLogin), on: LoginItem.isOn)
-        _ = item(L("Check for updates..."), #selector(checkUpdates))
+        _ = item(calendar.signedIn ? L("Open the site") : L("Sign in"), #selector(openSite), icon: calendar.signedIn ? ["globe"] : ["person.crop.circle"])
+        _ = item(L("Settings..."), #selector(openSetup), icon: ["gearshape"])
+        _ = item(L("Open at login"), #selector(toggleLogin), icon: ["power"], on: LoginItem.isOn)
+        _ = item(L("Check for updates..."), #selector(checkUpdates), icon: ["arrow.down.circle"])
         menu.addItem(.separator())
         _ = item(L("Quit Desk"), #selector(quit))
+    }
+
+    /// The first of these SF Symbols this Mac has, as a menu icon.
+    static func menuIcon(_ names: [String]) -> NSImage? {
+        let cfg = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+        for n in names {
+            if let img = NSImage(systemSymbolName: n, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) {
+                img.isTemplate = true
+                return img
+            }
+        }
+        return nil
+    }
+
+    // MARK: the calendar's buttons (DeskSpots)
+
+    /// A press on one of the calendar's buttons or on its sign-in box.
+    private func spotPressed(_ id: String, view: NSView, rect: NSRect) {
+        Log.write("calendar button: \(id)")
+        switch id {
+        case "signin": openSite()
+        case "signinClose":
+            Prefs.signInBoxHidden = true
+            calendar.send("signinHidden", ["hidden": true])
+        case "settings": showSetup(first: false)
+        case "note": newNote()
+        case "widgets":
+            // The menu's Widgets list (a tick per kind, then each open one's
+            // settings), opened under the button.
+            let holder = widgets.menuItem()
+            guard let m = holder.submenu else { return }
+            holder.submenu = nil
+            m.insertItem(.sectionHeader(title: L("Widgets")), at: 0)
+            m.popUp(positioning: nil, at: NSPoint(x: rect.minX, y: rect.minY - 4), in: view)
+        default: break
+        }
     }
 
     // MARK: Hide everything
@@ -452,6 +542,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         Prefs.allHidden = on
         Log.write("\(reason): everything \(on ? "hidden" : "shown")")
         calendar.setShown(Prefs.calendarShown)
+        spots.shown = Prefs.calendarShown
         if Prefs.calendarShown { clicks.start() } else { clicks.stop() }
         if on { notes.setShown(false) } else if Prefs.notesOn { notes.showVisible() }
         widgets.setSuspended(on)
@@ -478,6 +569,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         Prefs.calendarOn.toggle()
         Log.write("menu: calendar \(Prefs.calendarOn ? "on" : "off")")
         calendar.setShown(Prefs.calendarOn)
+        spots.shown = Prefs.calendarShown
         if Prefs.calendarOn { clicks.start() } else { clicks.stop() }
         files.sync()
     }

@@ -21,6 +21,7 @@ internal sealed class DeskApp : ApplicationContext
     readonly DoubleClickWatcher clicks;
     readonly SiteWindow site;
     readonly WidgetStore widgets;
+    readonly SpotStore spots;
     readonly Updater updater;
     bool quitting;
 
@@ -58,6 +59,8 @@ internal sealed class DeskApp : ApplicationContext
 
     public DeskApp(bool selfTest)
     {
+        // Every Desk menu in the site's look (MenuLook.cs).
+        ToolStripManager.Renderer = new MenuLook();
         tray.Icon = TrayIcon;
         tray.Text = "Desk";
         tray.ContextMenuStrip = menu;
@@ -94,6 +97,11 @@ internal sealed class DeskApp : ApplicationContext
             SetupForm.SignedInChanged(s);
         };
         calendar.NotesChanged += notes.RemoteChange;
+        // The calendar's buttons and its sign-in box: click windows over them.
+        spots = new SpotStore(calendar) { Shown = Prefs.CalendarShown, Pressed = SpotPressed };
+        calendar.SpotsArrived += spots.Update;
+        calendar.Loading += spots.Clear;
+        calendar.Moved += spots.Place;
         updater = new Updater(Quit);
 
         if (selfTest)
@@ -108,6 +116,9 @@ internal sealed class DeskApp : ApplicationContext
             Toast.SelfTest();
             Updater.SelfTest();
             WidgetStore.SelfTest(calendar);
+            SpotStore.SelfTest(calendar);
+            foreach (var n in new[] { "eye", "eyeOff", "calendar", "note", "noteAdd", "front", "widgets", "doc", "user", "globe", "gear", "power", "update" })
+                MenuLook.Icon(n)?.Dispose();
             site.MakeOnly();
             using var pop = new Popup();
             _ = pop.Handle;
@@ -138,7 +149,7 @@ internal sealed class DeskApp : ApplicationContext
     }
 
     /// Before setup: "Set it up now!" with a Set up button above the tray
-    /// (his ask, 17 Dec), staying 30 seconds; the tray menu's Setup... is
+    /// (his ask, 17 Dec), staying 30 seconds; the tray menu's Settings... is
     /// there after. Once set up: the old "Desk is running" bubble.
     public void ShowRunning()
     {
@@ -148,37 +159,76 @@ internal sealed class DeskApp : ApplicationContext
             tray.ShowBalloonTip(4000, "Desk", L("Desk is running"), ToolTipIcon.None);
     }
 
+    /// The tray menu, as the Mac's: a line icon per item, the items grouped
+    /// under a header instead of a separator between each, drawn by MenuLook.
     void BuildMenu()
     {
         menu.Items.Clear();
-        ToolStripMenuItem Item(string title, Action act, bool? on = null, string keys = "", bool shows = false)
+        ToolStripMenuItem Item(string title, Action act, string icon = "", bool? on = null, string keys = "", bool shows = false)
         {
-            var i = new ToolStripMenuItem(title);
+            var i = new ToolStripMenuItem(title) { Image = MenuLook.Icon(icon) };
             i.Click += (_, _) => act();
-            // A show switch that is on but put away by Hide everything: half filled, not ticked.
+            // A show switch that is on but put away by Hide everything: a dash, not a tick.
             if (on != null) i.CheckState = on.Value ? (shows && Prefs.AllHidden ? CheckState.Indeterminate : CheckState.Checked) : CheckState.Unchecked;
             if (keys.Length > 0) i.ShortcutKeyDisplayString = keys;
             menu.Items.Add(i);
             return i;
         }
-        // Hide everything first, then the two switches, with their shortcuts (HotKeys: from anywhere).
-        Item(Prefs.AllHidden ? L("Show everything") : L("Hide everything"), ToggleAll, keys: "Ctrl+Alt+D");
+        // Hide everything first, with its shortcut (HotKeys: from anywhere).
+        Item(Prefs.AllHidden ? L("Show everything") : L("Hide everything"), ToggleAll, Prefs.AllHidden ? "eye" : "eyeOff", keys: "Ctrl+Alt+D");
+        menu.Items.Add(MenuLook.Header(L("On the desktop")));
+        Item(L("Show calendar on desktop"), ToggleCalendar, "calendar", Prefs.CalendarOn, "Ctrl+Alt+C", true);
+        Item(L("Show sticky notes"), ToggleNotes, "note", Prefs.NotesOn, "Ctrl+Alt+N", true);
+        Item(L("New sticky note"), NewNote, "noteAdd");
+        var w = widgets.MenuItem();
+        w.Image = MenuLook.Icon("widgets");
+        menu.Items.Add(w);
+        Item(L("Snap files to dates"), ToggleFiles, "doc", Prefs.FilesOn).Enabled = Prefs.CalendarShown;
         menu.Items.Add(new ToolStripSeparator());
-        Item(L("Show calendar on desktop"), ToggleCalendar, Prefs.CalendarOn, "Ctrl+Alt+C", true);
-        Item(L("Show sticky notes"), ToggleNotes, Prefs.NotesOn, "Ctrl+Alt+N", true);
-        Item(L("New sticky note"), NewNote);
-        menu.Items.Add(new ToolStripSeparator());
-        Item(L("Snap files to dates"), ToggleFiles, Prefs.FilesOn).Enabled = Prefs.CalendarShown;
-        menu.Items.Add(new ToolStripSeparator());
-        // Desktop widgets and Open at login (their own block).
-        menu.Items.Add(widgets.MenuItem());
-        menu.Items.Add(new ToolStripSeparator());
-        Item(calendar.SignedIn ? L("Open the site") : L("Sign in"), OpenSite);
-        Item(L("Setup..."), () => ShowSetup(false));
-        Item(L("Open at login"), ToggleLogin, LoginItem.IsOn);
-        Item(L("Check for updates..."), () => _ = updater.Check(userAsked: true));
+        Item(calendar.SignedIn ? L("Open the site") : L("Sign in"), OpenSite, calendar.SignedIn ? "globe" : "user");
+        Item(L("Settings..."), () => ShowSetup(false), "gear");
+        Item(L("Open at login"), ToggleLogin, "power", LoginItem.IsOn);
+        Item(L("Check for updates..."), () => _ = updater.Check(userAsked: true), "update");
         menu.Items.Add(new ToolStripSeparator());
         Item(L("Quit Desk"), Quit);
+        MenuLook.Style(menu);
+    }
+
+    /// A press on one of the calendar's buttons or on its sign-in box.
+    void SpotPressed(string id, Control at, Rectangle r)
+    {
+        Log.Write($"calendar button: {id}");
+        switch (id)
+        {
+            case "signin": OpenSite(); break;
+            case "signinClose":
+                Prefs.SignInBoxHidden = true;
+                calendar.Send("signinHidden", new JsonObject { ["hidden"] = true });
+                break;
+            case "settings": ShowSetup(false); break;
+            case "note": NewNote(); break;
+            case "widgets":
+                {
+                    // The tray's Widgets list (a tick per kind, then each open
+                    // one's settings), opened under the button.
+                    var src = widgets.MenuItem();
+                    var pop = new ContextMenuStrip();
+                    pop.Items.Add(MenuLook.Header(L("Widgets")));
+                    foreach (var i in src.DropDownItems.Cast<ToolStripItem>().ToList()) pop.Items.Add(i);
+                    MenuLook.Style(pop);
+                    pop.Closed += (_, _) => BeginDispose(pop);
+                    pop.Show(at, new Point(r.Left, r.Bottom + 4));
+                    break;
+                }
+        }
+    }
+
+    /// After the menu's own click is done.
+    static void BeginDispose(ToolStrip t)
+    {
+        var timer = new System.Windows.Forms.Timer { Interval = 500 };
+        timer.Tick += (_, _) => { timer.Dispose(); t.Dispose(); };
+        timer.Start();
     }
 
     void ToggleAll() => SetAllHidden(!Prefs.AllHidden, "menu");
@@ -191,6 +241,7 @@ internal sealed class DeskApp : ApplicationContext
         Prefs.AllHidden = on;
         Log.Write($"{reason}: everything {(on ? "hidden" : "shown")}");
         calendar.SetShown(Prefs.CalendarShown);
+        spots.Shown = Prefs.CalendarShown;
         if (Prefs.CalendarShown) clicks.Start(); else clicks.Stop();
         if (on) notes.SetShown(false); else if (Prefs.NotesOn) notes.ShowVisible();
         widgets.SetSuspended(on);
@@ -218,6 +269,7 @@ internal sealed class DeskApp : ApplicationContext
         Prefs.CalendarOn = !Prefs.CalendarOn;
         Log.Write($"menu: calendar {(Prefs.CalendarOn ? "on" : "off")}");
         calendar.SetShown(Prefs.CalendarOn);
+        spots.Shown = Prefs.CalendarShown;
         if (Prefs.CalendarOn) clicks.Start(); else clicks.Stop();
         files.Sync();
     }
@@ -278,6 +330,7 @@ internal sealed class DeskApp : ApplicationContext
         {
             Prefs.CalendarOn = c.Calendar;
             calendar.SetShown(Prefs.CalendarShown);
+            spots.Shown = Prefs.CalendarShown;
             if (Prefs.CalendarShown) clicks.Start(); else clicks.Stop();
         }
         if (c.Notes != Prefs.NotesOn)

@@ -1,0 +1,218 @@
+using System.Text.Json.Nodes;
+using static Desk.Native;
+
+namespace Desk;
+
+/// The calendar's clickable parts, as the Mac's DeskSpots: the small buttons
+/// after the month's name (Desk settings, widgets, a new sticky note) and the
+/// sign-in box with its ✕.
+///
+/// The calendar lives inside the wallpaper's WorkerW, under the icons, and
+/// takes no clicks, so the desktop and its icons keep working. The page draws
+/// the buttons and says where they are (message "spots": groups of regions in
+/// the page's units); Desk lays one small window of its own over each group,
+/// owned by the desktop (Progman) and kept at the bottom of the windows: over
+/// the icons, under every program (the widgets' "In front of icons"). Only
+/// those rectangles take clicks. The window is all but transparent (alpha
+/// 2/255: a layered window at alpha 0 lets clicks through) and draws nothing
+/// of its own; the pointer's place goes back to the page (deskSpotHover),
+/// which draws the hover and the press. The double-click hook ignores a press
+/// here: the window under it is not the desktop's icon list.
+internal sealed class SpotStore
+{
+    internal sealed record Region(string Id, string Label, RectangleF Rect);
+    internal sealed record Group(string Id, RectangleF Rect, List<Region> Regions);
+
+    readonly CalendarController calendar;
+    readonly Dictionary<string, SpotForm> forms = new();
+    List<Group> groups = new();
+    bool shown = true;
+    /// A press on a region: its id, the window and the region's rectangle in it (pixels).
+    public Action<string, Control, Rectangle>? Pressed;
+
+    public SpotStore(CalendarController calendar) => this.calendar = calendar;
+
+    /// While the calendar is not shown, nothing takes clicks.
+    public bool Shown { get => shown; set { if (value == shown) return; shown = value; Place(); } }
+
+    static RectangleF? RectOf(JsonObject? o)
+    {
+        if (o == null) return null;
+        static double N(JsonNode? n) => n is JsonValue v && v.TryGetValue<double>(out var d) ? d : double.NaN;
+        double l = N(o["l"]), t = N(o["t"]), w = N(o["w"]), h = N(o["h"]);
+        if (double.IsNaN(l) || double.IsNaN(t) || !(w > 0) || !(h > 0)) return null;
+        return new RectangleF((float)l, (float)t, (float)w, (float)h);
+    }
+
+    /// The page's "spots" message.
+    public void Update(JsonObject data)
+    {
+        var list = new List<Group>();
+        foreach (var g in (data["groups"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+        {
+            if (g["id"]?.GetValue<string>() is not string id || RectOf(g) is not RectangleF r) continue;
+            var regions = new List<Region>();
+            foreach (var x in (g["regions"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+                if (x["id"]?.GetValue<string>() is string rid && RectOf(x) is RectangleF rr)
+                    regions.Add(new Region(rid, x["label"]?.GetValue<string>() ?? "", rr));
+            list.Add(new Group(id, r, regions));
+        }
+        groups = list;
+        Place();
+    }
+
+    /// A new page loads: what the old one said no longer holds.
+    public void Clear() { groups = new(); Place(); }
+
+    /// Lays the windows over the groups (again when the calendar moves).
+    public void Place()
+    {
+        var live = shown ? groups : new List<Group>();
+        foreach (var id in forms.Keys.Where(k => live.All(g => g.Id != k)).ToList())
+        {
+            forms[id].Close();
+            forms[id].Dispose();
+            forms.Remove(id);
+        }
+        foreach (var g in live)
+        {
+            var a = calendar.ScreenPoint(new PointF(g.Rect.Left, g.Rect.Top));
+            var b = calendar.ScreenPoint(new PointF(g.Rect.Right, g.Rect.Bottom));
+            var screen = Rectangle.FromLTRB(a.X, a.Y, b.X, b.Y);
+            if (!forms.TryGetValue(g.Id, out var f))
+            {
+                f = new SpotForm(this);
+                forms[g.Id] = f;
+            }
+            f.Regions = g.Regions.Select(r =>
+            {
+                var p = calendar.ScreenPoint(new PointF(r.Rect.Left, r.Rect.Top));
+                var q = calendar.ScreenPoint(new PointF(r.Rect.Right, r.Rect.Bottom));
+                return (r.Id, r.Label, Rectangle.FromLTRB(p.X - screen.X, p.Y - screen.Y, q.X - screen.X, q.Y - screen.Y));
+            }).ToList();
+            f.AccessibleName = g.Regions.FirstOrDefault()?.Label ?? "";
+            f.Place(screen);
+        }
+    }
+
+    string lastHover = "";
+    internal async void Hover(string? id, bool press)
+    {
+        var key = $"{id}|{press}";
+        if (key == lastHover) return;
+        lastHover = key;
+        try { await calendar.Call("return typeof deskSpotHover === 'function' ? deskSpotHover(id, press) : false", new JsonObject { ["id"] = id ?? "", ["press"] = press }); }
+        catch { }
+    }
+
+    /// --selftest: one window made and thrown away.
+    public static void SelfTest(CalendarController calendar)
+    {
+        var s = new SpotStore(calendar);
+        using var f = new SpotForm(s) { Regions = new() { ("settings", "Desk settings", new Rectangle(0, 0, 28, 28)) } };
+        _ = f.Handle;
+    }
+}
+
+/// One click window over a group of the calendar's buttons.
+internal sealed class SpotForm : Form
+{
+    readonly SpotStore store;
+    public List<(string id, string label, Rectangle rect)> Regions = new();
+    string? pressed;
+
+    public SpotForm(SpotStore store)
+    {
+        this.store = store;
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Color.Black;
+        // Seen by the mouse, not by the eye (alpha 0 would let clicks through).
+        Opacity = 2 / 255.0;
+        AccessibleRole = AccessibleRole.PushButton;
+        Text = "Desk";
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= (int)(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+            return cp;
+        }
+    }
+
+    protected override bool ShowWithoutActivation => true;
+
+    public void Place(Rectangle r)
+    {
+        if (!IsHandleCreated) CreateHandle();
+        // Owned by the desktop: above it and its icons, under every window.
+        SetWindowLongPtr(Handle, -8 /* GWLP_HWNDPARENT */, FindWindow("Progman", null));
+        Bounds = r;
+        if (!Visible) Show();
+        SetWindowPos(Handle, HWND_BOTTOM, r.X, r.Y, r.Width, r.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        const int WM_WINDOWPOSCHANGING = 0x0046, WM_MOUSEACTIVATE = 0x0021, MA_NOACTIVATE = 3;
+        if (m.Msg == WM_MOUSEACTIVATE) { m.Result = new IntPtr(MA_NOACTIVATE); return; }
+        if (m.Msg == WM_WINDOWPOSCHANGING)
+        {
+            // Stays at the bottom of the windows (hwndInsertAfter is the second field).
+            var wp = System.Runtime.InteropServices.Marshal.PtrToStructure<WINDOWPOS>(m.LParam);
+            wp.hwndInsertAfter = HWND_BOTTOM;
+            wp.flags &= ~SWP_NOZORDER;
+            System.Runtime.InteropServices.Marshal.StructureToPtr(wp, m.LParam, false);
+        }
+        base.WndProc(ref m);
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct WINDOWPOS { public IntPtr hwnd, hwndInsertAfter; public int x, y, cx, cy; public uint flags; }
+
+    /// The last region under the point (the page lists the box before the ✕ inside it).
+    (string id, string label, Rectangle rect)? At(Point p)
+    {
+        for (var i = Regions.Count - 1; i >= 0; i--) if (Regions[i].rect.Contains(p)) return Regions[i];
+        return null;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        var id = At(e.Location)?.id;
+        store.Hover(id, pressed != null && id == pressed);
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        pressed = null;
+        store.Hover(null, false);
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left) return;
+        pressed = At(e.Location)?.id;
+        store.Hover(pressed, pressed != null);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.Button != MouseButtons.Left) return;
+        var r = At(e.Location);
+        var was = pressed;
+        pressed = null;
+        store.Hover(r?.id, false);
+        if (r is { } hit && hit.id == was)
+            // After this click is done (the window may go with it).
+            BeginInvoke(() => store.Pressed?.Invoke(hit.id, this, hit.rect));
+    }
+}
