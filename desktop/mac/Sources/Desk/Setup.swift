@@ -1,7 +1,7 @@
 import AppKit
 
 /// The first-run window: sign in, and the switches with the recommended ones
-/// on. Shown once, the first time Desk opens (Prefs.setupDone); "Setup..." in
+/// on. Shown once, the first time Desk opens (Prefs.setupDone); "Settings..." in
 /// the menu brings it back. Nothing asks macOS for a permission until
 /// Continue: then Snap files to dates runs its first Finder read (macOS asks
 /// to let Desk control Finder) and Mac calendars opens the chooser (whose
@@ -31,7 +31,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         let choice = first
             ? Choice(calendar: true, notes: true, files: true, macCalendars: false, login: true)
             : Choice(calendar: Prefs.calendarOn, notes: Prefs.notesOn, files: Prefs.filesOn, macCalendars: !Prefs.macCalendarIds.isEmpty, login: LoginItem.isOn)
-        let p = SetupPanel(choice: choice, onSignIn: onSignIn, onContinue: onContinue)
+        let p = SetupPanel(choice: choice, first: first, onSignIn: onSignIn, onContinue: onContinue)
         open = p
         p.setSignedIn(signedIn)
         p.clearDesktop()
@@ -73,7 +73,11 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     /// The page said who is signed in: the button becomes "Signed in".
     static func signedInChanged(_ s: Bool) { open?.setSignedIn(s) }
 
-    private init(choice: Choice, onSignIn: @escaping () -> Void, onContinue: @escaping (Choice) -> Void) {
+    /// The first run says "Set up Desk" and Continue; later (the menu's
+    /// Settings..., the calendar's cog) the same switches are Desk's settings.
+    static func title(first: Bool) -> String { first ? L("Set up Desk") : L("Desk settings") }
+
+    private init(choice: Choice, first: Bool, onSignIn: @escaping () -> Void, onContinue: @escaping (Choice) -> Void) {
         self.onSignIn = onSignIn
         self.onContinue = onContinue
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 440),
@@ -81,10 +85,10 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         super.init()
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
-        panel.title = L("Set up Desk")
+        panel.title = Self.title(first: first)
         panel.delegate = self
 
-        let heading = NSTextField(labelWithString: L("Set up Desk"))
+        let heading = NSTextField(labelWithString: Self.title(first: first))
         heading.font = .boldSystemFont(ofSize: 17)
 
         signInButton.target = self
@@ -109,7 +113,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
             Self.row(L("Open at login"), L("Desk starts when you log in to this Mac."), loginSwitch),
         ]
 
-        let cont = NSButton(title: L("Continue"), target: self, action: #selector(continuePressed))
+        let cont = NSButton(title: first ? L("Continue") : L("Save"), target: self, action: #selector(continuePressed))
         cont.keyEquivalent = "\r"
         cont.bezelColor = .systemGreen
         let buttons = NSStackView(views: [NSView(), cont])

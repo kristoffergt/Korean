@@ -70,6 +70,9 @@ internal static class Prefs
     public static bool CalendarShown => CalendarOn && !AllHidden;
     public static bool NotesShown => NotesOn && !AllHidden;
     public static bool SetupDone { get => Bool("setupDone", false); set => Set("setupDone", value); }
+    /// The ✕ on the calendar's "Sign in" box: it stays away on this PC (the
+    /// tray menu's Sign in is still there).
+    public static bool SignInBoxHidden { get => Bool("signInBoxHidden", false); set => Set("signInBoxHidden", value); }
     /// Snapping can be stopped by hand ("snapOff": true) while files still show on their dates.
     public static bool SnapOff => Bool("snapOff", false);
 

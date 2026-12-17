@@ -158,6 +158,11 @@ internal sealed class CalendarController
     public event Action<JsonObject>? NotesChanged;
     /// The desktop widgets' data (Widgets.cs).
     public event Action<JsonObject>? SnapshotArrived;
+    /// Where the page's clickable parts are (Spots.cs).
+    public event Action<JsonObject>? SpotsArrived;
+    /// A new page is loading, or the window moved: the click windows follow.
+    public event Action? Loading;
+    public event Action? Moved;
     IntPtr worker, hwnd;
     bool listening;
     readonly System.Windows.Forms.Timer watch = new() { Interval = 5000 };
@@ -219,6 +224,7 @@ internal sealed class CalendarController
         var p = new POINT(work.Left, work.Top);
         MapWindowPoints(IntPtr.Zero, worker, ref p, 1);
         SetWindowPos(hwnd, HWND_BOTTOM, p.X, p.Y, work.Width, work.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+        Moved?.Invoke();
         Icons = IconGrid.Read(Scale);
         var g = DeskGrid.Layout(work.Width / Scale, work.Height / Scale, Icons, Scale);
         if (g != Grid)
@@ -253,8 +259,10 @@ internal sealed class CalendarController
     public void Load()
     {
         PageReady = false;
+        Loading?.Invoke();
         var q = new StringBuilder("desk=calendar&lang=").Append(Uri.EscapeDataString(Strings.Lang));
         if (!Prefs.CalendarShown) q.Append("&off=1");
+        if (Prefs.SignInBoxHidden) q.Append("&nosignin=1");
         foreach (var kv in Grid.Json().OrderBy(k => k.Key, StringComparer.Ordinal))
             q.Append('&').Append(kv.Key).Append('=').Append(kv.Value!.GetValue<double>().ToString(CultureInfo.InvariantCulture));
         Form.Web.Navigate(new Uri(Prefs.BaseUrl, "index.html?" + q));
@@ -295,6 +303,9 @@ internal sealed class CalendarController
                 break;
             case "snapshot":
                 SnapshotArrived?.Invoke(data);
+                break;
+            case "spots":
+                SpotsArrived?.Invoke(data);
                 break;
         }
     }

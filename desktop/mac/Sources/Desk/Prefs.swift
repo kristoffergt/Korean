@@ -138,6 +138,12 @@ extension Prefs {
         get { d.object(forKey: "macLastSync") as? Date }
         set { d.set(newValue, forKey: "macLastSync") }
     }
+    /// The ✕ on the calendar's "Sign in" box: it stays away on this Mac
+    /// (the menu's Sign in is still there).
+    static var signInBoxHidden: Bool {
+        get { d.bool(forKey: "signInBoxHidden") }
+        set { d.set(newValue, forKey: "signInBoxHidden") }
+    }
     static var lastSyncError: String? {
         get { d.string(forKey: "macLastSyncError") }
         set { d.set(newValue, forKey: "macLastSyncError") }

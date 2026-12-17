@@ -8674,10 +8674,12 @@ html.desk-off #deskCal{visibility:hidden !important;}
 html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;
   --dk-panel:rgba(255,255,255,.62);--dk-panel-out:rgba(255,255,255,.34);--dk-ink:#1d2320;--dk-soft:rgba(29,35,32,.62);
   --dk-line:rgba(0,0,0,.08);--dk-today:#4F7563;--dk-shadow:0 1px 2px rgba(255,255,255,.7);
+  --dk-tip-bg:rgba(29,35,32,.9);--dk-tip-ink:#fff;
   font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;color:var(--dk-ink);}
 @media (prefers-color-scheme: dark){
   html.desk-cal #deskCal{--dk-panel:rgba(22,24,26,.58);--dk-panel-out:rgba(22,24,26,.3);--dk-ink:#f2f4f3;--dk-soft:rgba(242,244,243,.66);
-    --dk-line:rgba(255,255,255,.1);--dk-today:#8fc4aa;--dk-shadow:0 1px 2px rgba(0,0,0,.7);}
+    --dk-line:rgba(255,255,255,.1);--dk-today:#8fc4aa;--dk-shadow:0 1px 2px rgba(0,0,0,.7);
+    --dk-tip-bg:rgba(242,244,243,.92);--dk-tip-ink:#1d2320;}
 }
 .dk-head{position:absolute;display:flex;flex-direction:column;justify-content:flex-end;}
 .dk-month{font-size:26px;font-weight:700;letter-spacing:.2px;text-shadow:var(--dk-shadow);padding:0 6px 4px;}
@@ -8702,6 +8704,40 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 .dk-more{font-size:10.5px;color:var(--dk-soft);}
 .dk-signin{position:absolute;transform:translateX(-50%);text-align:center;width:max-content;max-width:340px;padding:12px 16px;border-radius:12px;background:var(--dk-panel);
   border:1px solid var(--dk-line);font-size:13px;line-height:1.4;}
+/* The clickable parts (a Desk new enough to say so, trackerDesk.version 2):
+   the window itself takes no clicks, so the app lays a small clickable
+   window of its own over each [data-spot-group] (deskSpotsPost) and tells
+   the page where the pointer is (deskSpotHover). Hover and press show on an
+   inner layer, so the measured box never moves under the pointer. */
+.dk-mrow{display:flex;align-items:flex-end;gap:12px;}
+.dk-tools{display:flex;gap:6px;padding:0 0 7px;}
+.dk-side .dk-tools{padding:6px 6px 0;justify-content:flex-end;}
+.dk-tools.dk-float{position:absolute;padding:0;}
+.dk-tool{position:relative;width:28px;height:28px;}
+.dk-tool-in{position:absolute;inset:0;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:var(--dk-panel-out);border:1px solid var(--dk-line);color:var(--dk-soft);box-sizing:border-box;
+  transition:transform .14s ease,background-color .14s ease,color .14s ease;}
+.dk-tool-in .ui-icon{transition:transform .14s ease;}
+.dk-tool.hover .dk-tool-in{background:var(--dk-panel);color:var(--dk-ink);}
+.dk-tool.hover .dk-tool-in .ui-icon{transform:scale(1.2);}
+.dk-tool.press .dk-tool-in{transform:scale(.94);}
+.dk-tip{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:7px;white-space:nowrap;font-size:11px;font-weight:600;
+  line-height:16px;padding:3px 8px;border-radius:7px;background:var(--dk-tip-bg);color:var(--dk-tip-ink);opacity:0;transition:opacity .14s ease;}
+.dk-tool.hover .dk-tip{opacity:1;}
+.dk-signin.dk-live{padding:0;background:none;border:none;}
+.dk-si-in{display:flex;align-items:center;gap:6px;padding:11px 12px 11px 16px;border-radius:12px;background:var(--dk-panel);border:1px solid var(--dk-line);
+  font-weight:600;transition:transform .14s ease,border-color .14s ease;}
+.dk-si-in .ui-icon{flex:none;color:var(--dk-soft);}
+.dk-signin.hover .dk-si-in{transform:scale(1.04);border-color:var(--dk-soft);}
+.dk-signin.press .dk-si-in{transform:scale(.98);}
+.dk-si-x{flex:none;width:22px;height:22px;margin-left:6px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:400;color:var(--dk-soft);transition:transform .14s ease,background-color .14s ease,color .14s ease;}
+.dk-si-x.hover{background:var(--dk-line);color:var(--dk-ink);transform:scale(1.2);}
+.dk-si-x.press{transform:scale(.94);}
+/* A date with snapped icons: its words move into the slots the icons left free. */
+.dk-in{position:absolute;box-sizing:border-box;padding:5px 7px;overflow:hidden;display:flex;flex-direction:column;gap:2px;}
+.dk-more.dk-corner{position:absolute;left:7px;bottom:2px;font-weight:600;}
+@media (prefers-reduced-motion: reduce){ .dk-tool-in,.dk-tool-in .ui-icon,.dk-si-in,.dk-si-x,.dk-tip{transition:none !important;} }
 .dk-cell.dk-skel .dk-item{height:9px;border-radius:5px;background:var(--dk-line);margin-top:4px;}
 /* Sticky notes on Home and in Settings (the Mac app writes them; a note
    marked "Also show on the site and phone" shows on Home). */
@@ -11671,6 +11707,9 @@ if(IN_APP) document.documentElement.classList.add('in-app');
 // the iPhone app's, so nothing that asks IN_APP changes on a Mac.
 var IN_DESK = !!(window.trackerDesk && (window.trackerDesk.platform === 'mac' || window.trackerDesk.platform === 'windows') && typeof window.trackerDesk.post === 'function');
 var DESK_VIEW = (function(){ try { return new URLSearchParams(location.search).get('desk') || ''; } catch(e){ return ''; } })();
+// Desk 0.7 and later (bridge version 2) lay click windows over the calendar's
+// buttons and its sign-in box (deskSpotsPost); an older one cannot.
+var DESK_TOOLS = IN_DESK && DESK_VIEW === 'calendar' && Number(window.trackerDesk.version) >= 2;
 if(DESK_VIEW === 'calendar') document.documentElement.classList.add('desk-cal');
 // The Mac app's calendar switched off: the page still runs (sign-in, sticky
 // notes) and draws nothing.
@@ -19797,6 +19836,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    deskSignInGo:'Sign in to see your calendar here', deskSignInHide:'Hide', deskToolSettings:'Desk settings', deskToolWidgets:'Widgets', deskToolNote:'New sticky note',
     annHead:'Send an announcement', annTitle:'Title', annBody:'Message', annLink:'Link to', annLinkNone:'No link', annPage:'Page', annWho:'Send to', annWhoAll:'Everyone', annWhoYonsei:'Everyone at Yonsei', annWhoChosen:'Chosen people', annPeople:'People', annPeopleSearch:'Search by name', annPreview:'Preview', annConfirm:'Send to {n} people?', annConfirmOne:'Send to {n} person?', annNobody:'No one would get this.', annSent:'Sent to {n} people', annSentOne:'Sent to {n} person', annRecent:'Last sent', annRecentCount:'{n} people', annRecentCountOne:'{n} person', notifTypeAnnouncement:'Announcements',
     tripDayDelOf:'Delete {day}', tripDayMoveOf:'Move {day}', tripDayDelQ:'Delete {day}?', tripDayDelBtn:'Delete day', tripDayMoved:'{from} is now {to}',
     vpTakesLong:'This takes about 1 to 2 minutes. You can close this window in the meantime.', impPillMaking:'Making your itinerary', impPillReading:'Reading your itinerary', impPillReady:'Your itinerary is ready!', impPillFailed:'Your itinerary could not be made', impPillReadFailed:'Your itinerary could not be read',
@@ -20036,6 +20076,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    deskSignInGo:'로그인하고 여기서 캘린더 보기', deskSignInHide:'숨기기', deskToolSettings:'Desk 설정', deskToolWidgets:'위젯', deskToolNote:'새 스티커 메모',
     annHead:'공지 보내기', annTitle:'제목', annBody:'내용', annLink:'연결할 곳', annLinkNone:'연결 안 함', annPage:'페이지', annWho:'받는 사람', annWhoAll:'모든 사람', annWhoYonsei:'연세대 사용자 모두', annWhoChosen:'직접 고르기', annPeople:'사람', annPeopleSearch:'이름으로 검색', annPreview:'미리 보기', annConfirm:'{n}명에게 보낼까요?', annNobody:'받을 사람이 없어요.', annSent:'{n}명에게 보냈어요', annRecent:'최근에 보낸 공지', annRecentCount:'{n}명', notifTypeAnnouncement:'공지',
     tripDayDelOf:'{day} 삭제', tripDayMoveOf:'{day} 옮기기', tripDayDelQ:'{day}를 삭제할까요?', tripDayDelBtn:'삭제', tripDayMoved:'{from} 일정을 {to}로 옮겼어요',
     vpTakesLong:'1~2분쯤 걸려요. 그동안 이 창을 닫아도 돼요.', impPillMaking:'일정을 만들고 있어요', impPillReading:'일정을 읽고 있어요', impPillReady:'일정이 준비됐어요!', impPillFailed:'일정을 만들지 못했어요', impPillReadFailed:'일정을 읽지 못했어요',
@@ -20271,6 +20312,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    deskSignInGo:'Đăng nhập để xem lịch của bạn ở đây', deskSignInHide:'Ẩn', deskToolSettings:'Cài đặt Desk', deskToolWidgets:'Tiện ích', deskToolNote:'Ghi chú dán mới',
     annHead:'Gửi thông báo chung', annTitle:'Tiêu đề', annBody:'Nội dung', annLink:'Liên kết đến', annLinkNone:'Không liên kết', annPage:'Trang', annWho:'Gửi đến', annWhoAll:'Mọi người', annWhoYonsei:'Mọi người ở Yonsei', annWhoChosen:'Người được chọn', annPeople:'Người nhận', annPeopleSearch:'Tìm theo tên', annPreview:'Xem trước', annConfirm:'Gửi đến {n} người?', annNobody:'Không có ai nhận được.', annSent:'Đã gửi đến {n} người', annRecent:'Đã gửi gần đây', annRecentCount:'{n} người', notifTypeAnnouncement:'Thông báo chung',
     tripDayDelOf:'Xóa {day}', tripDayMoveOf:'Di chuyển {day}', tripDayDelQ:'Xóa {day}?', tripDayDelBtn:'Xóa ngày', tripDayMoved:'{from} giờ là {to}',
     vpTakesLong:'Việc này mất khoảng 1 đến 2 phút. Bạn có thể đóng cửa sổ này trong lúc chờ.', impPillMaking:'Đang tạo lịch trình', impPillReading:'Đang đọc lịch trình', impPillReady:'Lịch trình của bạn đã sẵn sàng!', impPillFailed:'Chưa tạo được lịch trình', impPillReadFailed:'Chưa đọc được lịch trình',
@@ -20507,6 +20549,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    deskSignInGo:'ログインしてここにカレンダーを表示', deskSignInHide:'隠す', deskToolSettings:'Desk の設定', deskToolWidgets:'ウィジェット', deskToolNote:'新しい付箋',
     annHead:'お知らせを送る', annTitle:'タイトル', annBody:'メッセージ', annLink:'リンク先', annLinkNone:'リンクなし', annPage:'ページ', annWho:'送り先', annWhoAll:'全員', annWhoYonsei:'延世の全員', annWhoChosen:'選んだ人', annPeople:'相手', annPeopleSearch:'名前で検索', annPreview:'プレビュー', annConfirm:'{n}人に送りますか？', annNobody:'受け取る人がいません。', annSent:'{n}人に送りました', annRecent:'最近送ったお知らせ', annRecentCount:'{n}人', notifTypeAnnouncement:'お知らせ',
     tripDayDelOf:'{day}を削除', tripDayMoveOf:'{day}を移動', tripDayDelQ:'{day}を削除しますか？', tripDayDelBtn:'削除する', tripDayMoved:'{from}を{to}に移動しました',
     vpTakesLong:'1〜2分ほどかかります。その間、このウィンドウを閉じても大丈夫です。', impPillMaking:'旅程を作っています', impPillReading:'旅程を読み込んでいます', impPillReady:'旅程ができました！', impPillFailed:'旅程を作れませんでした', impPillReadFailed:'旅程を読み込めませんでした',
@@ -21017,6 +21060,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    deskSignInGo:'登录后在这里查看日历', deskSignInHide:'隐藏', deskToolSettings:'Desk 设置', deskToolWidgets:'小组件', deskToolNote:'新建便笺',
     annHead:'发送公告', annTitle:'标题', annBody:'内容', annLink:'链接到', annLinkNone:'不加链接', annPage:'页面', annWho:'发给', annWhoAll:'所有人', annWhoYonsei:'延世的所有人', annWhoChosen:'指定的人', annPeople:'接收人', annPeopleSearch:'按名字搜索', annPreview:'预览', annConfirm:'要发给 {n} 个人吗？', annNobody:'没有人会收到。', annSent:'已发给 {n} 个人', annRecent:'最近发送', annRecentCount:'{n} 人', notifTypeAnnouncement:'公告',
     tripDayDelOf:'删除{day}', tripDayMoveOf:'移动{day}', tripDayDelQ:'要删除{day}吗？', tripDayDelBtn:'删除这一天', tripDayMoved:'{from}已改为{to}',
     vpTakesLong:'大约需要1到2分钟。这期间可以关闭这个窗口。', impPillMaking:'正在生成行程', impPillReading:'正在读取行程', impPillReady:'你的行程准备好了！', impPillFailed:'没能生成行程', impPillReadFailed:'没能读取行程',
@@ -21481,6 +21525,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    deskSignInGo:'登入後在這裡查看行事曆', deskSignInHide:'隱藏', deskToolSettings:'Desk 設定', deskToolWidgets:'小工具', deskToolNote:'新增便條',
     annHead:'傳送公告', annTitle:'標題', annBody:'內容', annLink:'連結到', annLinkNone:'不加連結', annPage:'頁面', annWho:'傳送給', annWhoAll:'所有人', annWhoYonsei:'延世的所有人', annWhoChosen:'指定的人', annPeople:'收件人', annPeopleSearch:'依名字搜尋', annPreview:'預覽', annConfirm:'要傳送給 {n} 個人嗎？', annNobody:'沒有人會收到。', annSent:'已傳送給 {n} 個人', annRecent:'最近傳送', annRecentCount:'{n} 人', notifTypeAnnouncement:'公告',
     tripDayDelOf:'刪除{day}', tripDayMoveOf:'移動{day}', tripDayDelQ:'要刪除{day}嗎？', tripDayDelBtn:'刪除這一天', tripDayMoved:'{from}已改為{to}',
     vpTakesLong:'大約需要1到2分鐘。這段時間可以關閉這個視窗。', impPillMaking:'正在產生行程', impPillReading:'正在讀取行程', impPillReady:'你的行程準備好了！', impPillFailed:'沒能產生行程', impPillReadFailed:'沒能讀取行程',
@@ -21946,6 +21991,7 @@ const I18N = {
     
   },
   fr: {
+    deskSignInGo:'Connectez-vous pour voir votre calendrier ici', deskSignInHide:'Masquer', deskToolSettings:'Réglages de Desk', deskToolWidgets:'Widgets', deskToolNote:'Nouvelle note adhésive',
     annHead:'Envoyer une annonce', annTitle:'Titre', annBody:'Message', annLink:'Lien vers', annLinkNone:'Aucun lien', annPage:'Page', annWho:'Destinataires', annWhoAll:'Tout le monde', annWhoYonsei:'Tout le monde à Yonsei', annWhoChosen:'Personnes choisies', annPeople:'Personnes', annPeopleSearch:'Rechercher par nom', annPreview:'Aperçu', annConfirm:'Envoyer à {n} personnes ?', annConfirmOne:'Envoyer à {n} personne ?', annNobody:'Personne ne la recevrait.', annSent:'Envoyée à {n} personnes', annSentOne:'Envoyée à {n} personne', annRecent:'Derniers envois', annRecentCount:'{n} personnes', annRecentCountOne:'{n} personne', notifTypeAnnouncement:'Annonces',
     tripDayDelOf:'Supprimer {day}', tripDayMoveOf:'Déplacer {day}', tripDayDelQ:'Supprimer {day} ?', tripDayDelBtn:'Supprimer le jour', tripDayMoved:'Le {from} devient le {to}',
     vpTakesLong:'Cela prend environ 1 à 2 minutes. Vous pouvez fermer cette fenêtre en attendant.', impPillMaking:'Création de votre itinéraire', impPillReading:'Lecture de votre itinéraire', impPillReady:'Votre itinéraire est prêt !', impPillFailed:'Votre itinéraire n\'a pas pu être créé', impPillReadFailed:'Votre itinéraire n\'a pas pu être lu',
@@ -22398,6 +22444,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    deskSignInGo:'Melde dich an, um deinen Kalender hier zu sehen', deskSignInHide:'Ausblenden', deskToolSettings:'Desk-Einstellungen', deskToolWidgets:'Widgets', deskToolNote:'Neuer Notizzettel',
     annHead:'Ankündigung senden', annTitle:'Titel', annBody:'Nachricht', annLink:'Link zu', annLinkNone:'Kein Link', annPage:'Seite', annWho:'Senden an', annWhoAll:'Alle', annWhoYonsei:'Alle an der Yonsei', annWhoChosen:'Ausgewählte Personen', annPeople:'Personen', annPeopleSearch:'Nach Namen suchen', annPreview:'Vorschau', annConfirm:'An {n} Personen senden?', annConfirmOne:'An {n} Person senden?', annNobody:'Niemand würde sie bekommen.', annSent:'An {n} Personen gesendet', annSentOne:'An {n} Person gesendet', annRecent:'Zuletzt gesendet', annRecentCount:'{n} Personen', annRecentCountOne:'{n} Person', notifTypeAnnouncement:'Ankündigungen',
     tripDayDelOf:'{day} löschen', tripDayMoveOf:'{day} verschieben', tripDayDelQ:'{day} löschen?', tripDayDelBtn:'Tag löschen', tripDayMoved:'{from} ist jetzt {to}',
     vpTakesLong:'Das dauert etwa 1 bis 2 Minuten. Du kannst dieses Fenster in der Zwischenzeit schließen.', impPillMaking:'Dein Reiseplan wird erstellt', impPillReading:'Dein Reiseplan wird gelesen', impPillReady:'Dein Reiseplan ist fertig!', impPillFailed:'Dein Reiseplan konnte nicht erstellt werden', impPillReadFailed:'Dein Reiseplan konnte nicht gelesen werden',
@@ -22850,6 +22897,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    deskSignInGo:'Inicia sesión para ver tu calendario aquí', deskSignInHide:'Ocultar', deskToolSettings:'Ajustes de Desk', deskToolWidgets:'Widgets', deskToolNote:'Nueva nota adhesiva',
     annHead:'Enviar un anuncio', annTitle:'Título', annBody:'Mensaje', annLink:'Enlace a', annLinkNone:'Sin enlace', annPage:'Página', annWho:'Enviar a', annWhoAll:'Todo el mundo', annWhoYonsei:'Todo el mundo en Yonsei', annWhoChosen:'Personas elegidas', annPeople:'Personas', annPeopleSearch:'Buscar por nombre', annPreview:'Vista previa', annConfirm:'¿Enviar a {n} personas?', annConfirmOne:'¿Enviar a {n} persona?', annNobody:'No le llegaría a nadie.', annSent:'Enviado a {n} personas', annSentOne:'Enviado a {n} persona', annRecent:'Últimos envíos', annRecentCount:'{n} personas', annRecentCountOne:'{n} persona', notifTypeAnnouncement:'Anuncios',
     tripDayDelOf:'Eliminar {day}', tripDayMoveOf:'Mover {day}', tripDayDelQ:'¿Eliminar {day}?', tripDayDelBtn:'Eliminar el día', tripDayMoved:'El {from} ahora es el {to}',
     vpTakesLong:'Tarda entre 1 y 2 minutos. Mientras tanto, puedes cerrar esta ventana.', impPillMaking:'Creando tu itinerario', impPillReading:'Leyendo tu itinerario', impPillReady:'¡Tu itinerario está listo!', impPillFailed:'No se pudo crear tu itinerario', impPillReadFailed:'No se pudo leer tu itinerario',
@@ -23302,6 +23350,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    deskSignInGo:'Masuk untuk melihat kalender Anda di sini', deskSignInHide:'Sembunyikan', deskToolSettings:'Pengaturan Desk', deskToolWidgets:'Widget', deskToolNote:'Catatan tempel baru',
     annHead:'Kirim pengumuman', annTitle:'Judul', annBody:'Pesan', annLink:'Tautan ke', annLinkNone:'Tanpa tautan', annPage:'Halaman', annWho:'Kirim ke', annWhoAll:'Semua orang', annWhoYonsei:'Semua orang di Yonsei', annWhoChosen:'Orang yang dipilih', annPeople:'Orang', annPeopleSearch:'Cari berdasarkan nama', annPreview:'Pratinjau', annConfirm:'Kirim ke {n} orang?', annNobody:'Tidak ada yang akan menerimanya.', annSent:'Terkirim ke {n} orang', annRecent:'Terakhir dikirim', annRecentCount:'{n} orang', notifTypeAnnouncement:'Pengumuman',
     tripDayDelOf:'Hapus {day}', tripDayMoveOf:'Pindahkan {day}', tripDayDelQ:'Hapus {day}?', tripDayDelBtn:'Hapus hari', tripDayMoved:'{from} sekarang menjadi {to}',
     vpTakesLong:'Ini butuh sekitar 1 sampai 2 menit. Anda bisa menutup jendela ini sambil menunggu.', impPillMaking:'Membuat rencana perjalanan Anda', impPillReading:'Membaca rencana perjalanan Anda', impPillReady:'Rencana perjalanan Anda sudah siap!', impPillFailed:'Rencana perjalanan tidak bisa dibuat', impPillReadFailed:'Rencana perjalanan tidak bisa dibaca',
@@ -23744,6 +23793,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    deskSignInGo:'Log masuk untuk melihat kalendar anda di sini', deskSignInHide:'Sembunyikan', deskToolSettings:'Tetapan Desk', deskToolWidgets:'Widget', deskToolNote:'Nota lekat baharu',
     annHead:'Hantar pengumuman', annTitle:'Tajuk', annBody:'Mesej', annLink:'Pautan ke', annLinkNone:'Tiada pautan', annPage:'Halaman', annWho:'Hantar kepada', annWhoAll:'Semua orang', annWhoYonsei:'Semua orang di Yonsei', annWhoChosen:'Orang yang dipilih', annPeople:'Orang', annPeopleSearch:'Cari mengikut nama', annPreview:'Pratonton', annConfirm:'Hantar kepada {n} orang?', annNobody:'Tiada sesiapa akan menerimanya.', annSent:'Dihantar kepada {n} orang', annRecent:'Terakhir dihantar', annRecentCount:'{n} orang', notifTypeAnnouncement:'Pengumuman',
     tripDayDelOf:'Padam {day}', tripDayMoveOf:'Alihkan {day}', tripDayDelQ:'Padam {day}?', tripDayDelBtn:'Padam hari', tripDayMoved:'{from} kini menjadi {to}',
     vpTakesLong:'Ini mengambil masa kira-kira 1 hingga 2 minit. Anda boleh menutup tetingkap ini sementara menunggu.', impPillMaking:'Sedang membuat jadual perjalanan anda', impPillReading:'Sedang membaca jadual perjalanan anda', impPillReady:'Jadual perjalanan anda sudah sedia!', impPillFailed:'Jadual perjalanan tidak dapat dibuat', impPillReadFailed:'Jadual perjalanan tidak dapat dibaca',
@@ -25333,6 +25383,8 @@ const ICON_PATHS = {
   // One continuous list (a bulleted list) and pages (two sheets side by side).
   oneList: '<path d="M9 5h11"></path><path d="M9 10h11"></path><path d="M9 15h11"></path><path d="M9 20h11"></path><path d="M4.5 5h.01"></path><path d="M4.5 10h.01"></path><path d="M4.5 15h.01"></path><path d="M4.5 20h.01"></path>',
   pagesTwo: '<rect x="3" y="4.5" width="7.5" height="15" rx="1.5"></rect><rect x="13.5" y="4.5" width="7.5" height="15" rx="1.5"></rect>',
+  widgets: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect>',
+  stickyAdd: '<path d="M20 14V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8z"></path><path d="M14 20v-4a2 2 0 0 1 2-2h4"></path><path d="M10.5 7.5v6M7.5 10.5h6"></path>',
   walk:    '<circle cx="13" cy="4.5" r="1.6"></circle><path d="M9.5 21l2-6"></path><path d="M15 21l-1.8-5.2-2.5-2.3 1.1-5 2.8 2.4 3 .6"></path><path d="M10.8 8.4 7.6 10.8v3.4"></path>',
   // The kinds of activity on a trip (TRIP_ACTS).
   mountain: '<path d="M2.5 19.5 9 8.5l4 6.4 2.6-3.6 5.9 8.2z"></path><path d="m7.4 11.2 1.6 1.3 1.5-1.4"></path>',
@@ -56341,10 +56393,38 @@ function deskSetGrid(g){
   deskRender();
   return true;
 }
+// Each file: {name, date}, and from deskDatesAt also where its icon sits
+// (x, y in the window), so a date can keep its words out of the slots its
+// icons fill (deskTakenSlots).
 function deskSetFiles(list){
   deskFiles = Array.isArray(list) ? list.filter(f=> f && f.date && f.name) : [];
   deskRender();
   return true;
+}
+// Which of a date's slots hold an icon: a Set of 'col,row' inside the date.
+function deskTakenSlots(date, left, top, g){
+  const taken = new Set();
+  const sw = g.sw || g.slot, sh = g.sh || g.slot;
+  deskFiles.forEach(f=>{
+    if(f.date !== date || !isFinite(f.x) || !isFinite(f.y)) return;
+    const c = Math.floor((f.x - left) / sw), r = Math.floor((f.y - top) / sh);
+    if(c >= 0 && c < g.cols && r >= 0 && r < g.rows) taken.add(c + ',' + r);
+  });
+  return taken;
+}
+// The biggest block of free slots in a date (most slots, then the widest,
+// then the one nearest the top left), or null when every slot is taken.
+function deskFreeBlock(cols, rows, taken){
+  let best = null;
+  for(let r0 = 0; r0 < rows; r0++) for(let c0 = 0; c0 < cols; c0++)
+    for(let r1 = r0; r1 < rows; r1++) for(let c1 = c0; c1 < cols; c1++){
+      let free = true;
+      for(let r = r0; r <= r1 && free; r++) for(let c = c0; c <= c1; c++) if(taken.has(c + ',' + r)){ free = false; break; }
+      if(!free) continue;
+      const w = c1 - c0 + 1, h = r1 - r0 + 1;
+      if(!best || w * h > best.w * best.h || (w * h === best.w * best.h && w > best.w)) best = { c0, r0, w, h };
+    }
+  return best;
 }
 function deskSignedIn(){ return !!(currentUser && !guestMode) || (guestMode && DESK_VIEW === 'calendar'); }
 function deskMonthDays(){
@@ -56384,11 +56464,18 @@ function deskRender(){
   }
   const files = {};
   deskFiles.forEach(f=> (files[f.date] = files[f.date] || []).push(f.name));
-  const lineH = 16, room = Math.max(1, Math.floor((ch - 6 - 10 - 20) / lineH));
+  const lineH = 16, roomIn = h=> Math.max(1, Math.floor((h - 6 - 10 - 20) / lineH)), room = roomIn(ch);
+  const tools = DESK_TOOLS ? deskToolsHtml('', '') : '';
   const monthName = capFirst(new Date(cal.y, cal.m, 1).toLocaleDateString(appLocale(), { month: 'long', year: 'numeric' }));
+  // The small buttons (settings, widgets, a new note) sit right after the
+  // month's name; with no room beside the grid they go under the month.
   let html = side
-    ? (g.x >= 150 ? `<div class="dk-head dk-side" style="left:0;top:${g.y}px;width:${g.x - 12}px;height:${ch}px"><div class="dk-month">${escapeHtml(monthName)}</div></div>` : '')
-    : `<div class="dk-head" style="left:${g.x}px;top:${g.y}px;width:${cw * 7}px;height:${head}px"><div class="dk-month">${escapeHtml(monthName)}</div><div class="dk-dows">${weekdayInitials().map(d=> `<div class="dk-dow">${escapeHtml(d)}</div>`).join('')}</div></div>`;
+    ? (g.x >= 150 ? `<div class="dk-head dk-side" style="left:0;top:${g.y}px;width:${g.x - 12}px;height:${ch}px"><div class="dk-month">${escapeHtml(monthName)}</div>${tools}</div>` : '')
+    : `<div class="dk-head" style="left:${g.x}px;top:${g.y}px;width:${cw * 7}px;height:${head}px"><div class="dk-mrow"><div class="dk-month">${escapeHtml(monthName)}</div>${tools}</div><div class="dk-dows">${weekdayInitials().map(d=> `<div class="dk-dow">${escapeHtml(d)}</div>`).join('')}</div></div>`;
+  if(tools && side && g.x < 150){
+    const under = g.y + head + cal.weeks * ch + 8;
+    html += deskToolsHtml(' dk-float', `left:${g.x + 6}px;top:min(${under}px, calc(100vh - 36px))`);
+  }
   const dows = weekdayInitials();
   const today = todayStr();
   cal.days.forEach((d, i)=>{
@@ -56405,28 +56492,94 @@ function deskRender(){
     (files[d.key] || []).forEach(name=>{
       items.push(`<div class="dk-item dk-file">${svgIcon(ICON_PATHS.doc, 11)}<span class="dk-t">${escapeHtml(name)}</span></div>`);
     });
+    const left = g.x + col * cw, top = g.y + head + row * ch;
+    // Icons snapped into this date: the words go into the biggest block of
+    // slots left free; with none free, only the number shows, with a count.
+    const taken = deskTakenSlots(d.key, left, top, g);
+    const block = taken.size ? deskFreeBlock(g.cols, g.rows, taken) : null;
+    const fits = block ? roomIn(block.h * sh) : room;
     let body;
     if(loading) body = '<div class="dk-item"></div><div class="dk-item" style="width:60%"></div>';
-    else if(items.length > room){
+    else if(items.length > fits){
       // "+3": a count with no noun after it, so no singular is needed.
-      body = items.slice(0, Math.max(0, room - 1)).join('') + `<div class="dk-more">+${items.length - Math.max(0, room - 1)}</div>`;
+      body = items.slice(0, Math.max(0, fits - 1)).join('') + `<div class="dk-more">+${items.length - Math.max(0, fits - 1)}</div>`;
     } else body = items.join('');
     const cls = 'dk-cell' + (d.out ? ' out' : '') + (d.key === today ? ' today' : '') + (loading ? ' dk-skel' : '');
     const dow = side && row === 0 ? `<span class="dk-dow-in">${escapeHtml(dows[col])}</span>` : '';
-    html += `<div class="${cls}" data-date="${d.key}" style="left:${g.x + col * cw}px;top:${g.y + head + row * ch}px;width:${cw}px;height:${ch}px"><div class="dk-box"><div class="dk-num">${dow}${d.day}</div>${body}</div></div>`;
+    let inner;
+    if(!taken.size) inner = `<div class="dk-box"><div class="dk-num">${dow}${d.day}</div>${body}</div>`;
+    else if(block) inner = `<div class="dk-box"></div><div class="dk-in" style="left:${block.c0 * sw + 3}px;top:${block.r0 * sh + 3}px;width:${block.w * sw - 6}px;height:${block.h * sh - 6}px"><div class="dk-num">${dow}${d.day}</div>${body}</div>`;
+    // Every slot taken: the number keeps its corner, the count sits in the
+    // strip under the icons' names.
+    else inner = `<div class="dk-box"><div class="dk-num">${dow}${d.day}</div>${!loading && items.length ? `<div class="dk-more dk-corner">+${items.length}</div>` : ''}</div>`;
+    html += `<div class="${cls}" data-date="${d.key}" style="left:${left}px;top:${top}px;width:${cw}px;height:${ch}px">${inner}</div>`;
   });
   // Centred right below the month (his ask, 15 Dec: "the sign in should
   // probably be centered right below the calendar"), kept on screen when the
   // month reaches the bottom.
-  if(!signed){
+  if(!signed && !(DESK_TOOLS && deskSignInHidden)){
     const below = g.y + head + cal.weeks * ch + 14, mid = g.x + cw * 7 / 2;
-    // Windows has a taskbar where the Mac has the menu bar.
-    const key = window.trackerDesk && window.trackerDesk.platform === 'windows' ? 'deskSignInWin' : 'deskSignIn';
-    html += `<div class="dk-signin" style="left:${mid}px;top:min(${below}px, calc(100vh - 76px))">${escapeHtml(t(key))}</div>`;
+    const pos = `left:${mid}px;top:min(${below}px, calc(100vh - 76px))`;
+    if(DESK_TOOLS){
+      // A button now (his ask, 17 Dec: click it to sign in, ✕ to put it away).
+      html += `<div class="dk-signin dk-live${deskHoverId === 'signin' ? ' hover' : ''}" data-spot-group="signin" data-spot="signin" data-label="${escapeHtml(t('deskSignInGo'))}" style="${pos}"><div class="dk-si-in">${escapeHtml(t('deskSignInGo'))}${svgIcon(ICON_PATHS.chevR, 14)}<span class="dk-si-x${deskHoverId === 'signinClose' ? ' hover' : ''}" data-spot="signinClose" data-label="${escapeHtml(t('deskSignInHide'))}">\u2715</span></div></div>`;
+    } else {
+      // An older Desk cannot take the click: the words say where to sign in.
+      // Windows has a taskbar where the Mac has the menu bar.
+      const key = window.trackerDesk && window.trackerDesk.platform === 'windows' ? 'deskSignInWin' : 'deskSignIn';
+      html += `<div class="dk-signin" style="${pos}">${escapeHtml(t(key))}</div>`;
+    }
   }
   root.innerHTML = html;
   deskSendState();
   deskWidgetsSoon();
+  deskSpotsPost();
+}
+// The buttons beside the month: Desk's settings, the widgets, a new note.
+function deskToolsHtml(cls, style){
+  const b = (id, icon, key)=> `<div class="dk-tool${deskHoverId === id ? ' hover' : ''}" data-spot="${id}" data-label="${escapeHtml(t(key))}"><div class="dk-tool-in">${svgIcon(ICON_PATHS[icon], 15)}</div><div class="dk-tip">${escapeHtml(t(key))}</div></div>`;
+  return `<div class="dk-tools${cls}" data-spot-group="tools"${style ? ` style="${style}"` : ''}>${b('settings', 'gear', 'deskToolSettings')}${b('widgets', 'widgets', 'deskToolWidgets')}${b('note', 'stickyAdd', 'deskToolNote')}</div>`;
+}
+// Where the clickable parts are, for the app's click windows:
+// {groups: [{id, l, t, w, h, regions: [{id, label, l, t, w, h}]}]} in the
+// window's points, nothing while the calendar is switched off. Sent only
+// when it changes.
+var deskSpotsSent = '';
+function deskSpotsPost(){
+  if(!DESK_TOOLS || DESK_VIEW !== 'calendar') return;
+  const groups = [];
+  const box = el=>{ const r = el.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
+  if(!document.documentElement.classList.contains('desk-off')){
+    document.querySelectorAll('#deskCal [data-spot-group]').forEach(el=>{
+      const g = Object.assign({ id: el.dataset.spotGroup }, box(el));
+      if(!g.w || !g.h) return;
+      // Outer first: the app takes the last region under the pointer.
+      const parts = (el.dataset.spot ? [el] : []).concat(Array.from(el.querySelectorAll('[data-spot]')));
+      g.regions = parts.map(p=> Object.assign({ id: p.dataset.spot, label: p.dataset.label || '' }, box(p)));
+      groups.push(g);
+    });
+  }
+  const key = JSON.stringify(groups);
+  if(key === deskSpotsSent) return;
+  deskSpotsSent = key;
+  deskPost('spots', { groups });
+}
+// The pointer over a clickable part (id, or '' when it leaves), pressed or not.
+var deskHoverId = '';
+function deskSpotHover(id, press){
+  deskHoverId = id || '';
+  document.querySelectorAll('#deskCal [data-spot]').forEach(el=>{
+    el.classList.toggle('hover', el.dataset.spot === deskHoverId);
+    el.classList.toggle('press', !!press && el.dataset.spot === deskHoverId);
+  });
+  return true;
+}
+// The ✕ on the sign-in box was pressed (the app remembers it on this computer).
+var deskSignInHidden = /[?&]nosignin=1(&|$)/.test(location.search);
+function deskSetSignInHidden(on){
+  deskSignInHidden = !!on;
+  deskRender();
+  return true;
 }
 function deskDataReady(){
   if(guestMode) return true;
@@ -56451,7 +56604,7 @@ function deskDateAt(x, y){
   return null;
 }
 function deskDatesAt(points){
-  return (Array.isArray(points) ? points : []).map(p=> ({ name: p.name, date: deskDateAt(p.x, p.y) }));
+  return (Array.isArray(points) ? points : []).map(p=> ({ name: p.name, date: deskDateAt(p.x, p.y), x: p.x, y: p.y }));
 }
 // Every date's rectangle in the window, for the app's icon snapping.
 function deskCells(){
@@ -56705,7 +56858,8 @@ window.trackerDeskShell = Object.freeze({ receive: (m)=>{
   if(!m || typeof m !== 'object') return;
   if(m.type === 'grid') deskSetGrid(m.data);
   else if(m.type === 'files') deskSetFiles(m.data);
-  else if(m.type === 'shown') document.documentElement.classList.toggle('desk-off', !(m.data && m.data.on));
+  else if(m.type === 'shown'){ document.documentElement.classList.toggle('desk-off', !(m.data && m.data.on)); deskSpotsPost(); }
+  else if(m.type === 'signinHidden') deskSetSignInHidden(m.data && m.data.hidden);
 }});
 if(DESK_VIEW === 'calendar'){
   // A new day (the Mac stays on overnight) and a new month redraw the grid.
@@ -56713,6 +56867,9 @@ if(DESK_VIEW === 'calendar'){
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=> deskRender()); } catch(e){}
   document.addEventListener('DOMContentLoaded', ()=> deskRender());
   setTimeout(deskRender, 0);
+  // The month's name takes its real width once the font is in: the buttons after it move.
+  try { document.fonts.ready.then(()=> deskSpotsPost()); } catch(e){}
+  addEventListener('resize', ()=> setTimeout(deskSpotsPost, 50));
 }
 if(IN_DESK && DESK_VIEW !== 'calendar'){
   // The sign-in window: the app reloads the desktop calendar when this changes.

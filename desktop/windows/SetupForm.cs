@@ -4,7 +4,7 @@ namespace Desk;
 
 /// The first-run window, as the Mac's SetupPanel: sign in, and the switches
 /// with the recommended ones on. Shown once, the first time Desk opens;
-/// "Setup..." in the tray menu brings it back. Continue (Enter) applies the
+/// "Settings..." in the tray menu brings it back. Continue (Enter) applies the
 /// switches; closing keeps the settings as they are. Windows asks for no
 /// permission here, so nothing waits on one.
 internal sealed class SetupForm : Form
@@ -24,7 +24,7 @@ internal sealed class SetupForm : Form
     {
         if (open != null) { open.SetSignedIn(isSignedIn); open.Activate(); return; }
         var c = first ? new Choice(true, true, true, true) : new Choice(Prefs.CalendarOn, Prefs.NotesOn, Prefs.FilesOn, LoginItem.IsOn);
-        open = new SetupForm(c, onSignIn, onContinue);
+        open = new SetupForm(c, first, onSignIn, onContinue);
         open.SetSignedIn(isSignedIn);
         open.ClearDesktop();
         open.Location = new Point(-32000, -32000);
@@ -74,10 +74,14 @@ internal sealed class SetupForm : Form
         Location = new Point(x, y);
     }
 
-    SetupForm(Choice c, Action onSignIn, Action<Choice> onContinue)
+    /// The first run says "Set up Desk" and Continue; later (the tray's
+    /// Settings..., the calendar's cog) the same switches are Desk's settings.
+    static string Title(bool first) => first ? L("Set up Desk") : L("Desk settings");
+
+    SetupForm(Choice c, bool first, Action onSignIn, Action<Choice> onContinue)
     {
         this.onContinue = onContinue;
-        Text = L("Set up Desk");
+        Text = Title(first);
         Icon = DeskApp.AppIcon;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -89,7 +93,7 @@ internal sealed class SetupForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
 
         var stack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Padding = new Padding(20, 16, 20, 16) };
-        stack.Controls.Add(new Label { Text = L("Set up Desk"), AutoSize = true, Font = new Font(Font.FontFamily, 14f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 10) });
+        stack.Controls.Add(new Label { Text = Title(first), AutoSize = true, Font = new Font(Font.FontFamily, 14f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 10) });
         var account = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 12) };
         signIn.Click += (_, _) => onSignIn();
         account.Controls.Add(signIn);
@@ -101,7 +105,7 @@ internal sealed class SetupForm : Form
         files = Row(stack, L("Snap files to dates"), L("A file dropped on a date moves into it."), c.Files);
         login = Row(stack, L("Open at login"), L("Desk starts when you sign in to Windows."), c.Login);
 
-        var cont = new Button { Text = L("Continue"), AutoSize = true, Padding = new Padding(14, 3, 14, 3), Anchor = AnchorStyles.Right,
+        var cont = new Button { Text = first ? L("Continue") : L("Save"), AutoSize = true, Padding = new Padding(14, 3, 14, 3), Anchor = AnchorStyles.Right,
             BackColor = Color.FromArgb(0x2E, 0x7D, 0x32), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
         cont.FlatAppearance.BorderSize = 0;
         cont.Click += (_, _) => Continue();
@@ -152,7 +156,7 @@ internal sealed class SetupForm : Form
     /// --selftest: made and thrown away.
     public static void SelfTest()
     {
-        using var f = new SetupForm(new Choice(true, true, true, true), () => { }, _ => { });
+        using var f = new SetupForm(new Choice(true, true, true, true), true, () => { }, _ => { });
         _ = f.Handle;
     }
 }

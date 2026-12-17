@@ -9,7 +9,8 @@ import WebKit
 /// nothing on the page that asks IN_APP changes on a Mac.
 enum Bridge {
     static let handlerName = "desk"
-    static let version = 1
+    /// 2: the calendar page's buttons and sign-in box take clicks (DeskSpots).
+    static let version = 2
     static var source: String {
         """
         (function () {

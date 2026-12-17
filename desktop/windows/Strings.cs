@@ -42,6 +42,9 @@ internal static class Strings
     {
         ["ko"] = new()
         {
+            ["Desk settings"] = "Desk 설정",
+            ["Settings..."] = "설정...",
+            ["On the desktop"] = "바탕화면",
             ["Hide everything"] = "모두 숨기기",
             ["Show everything"] = "모두 보이기",
             ["Everything is hidden"] = "모두 숨겨져 있어요",
@@ -146,6 +149,9 @@ internal static class Strings
         },
         ["ja"] = new()
         {
+            ["Desk settings"] = "Desk の設定",
+            ["Settings..."] = "設定...",
+            ["On the desktop"] = "デスクトップ",
             ["Hide everything"] = "すべて隠す",
             ["Show everything"] = "すべて表示",
             ["Everything is hidden"] = "すべて隠れています",
@@ -250,6 +256,9 @@ internal static class Strings
         },
         ["vi"] = new()
         {
+            ["Desk settings"] = "Cài đặt Desk",
+            ["Settings..."] = "Cài đặt...",
+            ["On the desktop"] = "Trên màn hình nền",
             ["Hide everything"] = "Ẩn tất cả",
             ["Show everything"] = "Hiện tất cả",
             ["Everything is hidden"] = "Mọi thứ đang được ẩn",
@@ -354,6 +363,9 @@ internal static class Strings
         },
         ["zh-Hans"] = new()
         {
+            ["Desk settings"] = "Desk 设置",
+            ["Settings..."] = "设置...",
+            ["On the desktop"] = "桌面",
             ["Hide everything"] = "全部隐藏",
             ["Show everything"] = "全部显示",
             ["Everything is hidden"] = "已全部隐藏",
@@ -458,6 +470,9 @@ internal static class Strings
         },
         ["zh-Hant"] = new()
         {
+            ["Desk settings"] = "Desk 設定",
+            ["Settings..."] = "設定...",
+            ["On the desktop"] = "桌面",
             ["Hide everything"] = "全部隱藏",
             ["Show everything"] = "全部顯示",
             ["Everything is hidden"] = "已全部隱藏",
@@ -562,6 +577,9 @@ internal static class Strings
         },
         ["fr"] = new()
         {
+            ["Desk settings"] = "Réglages de Desk",
+            ["Settings..."] = "Réglages...",
+            ["On the desktop"] = "Sur le bureau",
             ["Hide everything"] = "Tout masquer",
             ["Show everything"] = "Tout afficher",
             ["Everything is hidden"] = "Tout est masqué",
@@ -666,6 +684,9 @@ internal static class Strings
         },
         ["de"] = new()
         {
+            ["Desk settings"] = "Desk-Einstellungen",
+            ["Settings..."] = "Einstellungen ...",
+            ["On the desktop"] = "Auf dem Desktop",
             ["Hide everything"] = "Alles ausblenden",
             ["Show everything"] = "Alles einblenden",
             ["Everything is hidden"] = "Alles ist ausgeblendet",
@@ -770,6 +791,9 @@ internal static class Strings
         },
         ["es"] = new()
         {
+            ["Desk settings"] = "Ajustes de Desk",
+            ["Settings..."] = "Ajustes...",
+            ["On the desktop"] = "En el escritorio",
             ["Hide everything"] = "Ocultar todo",
             ["Show everything"] = "Mostrar todo",
             ["Everything is hidden"] = "Todo está oculto",
@@ -874,6 +898,9 @@ internal static class Strings
         },
         ["id"] = new()
         {
+            ["Desk settings"] = "Pengaturan Desk",
+            ["Settings..."] = "Pengaturan...",
+            ["On the desktop"] = "Di desktop",
             ["Hide everything"] = "Sembunyikan semua",
             ["Show everything"] = "Tampilkan semua",
             ["Everything is hidden"] = "Semua sedang disembunyikan",
@@ -978,6 +1005,9 @@ internal static class Strings
         },
         ["ms"] = new()
         {
+            ["Desk settings"] = "Tetapan Desk",
+            ["Settings..."] = "Tetapan...",
+            ["On the desktop"] = "Di desktop",
             ["Hide everything"] = "Sembunyikan semua",
             ["Show everything"] = "Tunjukkan semua",
             ["Everything is hidden"] = "Semua sedang disembunyikan",
