@@ -94,11 +94,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // (his first try, 15 Dec: "it should actually display something").
         // A short bubble under its menu bar icon says it is running.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.showRunning() }
-        // Open at login: the move to /Applications is offered first (once);
-        // then the setup window, once, on the first open.
+        // Open at login: the move to /Applications is offered first (once).
+        // Before setup the bubble says "Set it up now!" with a Set up button
+        // (his ask, 17 Dec); setup opens from there, or by itself when the
+        // bubble cannot show (no menu bar icon on screen).
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             if LoginItem.launch() { return }
-            if !Prefs.setupDone { self?.showSetup(first: true) }
+            if !Prefs.setupDone, let self, !self.bubbleShowing { self.showSetup(first: true) }
         }
     }
 
@@ -144,15 +146,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private var runningBubble: NSPopover?
+    private var bubbleShowing: Bool { runningBubble?.isShown == true }
     private func showRunning() {
         guard let button = status.button, button.window != nil else { return }
         runningBubble?.close()
-        let label = NSTextField(labelWithString: L("Desk is running"))
+        let setUp = !Prefs.setupDone && !SetupPanel.isOpen
+        let label = NSTextField(labelWithString: setUp ? L("Set it up now!") : L("Desk is running"))
         label.font = .systemFont(ofSize: 13, weight: .medium)
         label.sizeToFit()
-        let v = NSView(frame: NSRect(x: 0, y: 0, width: ceil(label.frame.width) + 28, height: 36))
-        label.setFrameOrigin(NSPoint(x: 14, y: floor((36 - label.frame.height) / 2)))
+        var width = ceil(label.frame.width) + 28
+        var action: NSButton?
+        if setUp {
+            let b = NSButton(title: L("Set up"), target: self, action: #selector(bubbleSetUp))
+            b.bezelStyle = .rounded
+            b.bezelColor = .systemGreen
+            b.keyEquivalent = "\r"
+            b.sizeToFit()
+            action = b
+            width += ceil(b.frame.width) + 10
+        }
+        let h: CGFloat = setUp ? 44 : 36
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: width, height: h))
+        label.setFrameOrigin(NSPoint(x: 14, y: floor((h - label.frame.height) / 2)))
         v.addSubview(label)
+        if let b = action {
+            b.setFrameOrigin(NSPoint(x: width - 14 - b.frame.width, y: floor((h - b.frame.height) / 2)))
+            v.addSubview(b)
+        }
         let vc = NSViewController()
         vc.view = v
         let bubble = NSPopover()
@@ -160,10 +180,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         bubble.behavior = .transient
         bubble.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         runningBubble = bubble
+        // The Set up bubble stays until it is pressed or clicked away.
+        if setUp { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self, weak bubble] in
             bubble?.close()
             if let self, self.runningBubble === bubble { self.runningBubble = nil }
         }
+    }
+
+    @objc private func bubbleSetUp() {
+        runningBubble?.close()
+        runningBubble = nil
+        showSetup(first: !Prefs.setupDone)
     }
 
     private func snapshot(to dir: String) {

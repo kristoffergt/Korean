@@ -133,12 +133,20 @@ internal sealed class DeskApp : ApplicationContext
         {
             t.Dispose();
             ShowRunning();
-            if (!Prefs.SetupDone) ShowSetup(true);
         };
         t.Start();
     }
 
-    public void ShowRunning() => tray.ShowBalloonTip(4000, "Desk", L("Desk is running"), ToolTipIcon.None);
+    /// Before setup: "Set it up now!" with a Set up button above the tray
+    /// (his ask, 17 Dec), staying 30 seconds; the tray menu's Setup... is
+    /// there after. Once set up: the old "Desk is running" bubble.
+    public void ShowRunning()
+    {
+        if (!Prefs.SetupDone && !SetupForm.IsOpen)
+            Toast.Show(L("Set it up now!"), L("Set up"), () => ShowSetup(true), corner: true, ms: 30000);
+        else
+            tray.ShowBalloonTip(4000, "Desk", L("Desk is running"), ToolTipIcon.None);
+    }
 
     void BuildMenu()
     {

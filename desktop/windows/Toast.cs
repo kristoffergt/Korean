@@ -43,15 +43,22 @@ internal sealed class Toast : Form
         }
     }
 
-    public static void Show(string message, string actionTitle, Action onAction)
+    public static void Show(string message, string actionTitle, Action onAction) => Show(message, actionTitle, onAction, false, 5000);
+
+    /// corner: above the tray at the bottom right (the Set up message);
+    /// ms: how long it stays.
+    public static void Show(string message, string actionTitle, Action onAction, bool corner, int ms)
     {
         Dismiss();
         var t = new Toast(message, actionTitle, onAction);
         current = t;
+        t.timer.Interval = ms;
         t.Location = new Point(-32000, -32000);
         t.Show();
         var area = Screen.PrimaryScreen!.WorkingArea;
-        t.Location = new Point(area.Left + (area.Width - t.Width) / 2, area.Bottom - t.Height - 40);
+        t.Location = corner
+            ? new Point(area.Right - t.Width - 16, area.Bottom - t.Height - 16)
+            : new Point(area.Left + (area.Width - t.Width) / 2, area.Bottom - t.Height - 40);
         t.timer.Start();
     }
 

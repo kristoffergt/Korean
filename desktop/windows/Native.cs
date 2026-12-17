@@ -122,6 +122,17 @@ internal static class Native
     public static extern IntPtr GetModuleHandle(string? name);
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindowAsync(IntPtr hWnd, int cmd);
+    public const int SW_MINIMIZE = 6, SW_RESTORE = 9;
+    public const long WS_MINIMIZEBOX = 0x00020000L;
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern uint RegisterWindowMessage(string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

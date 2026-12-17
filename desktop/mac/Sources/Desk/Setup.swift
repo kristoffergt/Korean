@@ -34,10 +34,40 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         let p = SetupPanel(choice: choice, onSignIn: onSignIn, onContinue: onContinue)
         open = p
         p.setSignedIn(signedIn)
-        p.panel.center()
+        p.clearDesktop()
+        p.placeBesideDesktop()
         NSApp.activate()
         p.panel.makeKeyAndOrderFront(nil)
         Log.write("setup: shown (\(first ? "first run" : "from the menu"))")
+    }
+
+    /// The other apps' windows go while setup is open, so the whole desktop
+    /// shows behind it (his ask, 17 Dec: "it shows the whole home screen").
+    /// Each app hidden here is shown again when the window closes; an app
+    /// that was already hidden stays hidden.
+    private var hiddenApps: [NSRunningApplication] = []
+    private func clearDesktop() {
+        let me = ProcessInfo.processInfo.processIdentifier
+        hiddenApps = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && !$0.isHidden && $0.processIdentifier != me && !$0.isTerminated
+        }
+        for app in hiddenApps { app.hide() }
+        Log.write("setup: hid \(hiddenApps.count) apps to show the desktop")
+    }
+    private func restoreApps() {
+        for app in hiddenApps where !app.isTerminated { app.unhide() }
+        hiddenApps = []
+    }
+
+    /// Off to the left of the screen, so the calendar and the icons (which
+    /// Finder lines up from the right) stay in view while the switches change.
+    private func placeBesideDesktop() {
+        guard let screen = NSScreen.main else { panel.center(); return }
+        let area = screen.visibleFrame
+        let size = panel.frame.size
+        let x = area.minX + min(64, max(16, (area.width - size.width) / 2))
+        let y = area.minY + (area.height - size.height) / 2
+        panel.setFrameOrigin(NSPoint(x: x, y: max(area.minY, y)))
     }
 
     /// The page said who is signed in: the button becomes "Signed in".
@@ -144,6 +174,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         if !Prefs.setupDone { Prefs.setupDone = true; Log.write("setup: closed, settings kept") }
+        restoreApps()
         if SetupPanel.open === self { SetupPanel.open = nil }
     }
 }

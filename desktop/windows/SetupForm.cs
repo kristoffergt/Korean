@@ -26,12 +26,53 @@ internal sealed class SetupForm : Form
         var c = first ? new Choice(true, true, true, true) : new Choice(Prefs.CalendarOn, Prefs.NotesOn, Prefs.FilesOn, LoginItem.IsOn);
         open = new SetupForm(c, onSignIn, onContinue);
         open.SetSignedIn(isSignedIn);
+        open.ClearDesktop();
+        open.Location = new Point(-32000, -32000);
         open.Show();
+        open.PlaceBesideDesktop();
         open.Activate();
         Log.Write($"setup: shown ({(first ? "first run" : "from the menu")})");
     }
 
     public static void SignedInChanged(bool s) => open?.SetSignedIn(s);
+
+    /// Other programs' windows are minimized while setup is open, so the
+    /// whole desktop shows behind it (his ask, 17 Dec); each one minimized
+    /// here comes back when the window closes. Desk's own windows stay.
+    readonly List<IntPtr> minimized = new();
+    void ClearDesktop()
+    {
+        uint me = (uint)Environment.ProcessId;
+        Native.EnumWindows((h, _) =>
+        {
+            if (!Native.IsWindowVisible(h) || Native.IsIconic(h)) return true;
+            Native.GetWindowThreadProcessId(h, out var pid);
+            if (pid == me) return true;
+            if ((Native.Style(h, Native.GWL_STYLE) & Native.WS_MINIMIZEBOX) == 0) return true;
+            if ((Native.Style(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOOLWINDOW) != 0) return true;
+            minimized.Add(h);
+            return true;
+        }, IntPtr.Zero);
+        foreach (var h in minimized) Native.ShowWindowAsync(h, Native.SW_MINIMIZE);
+        Log.Write($"setup: minimized {minimized.Count} windows to show the desktop");
+    }
+
+    void RestoreWindows()
+    {
+        foreach (var h in minimized)
+            if (Native.IsWindow(h) && Native.IsIconic(h)) Native.ShowWindowAsync(h, Native.SW_RESTORE);
+        minimized.Clear();
+    }
+
+    /// Off to the right of the screen, so the calendar and the icons (which
+    /// Windows lines up from the left) stay in view while the boxes change.
+    void PlaceBesideDesktop()
+    {
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        int x = area.Right - Width - Math.Min(64, Math.Max(16, (area.Width - Width) / 2));
+        int y = area.Top + Math.Max(0, (area.Height - Height) / 2);
+        Location = new Point(x, y);
+    }
 
     SetupForm(Choice c, Action onSignIn, Action<Choice> onContinue)
     {
@@ -41,7 +82,7 @@ internal sealed class SetupForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = FormStartPosition.Manual;
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Font = SystemFonts.MessageBoxFont ?? Font;
@@ -103,6 +144,7 @@ internal sealed class SetupForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         if (!continued && !Prefs.SetupDone) { Prefs.SetupDone = true; Log.Write("setup: closed, settings kept"); }
+        RestoreWindows();
         if (open == this) open = null;
         base.OnFormClosed(e);
     }
