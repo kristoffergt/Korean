@@ -33010,6 +33010,36 @@ function refreshSlugPreview(input, base){
 }
 let fileLinksByUrl = {};  // storage url -> slug
 function shortLinkUrl(slug){ return location.origin + SHORT_LINK_PATH + slug; }
+// A PAGE OF THIS SITE IN A NEW TAB KEEPS ITS OPENER (17 Dec, his "any other
+// places where this might be an issue?" after the Mac download). The installed
+// web app asks Chrome for this site's links (manifest handle_links "preferred",
+// launch_handler navigate-existing), so a new tab on kristoffergt.com with no
+// opener went to the app window and replaced what it showed (the resume page,
+// a syllabus short link, a trip link in chat). A tab that keeps its opener is
+// an auxiliary window, which Chrome does not hand to the app. One rule for every
+// link, including the ones people write in chat and notes. The app document
+// itself (/ and /index.html, the ?go= links) still goes to the app, and a
+// `download` link saves in place.
+function sameSitePageUrl(href){
+  try{
+    const u = new URL(href, location.href);
+    if(u.origin !== location.origin) return null;
+    if(u.pathname === '/' || u.pathname === '/index.html') return null;
+    return u;
+  }catch(e){ return null; }
+}
+function openInNewTab(href){
+  if(sameSitePageUrl(href)) window.open(href, '_blank');
+  else window.open(href, '_blank', 'noopener');
+}
+document.addEventListener('click', (e)=>{
+  const a = e.target && e.target.closest ? e.target.closest('a[href][target]') : null;
+  if(!a || a.hasAttribute('download') || /^_(self|top|parent)$/i.test(a.target)) return;
+  if(!sameSitePageUrl(a.getAttribute('href'))) return;
+  const rel = (a.getAttribute('rel') || '').split(/\s+/).filter(w => w && w !== 'noopener' && w !== 'noreferrer');
+  if(!rel.includes('opener')) rel.push('opener');
+  a.setAttribute('rel', rel.join(' '));
+}, true);
 function shortLinkForUrl(url){ return url ? (fileLinksByUrl[url] || null) : null; }
 function slugify(text, fallback){
   const s = (text || '').toString().toLowerCase()
@@ -78182,7 +78212,7 @@ function enableNoteLinks(quill){
   const follow = raw=>{
     const href = NoteLink.sanitize(raw || '');
     if(!href || href === NoteLink.SANITIZED_URL) return false;
-    window.open(href, '_blank', 'noopener');
+    openInNewTab(href);
     return true;
   };
   // Shift-click would otherwise EXTEND the selection to the link on its way to
