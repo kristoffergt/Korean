@@ -181,6 +181,8 @@ Deno.serve(async (req) => {
   }
   if ((!subs || subs.length === 0) && devices.length === 0) return json({ skipped: "no devices" });
 
+  // An announcement (type 'announcement') has no wording of its own on the
+  // phone: its title and body here ARE the text (sw.js and apns.ts show them).
   const payload = {
     id: n.id, type: n.type, params: n.params ?? null,
     title: n.title, body: cutToBytes(n.body, MAX_BODY_BYTES),

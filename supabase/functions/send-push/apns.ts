@@ -92,6 +92,8 @@ export interface PushRow { id?: number; type: string; title?: string | null; bod
 export function pushText(n: PushRow, s: Record<string, string>, lang: string, tz: string | null): { title: string; body: string } {
   const p = n.params || {};
   if (n.type === "push_test") return { title: s.testTitle || "Push notifications are on", body: s.testBody || "" };
+  // An announcement from the admin: its own title and message, as written.
+  if (n.type === "announcement") return { title: n.title || "kristoffergt", body: n.body || "" };
   if (n.type === "system" && p.key === "site_pin_required" && s.pinTitle) return { title: s.pinTitle, body: s.pinBody || "" };
   if (n.type === "reminder" && p.event_title && s.reminderTitleTpl) {
     return { title: s.reminderTitleTpl.replace("{title}", p.event_title), body: p.date ? pushDate(p.date, lang) : (n.body || "") };
