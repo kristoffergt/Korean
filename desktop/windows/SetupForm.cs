@@ -33,6 +33,16 @@ internal sealed class SetupForm : Form
     /// puts back what was there.
     public static Action<bool, bool>? OnPreview;
     public static Action? OnRevert;
+    /// The calendar's look while it changes (layout tiles, opacity, appearance).
+    public static Action<Prefs.Look>? OnLook;
+    /// The look on screen while the window is open (a page reload keeps it).
+    public static Prefs.Look? PreviewLook => open?.look;
+    Prefs.Look look = Prefs.CalendarLook;
+    static readonly string[] Layouts = { "glass", "lines", "minimal" };
+    static readonly string[] Themes = { "auto", "light", "dark" };
+    readonly List<Button> tiles = new();
+    readonly List<RadioButton> themeButtons = new();
+    TrackBar? opacity;
     /// Recording a shortcut: Desk's own keys pause (true) and come back (false).
     public static Action<bool>? OnRecording;
     /// Whether a combination is free for the Show desktop shortcut.
@@ -117,6 +127,8 @@ internal sealed class SetupForm : Form
             keyNote.Visible = false;
         };
 
+        LookSection(stack);
+
         var cont = new Button { Text = first ? L("Continue") : L("Save"), AutoSize = true, Padding = new Padding(14, 3, 14, 3), Anchor = AnchorStyles.Right,
             BackColor = Color.FromArgb(0x2E, 0x7D, 0x32), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
         cont.FlatAppearance.BorderSize = 0;
@@ -129,6 +141,93 @@ internal sealed class SetupForm : Form
         stack.Controls.Add(buttons);
         Controls.Add(stack);
         AcceptButton = cont;
+    }
+
+    /// "Calendar look" (his picks, 19 Dec): three drawn tiles for the layout,
+    /// the opacity slider, Automatic | Light | Dark. Each change shows on the
+    /// desktop at once (OnLook); Save keeps it, closing puts it back.
+    void LookSection(FlowLayoutPanel stack)
+    {
+        stack.Controls.Add(new Label { Text = L("Calendar look"), AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 12, 0, 6) });
+        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 8) };
+        var names = new[] { L("Glass boxes"), L("Thin lines"), L("Minimal") };
+        for (int i = 0; i < 3; i++)
+        {
+            int idx = i;
+            var b = new Button
+            {
+                Text = names[i], Image = TileImage(Layouts[i]), TextImageRelation = TextImageRelation.ImageAboveText,
+                Size = new Size(118, 106), Margin = new Padding(0, 0, 13, 0), FlatStyle = FlatStyle.Flat, AccessibleName = names[i],
+            };
+            b.Click += (_, _) => { look = look with { Layout = Layouts[idx] }; SyncTiles(); OnLook?.Invoke(look); };
+            tiles.Add(b);
+            row.Controls.Add(b);
+        }
+        stack.Controls.Add(row);
+        SyncTiles();
+
+        var orow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
+        orow.Controls.Add(new Label { Text = L("Opacity"), AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 8, 12, 0) });
+        opacity = new TrackBar { Minimum = 5, Maximum = 100, TickStyle = TickStyle.None, Width = 260, Value = (int)Math.Round(look.Opacity * 100), AccessibleName = L("Opacity") };
+        opacity.ValueChanged += (_, _) => { look = look with { Opacity = opacity.Value / 100.0 }; OnLook?.Invoke(look); };
+        orow.Controls.Add(opacity);
+        stack.Controls.Add(orow);
+
+        var trow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
+        trow.Controls.Add(new Label { Text = L("Appearance"), AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 6, 12, 0) });
+        var tnames = new[] { L("Automatic"), L("Light"), L("Dark") };
+        for (int i = 0; i < 3; i++)
+        {
+            int idx = i;
+            var r = new RadioButton { Text = tnames[i], Appearance = Appearance.Button, AutoSize = true, Checked = look.Theme == Themes[i], Padding = new Padding(8, 1, 8, 1), Margin = new Padding(0, 0, 4, 0) };
+            r.CheckedChanged += (_, _) => { if (!r.Checked) return; look = look with { Theme = Themes[idx] }; OnLook?.Invoke(look); };
+            themeButtons.Add(r);
+            trow.Controls.Add(r);
+        }
+        stack.Controls.Add(trow);
+    }
+
+    void SyncTiles()
+    {
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            bool on = look.Layout == Layouts[i];
+            tiles[i].FlatAppearance.BorderSize = on ? 2 : 1;
+            tiles[i].FlatAppearance.BorderColor = on ? SystemColors.Highlight : SystemColors.ControlDark;
+            tiles[i].BackColor = on ? Color.FromArgb(24, SystemColors.Highlight) : SystemColors.Control;
+            tiles[i].Font = new Font(Font, on ? FontStyle.Bold : FontStyle.Regular);
+        }
+    }
+
+    /// A small month over a wallpaper, drawn in the layout's own way.
+    static Bitmap TileImage(string layout)
+    {
+        var bmp = new Bitmap(96, 56);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using (var bg = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 96, 56), Color.FromArgb(92, 140, 158), Color.FromArgb(140, 120, 158), 35f))
+            g.FillRectangle(bg, 0, 0, 96, 56);
+        const int cols = 4, rows = 3; const float pad = 6;
+        float cw = (96 - pad * 2) / cols, ch = (56 - pad * 2) / rows;
+        var ink = Color.FromArgb(217, 30, 30, 30);
+        using var glass = new SolidBrush(Color.FromArgb(158, 255, 255, 255));
+        using var num = new SolidBrush(layout == "minimal" ? Color.White : ink);
+        using var item = new SolidBrush(layout == "minimal" ? Color.FromArgb(217, 255, 255, 255) : Color.FromArgb(140, 30, 30, 30));
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++)
+            {
+                float x = pad + c * cw, y = pad + r * ch;
+                if (layout == "glass") g.FillRectangle(glass, x + 1.2f, y + 1.2f, cw - 2.4f, ch - 2.4f);
+                g.FillRectangle(num, x + 3.5f, y + 3, 4, 2.6f);
+                if ((r * cols + c) % 3 == 1) g.FillRectangle(item, x + 3.5f, y + 8, cw - 8, 2);
+            }
+        if (layout == "lines")
+        {
+            using var pen = new Pen(Color.FromArgb(217, 255, 255, 255), 0.8f);
+            for (int c = 0; c <= cols; c++) g.DrawLine(pen, pad + c * cw, pad, pad + c * cw, 56 - pad);
+            for (int r = 0; r <= rows; r++) g.DrawLine(pen, pad, pad + r * ch, 96 - pad, pad + r * ch);
+        }
+        return bmp;
     }
 
     /// A switch: its name as a check box, a one-line hint under it.
@@ -198,6 +297,7 @@ internal sealed class SetupForm : Form
     {
         continued = true;
         Prefs.SetupDone = true;
+        Prefs.CalendarLook = look;
         StopRecording();
         var c = new Choice(calendar.Checked, notes.Checked, files.Checked, login.Checked) { DesktopKeyOn = desktopKeyOn.Checked, DesktopKey = desktopKey };
         Log.Write($"setup: continue (calendar {c.Calendar}, notes {c.Notes}, snap files {c.Files}, open at login {c.Login}, show desktop key {(c.DesktopKeyOn ? HotKeys.Label(c.DesktopKey) : "off")})");

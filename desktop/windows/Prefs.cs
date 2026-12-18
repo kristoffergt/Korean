@@ -62,6 +62,30 @@ internal static class Prefs
             && (u.Scheme == "https" || u.Scheme == "http") ? u : null;
 
     public static bool CalendarOn { get => Bool("calendarOn", true); set => Set("calendarOn", value); }
+
+    /// The calendar's look (Desk settings, 0.21), as the Mac's Prefs.Look:
+    /// layout glass | lines | minimal, opacity 0.05 to 1 (0.62 = the glass
+    /// boxes as they always were), theme auto | light | dark.
+    public sealed record Look(string Layout, double Opacity, string Theme)
+    {
+        public JsonObject Json() => new() { ["layout"] = Layout, ["opacity"] = Opacity, ["theme"] = Theme };
+    }
+    public static Look CalendarLook
+    {
+        get
+        {
+            string Str(string key, string[] ok, string fallback) =>
+                data[key] is JsonValue v && v.TryGetValue<string>(out var s) && ok.Contains(s) ? s : fallback;
+            double o = data["calOpacity"] is JsonValue dv && dv.TryGetValue<double>(out var d) ? Math.Clamp(d, 0.05, 1) : 0.62;
+            return new Look(Str("calLayout", new[] { "glass", "lines", "minimal" }, "glass"), o, Str("calTheme", new[] { "auto", "light", "dark" }, "auto"));
+        }
+        set
+        {
+            data["calLayout"] = value.Layout;
+            data["calOpacity"] = value.Opacity;
+            Set("calTheme", value.Theme);
+        }
+    }
     /// "Snap files to dates": off until switched on.
     public static bool FilesOn { get => Bool("filesOn", false); set => Set("filesOn", value); }
     public static bool NotesOn { get => Bool("notesOn", true); set => Set("notesOn", value); }

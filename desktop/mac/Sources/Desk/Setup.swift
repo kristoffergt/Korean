@@ -42,7 +42,17 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     /// without Save puts back what was there.
     static var onPreview: ((_ calendar: Bool, _ notes: Bool) -> Void)?
     static var onRevert: (() -> Void)?
+    /// The calendar's look while it changes (layout tiles, opacity, appearance).
+    static var onLook: ((Prefs.Look) -> Void)?
+    /// The look on screen while the window is open (a page reload keeps it).
+    static var previewLook: Prefs.Look? { open?.look }
     private var saved = false
+    private var look = Prefs.look
+    private static let layouts = ["glass", "lines", "minimal"]
+    private static let themes = ["auto", "light", "dark"]
+    private var tiles: [NSButton] = []
+    private let opacitySlider = NSSlider(value: 0.62, minValue: 0.05, maxValue: 1, target: nil, action: nil)
+    private let themeControl = NSSegmentedControl(labels: [L("Automatic"), L("Light"), L("Dark")], trackingMode: .selectOne, target: nil, action: nil)
 
     /// first: the recommended switches; later: what is on now.
     static func show(first: Bool, signedIn: Bool, onSignIn: @escaping () -> Void, onContinue: @escaping (Choice) -> Void) {
@@ -165,11 +175,13 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         cont.bezelColor = .systemGreen
         let buttons = NSStackView(views: [NSView(), cont])
 
-        let stack = NSStackView(views: [heading, account] + rows + [buttons])
+        let lookView = lookSection()
+        let stack = NSStackView(views: [heading, account] + rows + [lookView, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 14
         stack.setCustomSpacing(18, after: account)
+        if let last = rows.last { stack.setCustomSpacing(22, after: last) }
         stack.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
         stack.translatesAutoresizingMaskIntoConstraints = false
         let content = NSView()
@@ -180,11 +192,124 @@ final class SetupPanel: NSObject, NSWindowDelegate {
             stack.topAnchor.constraint(equalTo: content.topAnchor),
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             buttons.widthAnchor.constraint(equalToConstant: 380),
+            lookView.widthAnchor.constraint(equalToConstant: 380),
         ]
         cons += rows.map { $0.widthAnchor.constraint(equalToConstant: 380) }
         NSLayoutConstraint.activate(cons)
         panel.contentView = content
         panel.initialFirstResponder = cont
+    }
+
+    /// "Calendar look" (his picks, 19 Dec): three drawn tiles for the layout,
+    /// the opacity slider, Automatic | Light | Dark. Each change shows on
+    /// the desktop at once (onLook); Save keeps it, closing puts it back.
+    private func lookSection() -> NSView {
+        let title = NSTextField(labelWithString: L("Calendar look"))
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        let names = [L("Glass boxes"), L("Thin lines"), L("Minimal")]
+        tiles = Self.layouts.enumerated().map { i, layout in
+            let b = NSButton(title: names[i], image: Self.tileImage(layout), target: self, action: #selector(tilePressed(_:)))
+            b.tag = i
+            b.imagePosition = .imageAbove
+            b.isBordered = false
+            b.font = .systemFont(ofSize: 11)
+            b.wantsLayer = true
+            b.layer?.cornerRadius = 9
+            b.setAccessibilityLabel(names[i])
+            b.widthAnchor.constraint(equalToConstant: 118).isActive = true
+            b.heightAnchor.constraint(equalToConstant: 106).isActive = true
+            return b
+        }
+        let tileRow = NSStackView(views: tiles)
+        tileRow.spacing = 13
+        tileRow.distribution = .fillEqually
+
+        opacitySlider.target = self
+        opacitySlider.action = #selector(lookChanged)
+        opacitySlider.isContinuous = true
+        opacitySlider.doubleValue = look.opacity
+        opacitySlider.setAccessibilityLabel(L("Opacity"))
+        opacitySlider.widthAnchor.constraint(equalToConstant: 250).isActive = true
+        themeControl.target = self
+        themeControl.action = #selector(lookChanged)
+        themeControl.selectedSegment = Self.themes.firstIndex(of: look.theme) ?? 0
+        themeControl.setAccessibilityLabel(L("Appearance"))
+
+        func line(_ name: String, _ control: NSView) -> NSView {
+            let t = NSTextField(labelWithString: name)
+            t.font = .systemFont(ofSize: 13, weight: .medium)
+            let r = NSStackView(views: [t, NSView(), control])
+            r.alignment = .centerY
+            r.widthAnchor.constraint(equalToConstant: 380).isActive = true
+            return r
+        }
+        let box = NSStackView(views: [title, tileRow, line(L("Opacity"), opacitySlider), line(L("Appearance"), themeControl)])
+        box.orientation = .vertical
+        box.alignment = .leading
+        box.spacing = 10
+        syncTiles()
+        return box
+    }
+
+    private func syncTiles() {
+        let pick = Self.layouts.firstIndex(of: look.layout) ?? 0
+        for (i, b) in tiles.enumerated() {
+            b.layer?.borderWidth = i == pick ? 2 : 1
+            b.layer?.borderColor = (i == pick ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
+            b.layer?.backgroundColor = (i == pick ? NSColor.controlAccentColor.withAlphaComponent(0.1) : NSColor.clear).cgColor
+            b.contentTintColor = i == pick ? .labelColor : .secondaryLabelColor
+        }
+    }
+
+    @objc private func tilePressed(_ b: NSButton) {
+        look.layout = Self.layouts[max(0, min(2, b.tag))]
+        syncTiles()
+        Self.onLook?(look)
+    }
+
+    @objc private func lookChanged() {
+        look.opacity = (opacitySlider.doubleValue * 100).rounded() / 100
+        look.theme = Self.themes[max(0, min(2, themeControl.selectedSegment))]
+        Self.onLook?(look)
+    }
+
+    /// A small month over a wallpaper, drawn in the layout's own way.
+    static func tileImage(_ layout: String) -> NSImage {
+        // 10 points of room above the picture: a button draws its image at its very top.
+        NSImage(size: NSSize(width: 96, height: 66), flipped: true) { _ in
+            let shift = NSAffineTransform()
+            shift.translateX(by: 0, yBy: 10)
+            shift.concat()
+            let r = NSRect(x: 0, y: 0, width: 96, height: 56)
+            let bg = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
+            NSGradient(starting: NSColor(calibratedRed: 0.36, green: 0.55, blue: 0.62, alpha: 1),
+                       ending: NSColor(calibratedRed: 0.55, green: 0.47, blue: 0.62, alpha: 1))?.draw(in: bg, angle: 35)
+            let cols = 4, rows = 3, pad: CGFloat = 6
+            let cw = (r.width - pad * 2) / CGFloat(cols), ch = (r.height - pad * 2) / CGFloat(rows)
+            let ink = NSColor(calibratedWhite: 0.12, alpha: 0.85)
+            for row in 0..<rows { for col in 0..<cols {
+                let cell = NSRect(x: pad + CGFloat(col) * cw, y: pad + CGFloat(row) * ch, width: cw, height: ch)
+                if layout == "glass" {
+                    NSColor(calibratedWhite: 1, alpha: 0.62).setFill()
+                    NSBezierPath(roundedRect: cell.insetBy(dx: 1.2, dy: 1.2), xRadius: 3, yRadius: 3).fill()
+                }
+                (layout == "minimal" ? NSColor.white : ink).setFill()
+                NSBezierPath(roundedRect: NSRect(x: cell.minX + 3.5, y: cell.minY + 3, width: 4, height: 2.6), xRadius: 1, yRadius: 1).fill()
+                if (row * cols + col) % 3 == 1 {
+                    (layout == "minimal" ? NSColor.white.withAlphaComponent(0.85) : ink.withAlphaComponent(0.55)).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: cell.minX + 3.5, y: cell.minY + 8, width: cw - 8, height: 2), xRadius: 1, yRadius: 1).fill()
+                }
+            } }
+            if layout == "lines" {
+                NSColor(calibratedWhite: 1, alpha: 0.85).setStroke()
+                let p = NSBezierPath()
+                p.lineWidth = 0.8
+                for c in 0...cols { let x = pad + CGFloat(c) * cw; p.move(to: NSPoint(x: x, y: pad)); p.line(to: NSPoint(x: x, y: r.height - pad)) }
+                for rr in 0...rows { let y = pad + CGFloat(rr) * ch; p.move(to: NSPoint(x: pad, y: y)); p.line(to: NSPoint(x: r.width - pad, y: y)) }
+                p.stroke()
+            }
+            return true
+        }
     }
 
     /// A switch row: the name, a one-line hint under it, the switch on the right.
@@ -278,6 +403,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
                        login: loginSwitch.state == .on, desktopKeyOn: keySwitch.state == .on, desktopKey: desktopKey)
         Prefs.setupDone = true
         saved = true
+        Prefs.look = look
         Log.write("setup: continue (calendar \(c.calendar), notes \(c.notes), snap files \(c.files), Mac calendars \(c.macCalendars), open at login \(c.login), show desktop key \(c.desktopKeyOn ? HotKeys.label(c.desktopKey) : "off"))")
         panel.close()
         onContinue(c)

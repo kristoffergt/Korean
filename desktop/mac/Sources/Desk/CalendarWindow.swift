@@ -208,6 +208,7 @@ final class CalendarController: NSObject, WKNavigationDelegate {
             send("grid", grid.dict)
             send("shown", ["on": Prefs.calendarShown])
             send("desktopShown", ["on": DesktopReveal.userShown])
+            send("look", SetupPanel.previewLook?.dict ?? Prefs.look.dict)
             signedIn = s
             onState?(s)
         case "notesChanged":

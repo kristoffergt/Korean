@@ -193,3 +193,29 @@ extension Prefs {
         set { d.set(newValue, forKey: "showDesktopKeyTaken") }
     }
 }
+
+/// The calendar's look (Desk settings, 0.21): layout glass | lines | minimal,
+/// opacity 0.05 to 1 (0.62 = the glass boxes as they always were), theme
+/// auto | light | dark. Sent to the page as 'look'.
+extension Prefs {
+    struct Look: Equatable {
+        var layout = "glass"
+        var opacity = 0.62
+        var theme = "auto"
+        var dict: [String: Any] { ["layout": layout, "opacity": opacity, "theme": theme] }
+    }
+    static var look: Look {
+        get {
+            var l = Look()
+            if let s = d.string(forKey: "calLayout"), ["glass", "lines", "minimal"].contains(s) { l.layout = s }
+            if let o = d.object(forKey: "calOpacity") as? Double { l.opacity = min(1, max(0.05, o)) }
+            if let s = d.string(forKey: "calTheme"), ["auto", "light", "dark"].contains(s) { l.theme = s }
+            return l
+        }
+        set {
+            d.set(newValue.layout, forKey: "calLayout")
+            d.set(newValue.opacity, forKey: "calOpacity")
+            d.set(newValue.theme, forKey: "calTheme")
+        }
+    }
+}

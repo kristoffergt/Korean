@@ -102,7 +102,8 @@ internal sealed class DeskApp : ApplicationContext
         spots = new SpotStore(calendar) { Shown = Prefs.CalendarShown, Pressed = SpotPressed };
         bar = new DeskBarForm { Pressed = SpotPressed };
         SetupForm.OnPreview = Preview;
-        SetupForm.OnRevert = () => Preview(Prefs.CalendarOn, Prefs.NotesOn);
+        SetupForm.OnRevert = () => { Preview(Prefs.CalendarOn, Prefs.NotesOn); calendar.Send("look", Prefs.CalendarLook.Json()); };
+        SetupForm.OnLook = look => calendar.Send("look", look.Json());
         SetupForm.OnRecording = rec => { if (rec) hotKeys?.PauseAll(); else hotKeys?.ResumeAll(); };
         SetupForm.IsFree = c => hotKeys?.IsFree(c, ShowDesktopKeyId) ?? true;
         calendar.SpotsArrived += spots.Update;

@@ -75,7 +75,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             self?.bar.setDesktopShown(on)
         }
         SetupPanel.onPreview = { [weak self] cal, notes in self?.preview(calendar: cal, notes: notes) }
-        SetupPanel.onRevert = { [weak self] in self?.preview(calendar: Prefs.calendarOn, notes: Prefs.notesOn) }
+        SetupPanel.onRevert = { [weak self] in
+            self?.preview(calendar: Prefs.calendarOn, notes: Prefs.notesOn)
+            self?.calendar.send("look", Prefs.look.dict)
+        }
+        SetupPanel.onLook = { [weak self] look in self?.calendar.send("look", look.dict) }
         calendar.onSpots = { [weak self] data in self?.spots.update(data) }
         calendar.onLoad = { [weak self] in self?.spots?.clear() }
         calendar.onFrame = { [weak self] in self?.spots?.place() }

@@ -42,6 +42,14 @@ internal static class Strings
     {
         ["ko"] = new()
         {
+            ["Calendar look"] = "달력 모양",
+            ["Glass boxes"] = "유리 상자",
+            ["Thin lines"] = "얇은 선",
+            ["Opacity"] = "불투명도",
+            ["Appearance"] = "화면 모드",
+            ["Automatic"] = "자동",
+            ["Light"] = "라이트",
+            ["Dark"] = "다크",
             ["Desk settings"] = "Desk 설정",
             ["Show desktop"] = "바탕화면 보기",
             ["Show desktop shortcut"] = "바탕화면 보기 단축키",
@@ -184,6 +192,14 @@ internal static class Strings
         },
         ["ja"] = new()
         {
+            ["Calendar look"] = "カレンダーの見た目",
+            ["Glass boxes"] = "ガラスのボックス",
+            ["Thin lines"] = "細い線",
+            ["Opacity"] = "不透明度",
+            ["Appearance"] = "外観",
+            ["Automatic"] = "自動",
+            ["Light"] = "ライト",
+            ["Dark"] = "ダーク",
             ["Desk settings"] = "Desk の設定",
             ["Show desktop"] = "デスクトップを表示",
             ["Show desktop shortcut"] = "デスクトップ表示のショートカット",
@@ -326,6 +342,14 @@ internal static class Strings
         },
         ["vi"] = new()
         {
+            ["Calendar look"] = "Giao diện lịch",
+            ["Glass boxes"] = "Ô kính mờ",
+            ["Thin lines"] = "Đường kẻ mảnh",
+            ["Opacity"] = "Độ đục",
+            ["Appearance"] = "Chế độ hiển thị",
+            ["Automatic"] = "Tự động",
+            ["Light"] = "Sáng",
+            ["Dark"] = "Tối",
             ["Desk settings"] = "Cài đặt Desk",
             ["Show desktop"] = "Hiện màn hình nền",
             ["Show desktop shortcut"] = "Phím tắt hiện màn hình nền",
@@ -468,6 +492,14 @@ internal static class Strings
         },
         ["zh-Hans"] = new()
         {
+            ["Calendar look"] = "日历外观",
+            ["Glass boxes"] = "玻璃方块",
+            ["Thin lines"] = "细线",
+            ["Opacity"] = "不透明度",
+            ["Appearance"] = "外观",
+            ["Automatic"] = "自动",
+            ["Light"] = "浅色",
+            ["Dark"] = "深色",
             ["Desk settings"] = "Desk 设置",
             ["Show desktop"] = "显示桌面",
             ["Show desktop shortcut"] = "显示桌面快捷键",
@@ -610,6 +642,14 @@ internal static class Strings
         },
         ["zh-Hant"] = new()
         {
+            ["Calendar look"] = "日曆外觀",
+            ["Glass boxes"] = "玻璃方塊",
+            ["Thin lines"] = "細線",
+            ["Opacity"] = "不透明度",
+            ["Appearance"] = "外觀",
+            ["Automatic"] = "自動",
+            ["Light"] = "淺色",
+            ["Dark"] = "深色",
             ["Desk settings"] = "Desk 設定",
             ["Show desktop"] = "顯示桌面",
             ["Show desktop shortcut"] = "顯示桌面快速鍵",
@@ -752,6 +792,14 @@ internal static class Strings
         },
         ["fr"] = new()
         {
+            ["Calendar look"] = "Apparence du calendrier",
+            ["Glass boxes"] = "Cases en verre",
+            ["Thin lines"] = "Lignes fines",
+            ["Opacity"] = "Opacité",
+            ["Appearance"] = "Apparence",
+            ["Automatic"] = "Automatique",
+            ["Light"] = "Clair",
+            ["Dark"] = "Sombre",
             ["Desk settings"] = "Réglages de Desk",
             ["Show desktop"] = "Afficher le bureau",
             ["Show desktop shortcut"] = "Raccourci pour afficher le bureau",
@@ -894,6 +942,14 @@ internal static class Strings
         },
         ["de"] = new()
         {
+            ["Calendar look"] = "Aussehen des Kalenders",
+            ["Glass boxes"] = "Glaskästen",
+            ["Thin lines"] = "Dünne Linien",
+            ["Opacity"] = "Deckkraft",
+            ["Appearance"] = "Erscheinungsbild",
+            ["Automatic"] = "Automatisch",
+            ["Light"] = "Hell",
+            ["Dark"] = "Dunkel",
             ["Desk settings"] = "Desk-Einstellungen",
             ["Show desktop"] = "Desktop anzeigen",
             ["Show desktop shortcut"] = "Tastenkombination zum Anzeigen des Desktops",
@@ -1036,6 +1092,14 @@ internal static class Strings
         },
         ["es"] = new()
         {
+            ["Calendar look"] = "Aspecto del calendario",
+            ["Glass boxes"] = "Cuadros de cristal",
+            ["Thin lines"] = "Líneas finas",
+            ["Opacity"] = "Opacidad",
+            ["Appearance"] = "Apariencia",
+            ["Automatic"] = "Automático",
+            ["Light"] = "Claro",
+            ["Dark"] = "Oscuro",
             ["Desk settings"] = "Ajustes de Desk",
             ["Show desktop"] = "Mostrar escritorio",
             ["Show desktop shortcut"] = "Atajo para mostrar el escritorio",
@@ -1178,6 +1242,14 @@ internal static class Strings
         },
         ["id"] = new()
         {
+            ["Calendar look"] = "Tampilan kalender",
+            ["Glass boxes"] = "Kotak kaca",
+            ["Thin lines"] = "Garis tipis",
+            ["Opacity"] = "Opasitas",
+            ["Appearance"] = "Tampilan",
+            ["Automatic"] = "Otomatis",
+            ["Light"] = "Terang",
+            ["Dark"] = "Gelap",
             ["Desk settings"] = "Pengaturan Desk",
             ["Show desktop"] = "Tampilkan desktop",
             ["Show desktop shortcut"] = "Pintasan untuk menampilkan desktop",
@@ -1320,6 +1392,14 @@ internal static class Strings
         },
         ["ms"] = new()
         {
+            ["Calendar look"] = "Rupa kalendar",
+            ["Glass boxes"] = "Kotak kaca",
+            ["Thin lines"] = "Garisan nipis",
+            ["Opacity"] = "Kelegapan",
+            ["Appearance"] = "Penampilan",
+            ["Automatic"] = "Automatik",
+            ["Light"] = "Cerah",
+            ["Dark"] = "Gelap",
             ["Desk settings"] = "Tetapan Desk",
             ["Show desktop"] = "Tunjukkan desktop",
             ["Show desktop shortcut"] = "Pintasan untuk menunjukkan desktop",

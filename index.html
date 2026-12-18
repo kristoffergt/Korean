@@ -8758,6 +8758,33 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 .dk-item[data-spot].hover .dk-t{text-decoration:underline;text-underline-offset:2px;}
 .dk-more[data-spot]{align-self:flex-start;border-radius:4px;padding:0 3px;margin-left:-3px;transition:background-color .14s ease,color .14s ease;}
 .dk-more[data-spot].hover{background:var(--dk-line);color:var(--dk-ink);}
+/* Desk's "Calendar look" (Desk 0.21 sends 'look': layout, opacity, theme;
+   deskLookApply). A Desk that never sends it keeps every rule above as it
+   is: all of this hangs on .dk-look. deskLookApply works the numbers out
+   per layout and theme: --dk-pa the boxes, --dk-rule-a the lines, --dk-halo-a
+   a soft glow behind the words as the boxes go clear, --dk-tool-a and
+   --dk-solid-a the buttons and the sign-in box (never fainter than today). */
+html.desk-cal #deskCal.dk-look{--dk-rgb:255,255,255;--dk-ink-rgb:29,35,32;--dk-ink:#1d2320;--dk-soft:rgba(29,35,32,.62);
+  --dk-line:rgba(0,0,0,.08);--dk-today:#4F7563;--dk-shadow:0 1px 2px rgba(255,255,255,.7);
+  --dk-tip-bg:rgba(29,35,32,.9);--dk-tip-ink:#fff;--dk-on-ink:#fff;--dk-seal:#B33B34;
+  --dk-panel:rgba(var(--dk-rgb),var(--dk-pa,.62));--dk-panel-out:rgba(var(--dk-rgb),var(--dk-pa-out,.34));
+  --dk-rule:rgba(var(--dk-ink-rgb),var(--dk-rule-a,.3));--dk-halo:rgba(var(--dk-rgb),var(--dk-halo-a,0));}
+html.desk-cal #deskCal.dk-look.dk-dark{--dk-rgb:22,24,26;--dk-ink-rgb:242,244,243;--dk-ink:#f2f4f3;--dk-soft:rgba(242,244,243,.66);
+  --dk-line:rgba(255,255,255,.1);--dk-today:#8fc4aa;--dk-shadow:0 1px 2px rgba(0,0,0,.7);
+  --dk-tip-bg:rgba(242,244,243,.92);--dk-tip-ink:#1d2320;--dk-on-ink:#1d2320;--dk-seal:#f08a82;}
+#deskCal.dk-look .dk-num,#deskCal.dk-look .dk-item,#deskCal.dk-look .dk-more,#deskCal.dk-look .dk-month,#deskCal.dk-look .dk-dow,#deskCal.dk-look .dk-dow-in{
+  text-shadow:0 0 2px var(--dk-halo),0 0 6px var(--dk-halo),var(--dk-shadow);}
+#deskCal.dk-look .dk-cell.today .dk-num{text-shadow:none;}
+#deskCal.dk-look .dk-tool-in{background:rgba(var(--dk-rgb),var(--dk-tool-a,.34));}
+#deskCal.dk-look .dk-tool.hover .dk-tool-in,#deskCal.dk-look .dk-signin:not(.dk-live),#deskCal.dk-look .dk-si-in{background:rgba(var(--dk-rgb),var(--dk-solid-a,.62));}
+#deskCal.dk-look .dk-tool.on .dk-tool-in{background:var(--dk-today);}
+/* Thin lines: no boxes, one thin rule between dates, like a printed wall calendar. */
+#deskCal.dk-lines .dk-box{inset:0;border-radius:0;border:none;border-right:1px solid var(--dk-rule);border-bottom:1px solid var(--dk-rule);}
+#deskCal.dk-lines .dk-cell.dk-c0 .dk-box{border-left:1px solid var(--dk-rule);}
+#deskCal.dk-lines .dk-cell.dk-r0 .dk-box{border-top:1px solid var(--dk-rule);}
+#deskCal.dk-lines .dk-box,#deskCal.dk-lines .dk-in{padding-left:8px;}
+/* Minimal: only the numbers and the entries. */
+#deskCal.dk-minimal .dk-box,#deskCal.dk-minimal .dk-cell.out .dk-box{background:none;border-color:transparent;}
 @media (prefers-reduced-motion: reduce){ .dk-tool-in,.dk-tool-in .ui-icon,.dk-si-in,.dk-si-x,.dk-tip,.dk-badge-in,.dk-item[data-spot],.dk-more[data-spot]{transition:none !important;} }
 /* ---------- DESK'S ENTRY WINDOW (?desk=entry) ----------
    The small window Desk opens over a date: add a to-do or an event, edit
@@ -56762,6 +56789,38 @@ function deskFreeBlock(cols, rows, taken){
     }
   return best;
 }
+// Desk's "Calendar look" (Desk 0.21, his picks 19 Dec: "Dark & Light mode,
+// Opacity slider, Glass boxes (today's look), Thin lines, Minimal"): the app
+// sends {layout: glass|lines|minimal, opacity: 0.05 to 1, theme: auto|light|dark}
+// on load and while its settings preview. Nothing here runs for a Desk that
+// never sends it, so an older Desk keeps today's look exactly.
+var deskLook = null;
+function deskLookApply(){
+  const root = document.getElementById('deskCal');
+  if(!root || !deskLook) return;
+  const layout = ['glass', 'lines', 'minimal'].includes(deskLook.layout) ? deskLook.layout : 'glass';
+  const theme = deskLook.theme;
+  let dark = theme === 'dark';
+  if(theme !== 'dark' && theme !== 'light'){ try { dark = matchMedia('(prefers-color-scheme: dark)').matches; } catch(e){} }
+  let o = Number(deskLook.opacity);
+  if(!isFinite(o)) o = 0.62;
+  o = Math.min(1, Math.max(0.05, o));
+  // Glass: the boxes themselves (dark a shade thinner, as before). Lines: a
+  // faint wash in each date, the rules stronger with it. Minimal: no box,
+  // the glow behind the words is the backing.
+  const glass = dark ? o * 0.94 : o;
+  const pa = layout === 'glass' ? glass : layout === 'lines' ? glass * 0.45 : 0;
+  const halo = layout === 'glass' ? Math.max(0, 0.5 - o) * 1.5 : layout === 'lines' ? Math.max(0, 0.7 - o) * 1.1 : 0.2 + o * 0.65;
+  const vars = {
+    '--dk-pa': pa, '--dk-pa-out': pa * 0.55, '--dk-rule-a': 0.14 + o * 0.4, '--dk-halo-a': Math.min(0.9, halo),
+    '--dk-tool-a': Math.max(0.34, glass * 0.55), '--dk-solid-a': Math.max(0.62, glass),
+  };
+  Object.keys(vars).forEach(k=> root.style.setProperty(k, vars[k].toFixed(3)));
+  root.classList.add('dk-look');
+  root.classList.toggle('dk-lines', layout === 'lines');
+  root.classList.toggle('dk-minimal', layout === 'minimal');
+  root.classList.toggle('dk-dark', dark);
+}
 function deskSignedIn(){ return !!(currentUser && !guestMode) || (guestMode && DESK_VIEW === 'calendar'); }
 function deskMonthDays(){
   const now = new Date();
@@ -56864,7 +56923,7 @@ function deskRender(){
       const live = DESK_ITEMS && entryCount ? ` data-spot-group="${sid}" data-spot="${sid}" data-spot-tight="1" data-label="${escapeHtml(tCount('dkeDayCount', entryCount))}"` : '';
       body = items.slice(0, Math.max(0, fits - 1)).join('') + `<div class="dk-more${live && deskHoverId === sid ? ' hover' : ''}"${live}>+${more}</div>`;
     } else body = items.join('');
-    const cls = 'dk-cell' + (d.out ? ' out' : '') + (d.key === today ? ' today' : '') + (loading ? ' dk-skel' : '') + (school.some(e=> e.holiday) ? ' holiday' : '');
+    const cls = 'dk-cell' + (d.out ? ' out' : '') + (d.key === today ? ' today' : '') + (loading ? ' dk-skel' : '') + (school.some(e=> e.holiday) ? ' holiday' : '') + (col === 0 ? ' dk-c0' : '') + (row === 0 ? ' dk-r0' : '');
     const dow = side && row === 0 ? `<span class="dk-dow-in">${escapeHtml(dows[col])}</span>` : '';
     let inner;
     if(!taken.size) inner = `<div class="dk-box"><div class="dk-num">${dow}${d.day}</div>${body}</div>`;
@@ -57649,6 +57708,7 @@ window.trackerDeskShell = Object.freeze({ receive: (m)=>{
   else if(m.type === 'entryOpen') dkeOpen(m.data);
   else if(m.type === 'entryResult') dkeResult(m.data);
   else if(m.type === 'entryRefresh'){ if(dkeState && dkeState.mode === 'day') dkeShowDay(dkeState.date, dkeState.keep); }
+  else if(m.type === 'look'){ deskLook = m.data || {}; deskLookApply(); deskSpotsPost(); }
   else if(m.type === 'desktopShown'){
     deskDesktopShown = !!(m.data && m.data.on);
     document.querySelectorAll('#deskCal [data-spot="desktop"]').forEach(el=> el.classList.toggle('on', deskDesktopShown));
@@ -57664,7 +57724,7 @@ if(DESK_VIEW === 'calendar'){
     }
     deskSendState(); deskWidgetsSoon();
   }, 30 * 1000);
-  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=> deskRender()); } catch(e){}
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=>{ deskLookApply(); deskRender(); }); } catch(e){}
   document.addEventListener('DOMContentLoaded', ()=> deskRender());
   setTimeout(deskRender, 0);
   // The month's name takes its real width once the font is in: the buttons after it move.

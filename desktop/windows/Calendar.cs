@@ -297,6 +297,7 @@ internal sealed class CalendarController
                 Form.Web.Send("grid", Grid.Json());
                 Form.Web.Send("shown", new JsonObject { ["on"] = Prefs.CalendarShown });
                 Form.Web.Send("desktopShown", new JsonObject { ["on"] = DesktopReveal.UserShown });
+                Form.Web.Send("look", (SetupForm.PreviewLook ?? Prefs.CalendarLook).Json());
                 StateChanged?.Invoke(SignedIn);
                 break;
             case "notesChanged":
