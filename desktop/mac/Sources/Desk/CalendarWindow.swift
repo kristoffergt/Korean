@@ -217,6 +217,11 @@ final class CalendarController: NSObject, WKNavigationDelegate {
             onSnapshot?(data)
         case "spots":
             onSpots?(data)
+        case "toolsFolded":
+            // The buttons by the title folded away or back: kept for this Mac.
+            guard let on = data["on"] as? Bool else { return }
+            Prefs.toolsFolded = on
+            Log.write("calendar: buttons \(on ? "folded" : "shown")")
         case "calMode":
             // Month or Week, switched on the calendar: kept for this Mac.
             guard let m = data["mode"] as? String, ["month", "week"].contains(m) else { return }

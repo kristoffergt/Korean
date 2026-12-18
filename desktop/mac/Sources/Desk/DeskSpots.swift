@@ -33,6 +33,9 @@ final class DeskSpots {
     /// An entry was dragged to another date: the page's answer
     /// ({ok, text, undo}), for the toast.
     var onMoved: (([String: Any]?) -> Void)?
+    /// The wheel over a click window (0.30): the page scrolls the week's
+    /// hours (points, more = later) at a screen point.
+    var onScroll: ((CGFloat, NSPoint) -> Void)?
     /// While an entry is dragged the panels stay as they are (the one being
     /// dragged from keeps the pointer until it is let go).
     private var dragging = false
@@ -92,6 +95,7 @@ final class DeskSpots {
             p.spotView.onHover = { [weak self] id, press in self?.hover(id, press) }
             p.spotView.onPress = { [weak self] id, view, r in self?.onAction?(id, view, r) }
             p.spotView.onDrag = { [weak self] phase, id, at in self?.drag(phase, id, at) }
+            p.spotView.onScroll = { [weak self] dy in self?.onScroll?(dy, NSEvent.mouseLocation) }
             // Regions in the panel's own coordinates (bottom-left origin).
             p.spotView.regions = g.regions.map { r in
                 Region(id: r.id, label: r.label,
@@ -211,6 +215,7 @@ final class SpotView: NSView {
     enum DragPhase { case start, move, end }
     /// A drag from an entry (ids "item:..."), with the pointer on screen.
     var onDrag: ((DragPhase, String, NSPoint) -> Void)?
+    var onScroll: ((CGFloat) -> Void)?
     private var pressed: String?
     private var downAt: NSPoint?
     private var dragging = false
@@ -225,6 +230,7 @@ final class SpotView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+    override func scrollWheel(with event: NSEvent) { onScroll?(DoubleClickWatcher.pageDelta(event)) }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

@@ -227,10 +227,12 @@ internal sealed class DeskApp : ApplicationContext
     }
 
     /// A double-click on a date: add there, or edit the entry under the point.
-    void OpenEntry(string date, JsonObject? entry, Point p)
+    void OpenEntry(string date, JsonObject? entry, string? time, Point p)
     {
         var payload = new JsonObject { ["mode"] = entry == null ? "add" : "edit", ["date"] = date, ["signedIn"] = calendar.SignedIn };
         if (entry != null) payload["entry"] = entry.DeepClone();
+        // A double-click on the week's hours (0.30): the new entry starts at that time.
+        else if (time != null) payload["time"] = time;
         EntryWebForm.Open(payload, p, calendar, OpenSite, () => EntryForm.Show(date, entry, p, calendar, OpenSite));
     }
 

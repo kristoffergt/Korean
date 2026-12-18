@@ -309,6 +309,14 @@ internal sealed class CalendarController
             case "spots":
                 SpotsArrived?.Invoke(data);
                 break;
+            case "toolsFolded":
+                // The buttons by the title folded away or back: kept for this PC.
+                if (data["on"] is JsonValue fv && fv.TryGetValue<bool>(out var folded))
+                {
+                    Prefs.ToolsFolded = folded;
+                    Log.Write($"calendar: buttons {(folded ? "folded" : "shown")}");
+                }
+                break;
             case "calMode":
                 // Month or Week, switched on the calendar: kept for this PC.
                 if (data["mode"] is JsonValue mv && mv.TryGetValue<string>(out var m) && (m == "month" || m == "week"))

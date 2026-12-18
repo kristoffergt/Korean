@@ -84,10 +84,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         calendar.onSpots = { [weak self] data in self?.spots.update(data) }
         calendar.onLoad = { [weak self] in self?.spots?.clear() }
         calendar.onFrame = { [weak self] in self?.spots?.place() }
-        clicks = DoubleClickWatcher(calendar: calendar, icons: { [weak self] in self?.files.iconRects ?? [] }) { [weak self] date, entry, p in
+        clicks = DoubleClickWatcher(calendar: calendar, icons: { [weak self] in self?.files.iconRects ?? [] }) { [weak self] date, entry, time, p in
             guard let self else { return }
-            self.openEntry(date: date, entry: entry, at: p)
+            self.openEntry(date: date, entry: entry, time: time, at: p)
         }
+        // The wheel over one of the calendar's own click windows (a block in the week).
+        spots.onScroll = { [weak self] dy, p in self?.clicks.scrolled(dy, at: p, own: true) }
         // Sticky notes behind the icons: a double-click on one (not on an icon) brings it forward.
         notes.iconAt = { [weak self] p in
             guard let self else { return false }
@@ -776,9 +778,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     /// A double-click on a date: add there, or edit the entry under the point.
-    private func openEntry(date: String, entry: [String: Any]?, at p: NSPoint) {
+    private func openEntry(date: String, entry: [String: Any]?, time: String? = nil, at p: NSPoint) {
         var payload: [String: Any] = ["mode": entry == nil ? "add" : "edit", "date": date, "signedIn": calendar.signedIn]
         if let entry { payload["entry"] = entry }
+        // A double-click on the week's hours (0.30): the new entry starts at that time.
+        else if let time { payload["time"] = time }
         EntryWeb.open(payload, at: p, calendar: calendar, onSignIn: { [weak self] in self?.openSite() }) { [weak self] in
             guard let self else { return }
             EntryPanel.show(date: date, entry: entry, at: p, calendar: self.calendar) { [weak self] in self?.openSite() }

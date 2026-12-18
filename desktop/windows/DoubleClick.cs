@@ -15,7 +15,7 @@ namespace Desk;
 internal sealed class DoubleClickWatcher
 {
     readonly CalendarController calendar;
-    readonly Action<string, JsonObject?, Point> onHit;
+    readonly Action<string, JsonObject?, string?, Point> onHit;
     readonly LowLevelMouseProc proc;
     readonly SynchronizationContext ui;
     IntPtr hook;
@@ -23,7 +23,7 @@ internal sealed class DoubleClickWatcher
     POINT lastPt;
     bool haveLast;
 
-    public DoubleClickWatcher(CalendarController calendar, Action<string, JsonObject?, Point> onHit)
+    public DoubleClickWatcher(CalendarController calendar, Action<string, JsonObject?, string?, Point> onHit)
     {
         this.calendar = calendar;
         this.onHit = onHit;
@@ -48,7 +48,15 @@ internal sealed class DoubleClickWatcher
     /// notes the press and hands the rest on, so the mouse never waits.
     IntPtr Hook(int code, IntPtr wParam, IntPtr lParam)
     {
-        if (code >= 0 && wParam.ToInt32() == WM_LBUTTONDOWN)
+        if (code >= 0 && wParam.ToInt32() == WM_MOUSEWHEEL)
+        {
+            // The wheel over the desktop (0.30): the week's hours scroll.
+            var m = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+            var delta = (short)((m.mouseData >> 16) & 0xFFFF);
+            var p = new Point(m.pt.X, m.pt.Y);
+            ui.Post(_ => Scrolled(p, delta), null);
+        }
+        else if (code >= 0 && wParam.ToInt32() == WM_LBUTTONDOWN)
         {
             var m = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
             var dx = GetSystemMetrics(SM_CXDOUBLECLK) / 2;
@@ -91,9 +99,46 @@ internal sealed class DoubleClickWatcher
             return;
         }
         var entry = hit!["entry"] as JsonObject;
+        var time = hit["time"] is JsonValue tv && tv.TryGetValue<string>(out var ts) ? ts : null;
         var whatHit = entry != null ? $"{entry["kind"]} {entry["id"]}" : "empty part";
         Log.Write($"double-click at {p.X},{p.Y}: accepted, {date}, {whatHit}");
-        onHit(date, entry, p);
+        onHit(date, entry, time, p);
+    }
+
+    double scrollPending;
+    bool scrollBusy;
+    PointF scrollAt;
+
+    /// Over the empty desktop or one of Desk's own click windows: passed to
+    /// the page (deskScrollBy), which scrolls the week's hours only when the
+    /// point is on them. One notch = 48 points; events coalesce while the
+    /// page answers.
+    void Scrolled(Point p, short delta)
+    {
+        if (delta == 0 || !Prefs.CalendarShown || !calendar.PageReady) return;
+        if (!Screen.PrimaryScreen!.WorkingArea.Contains(p)) return;
+        var under = WindowFromPoint(new POINT(p.X, p.Y));
+        GetWindowThreadProcessId(under, out var pid);
+        if (pid != (uint)Environment.ProcessId && !DesktopWindows.IsDesktopList(under, out _)) return;
+        scrollPending += -delta / 120.0 * 48;
+        scrollAt = calendar.PagePoint(p);
+        FlushScroll();
+    }
+
+    async void FlushScroll()
+    {
+        if (scrollBusy || scrollPending == 0) return;
+        var dy = scrollPending;
+        scrollPending = 0;
+        scrollBusy = true;
+        try
+        {
+            await calendar.Call("return typeof deskScrollBy === 'function' ? deskScrollBy(dy, x, y) : false",
+                new JsonObject { ["dy"] = dy, ["x"] = scrollAt.X, ["y"] = scrollAt.Y });
+        }
+        catch { }
+        scrollBusy = false;
+        FlushScroll();
     }
 
     /// What is under the point if it is an icon (UI Automation, then the

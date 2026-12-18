@@ -52,6 +52,11 @@ enum Prefs {
         return URL(string: "https://kristoffergt.com/")!
     }
 
+    /// The calendar's buttons folded into the one chevron by the title (0.30).
+    static var toolsFolded: Bool {
+        get { d.bool(forKey: "toolsFolded") }
+        set { d.set(newValue, forKey: "toolsFolded") }
+    }
     static var calendarOn: Bool {
         get { d.object(forKey: "calendarOn") as? Bool ?? true }
         set { d.set(newValue, forKey: "calendarOn") }
@@ -204,7 +209,9 @@ extension Prefs {
         var theme = "auto"
         /// Month or Week (0.27), switched on the calendar or in Desk settings.
         var mode = "month"
-        var dict: [String: Any] { ["layout": layout, "opacity": opacity, "theme": theme, "mode": mode] }
+        /// The buttons by the title folded away (0.30): its own pref, so Desk
+        /// settings' copy of the look never puts it back.
+        var dict: [String: Any] { ["layout": layout, "opacity": opacity, "theme": theme, "mode": mode, "folded": Prefs.toolsFolded] }
     }
     static var look: Look {
         get {

@@ -62,6 +62,8 @@ internal static class Prefs
             && (u.Scheme == "https" || u.Scheme == "http") ? u : null;
 
     public static bool CalendarOn { get => Bool("calendarOn", true); set => Set("calendarOn", value); }
+    /// The calendar's buttons folded into the one chevron by the title (0.30).
+    public static bool ToolsFolded { get => Bool("toolsFolded", false); set => Set("toolsFolded", value); }
 
     /// The calendar's look (Desk settings, 0.21), as the Mac's Prefs.Look:
     /// layout glass | lines | minimal, opacity 0.05 to 1 (0.62 = the glass
@@ -69,7 +71,9 @@ internal static class Prefs
     /// Mode month | week (0.27), switched on the calendar or in Desk settings.
     public sealed record Look(string Layout, double Opacity, string Theme, string Mode = "month")
     {
-        public JsonObject Json() => new() { ["layout"] = Layout, ["opacity"] = Opacity, ["theme"] = Theme, ["mode"] = Mode };
+        // folded (0.30): the buttons by the title folded away, a pref of its
+        // own so Desk settings' copy of the look never puts it back.
+        public JsonObject Json() => new() { ["layout"] = Layout, ["opacity"] = Opacity, ["theme"] = Theme, ["mode"] = Mode, ["folded"] = ToolsFolded };
     }
     public static Look CalendarLook
     {

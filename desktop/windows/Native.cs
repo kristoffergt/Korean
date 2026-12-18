@@ -9,6 +9,7 @@ namespace Desk;
 internal static class Native
 {
     public const int WM_LBUTTONDOWN = 0x0201;
+    public const int WM_MOUSEWHEEL = 0x020A;
     public const int WH_MOUSE_LL = 14;
     public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
     public const long WS_CHILD = 0x40000000L, WS_POPUP = 0x80000000L, WS_CLIPSIBLINGS = 0x04000000L;

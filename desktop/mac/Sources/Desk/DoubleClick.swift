@@ -18,9 +18,10 @@ final class DoubleClickWatcher {
     private var monitor: Any?
     private let calendar: CalendarController
     private let icons: () -> [CGRect]
-    private let onHit: (String, [String: Any]?, NSPoint) -> Void
+    private let onHit: (String, [String: Any]?, String?, NSPoint) -> Void
+    private var scrollMonitor: Any?
 
-    init(calendar: CalendarController, icons: @escaping () -> [CGRect], onHit: @escaping (String, [String: Any]?, NSPoint) -> Void) {
+    init(calendar: CalendarController, icons: @escaping () -> [CGRect], onHit: @escaping (String, [String: Any]?, String?, NSPoint) -> Void) {
         self.calendar = calendar
         self.icons = icons
         self.onHit = onHit
@@ -33,12 +34,22 @@ final class DoubleClickWatcher {
             let p = NSEvent.mouseLocation
             MainActor.assumeIsolated { self?.pressed(at: p) }
         }
+        // The wheel and the trackpad over the desktop (0.30): the week's hours
+        // scroll. A global monitor hears them without any permission, and
+        // Finder gets them as before (the desktop does nothing with them).
+        scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+            let p = NSEvent.mouseLocation
+            let dy = Self.pageDelta(e)
+            MainActor.assumeIsolated { self?.scrolled(dy, at: p) }
+        }
         Log.write("double-click: watching")
     }
 
     func stop() {
         if let m = monitor { NSEvent.removeMonitor(m) }
         monitor = nil
+        if let m = scrollMonitor { NSEvent.removeMonitor(m) }
+        scrollMonitor = nil
     }
 
     private func refuse(_ why: String, _ p: NSPoint) {
@@ -73,8 +84,54 @@ final class DoubleClickWatcher {
                 let what = entry.map { "\($0["kind"] ?? "?") \($0["id"] ?? "?")" } ?? "empty part"
                 let moved = coveredAtPress.map { ", \($0) moved aside first" } ?? ""
                 Log.write("double-click at \(Int(p.x)),\(Int(p.y)): accepted, \(date), \(what)\(moved)")
-                self.onHit(date, entry, p)
+                self.onHit(date, entry, hit["time"] as? String, p)
             }
+        }
+    }
+
+    // MARK: the wheel (0.30)
+
+    /// A scroll event as a page scrolls it: points, more = further down.
+    static func pageDelta(_ e: NSEvent) -> CGFloat {
+        let dy = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY : e.scrollingDeltaY * 16
+        return -dy
+    }
+    private var scrollPending: CGFloat = 0
+    private var scrollBusy = false
+    private var scrollAt = CGPoint.zero
+    private var coverCheck: (at: Date, p: NSPoint, covered: Bool)?
+
+    /// Over the calendar and not over another app's window: passed to the
+    /// page (deskScrollBy), which scrolls the week's hours only when the
+    /// point is on them. Events coalesce while the page answers.
+    func scrolled(_ dy: CGFloat, at p: NSPoint, own: Bool = false) {
+        guard dy != 0, Prefs.calendarShown, calendar.window.isVisible, !DesktopCover.isUp,
+              calendar.window.frame.contains(p) else { return }
+        if !own {
+            let now = Date()
+            if let c = coverCheck, now.timeIntervalSince(c.at) < 0.3, hypot(c.p.x - p.x, c.p.y - p.y) < 40 {
+                if c.covered { return }
+            } else {
+                let covered = Self.coveringWindow(at: p) != nil
+                coverCheck = (now, p, covered)
+                if covered { return }
+            }
+        }
+        scrollPending += dy
+        scrollAt = calendar.pagePoint(p)
+        flushScroll()
+    }
+
+    private func flushScroll() {
+        guard !scrollBusy, scrollPending != 0 else { return }
+        let dy = scrollPending
+        scrollPending = 0
+        scrollBusy = true
+        calendar.call("return typeof deskScrollBy === 'function' ? deskScrollBy(dy, x, y) : false",
+                      ["dy": dy, "x": scrollAt.x, "y": scrollAt.y]) { [weak self] _ in
+            guard let self else { return }
+            self.scrollBusy = false
+            self.flushScroll()
         }
     }
 
