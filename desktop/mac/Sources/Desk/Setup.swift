@@ -24,6 +24,13 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     private let loginSwitch = NSSwitch()
 
     static var isOpen: Bool { open != nil }
+    /// Live preview (his ask, 18 Dec: "can it show a preview of what would
+    /// happen? Like when I click to not show the calendar on desktop?"): the
+    /// calendar and notes switches show their effect at once; closing
+    /// without Save puts back what was there.
+    static var onPreview: ((_ calendar: Bool, _ notes: Bool) -> Void)?
+    static var onRevert: (() -> Void)?
+    private var saved = false
 
     /// first: the recommended switches; later: what is on now.
     static func show(first: Bool, signedIn: Bool, onSignIn: @escaping () -> Void, onContinue: @escaping (Choice) -> Void) {
@@ -86,6 +93,10 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         let account = NSStackView(views: [signInButton, signedInLabel])
         account.spacing = 10
 
+        calendarSwitch.target = self
+        calendarSwitch.action = #selector(previewChanged)
+        notesSwitch.target = self
+        notesSwitch.action = #selector(previewChanged)
         calendarSwitch.state = choice.calendar ? .on : .off
         notesSwitch.state = choice.notes ? .on : .off
         filesSwitch.state = choice.files ? .on : .off
@@ -153,11 +164,16 @@ final class SetupPanel: NSObject, NSWindowDelegate {
 
     @objc private func signInPressed() { onSignIn() }
 
+    @objc private func previewChanged() {
+        Self.onPreview?(calendarSwitch.state == .on, notesSwitch.state == .on)
+    }
+
     @objc private func continuePressed() {
         let c = Choice(calendar: calendarSwitch.state == .on, notes: notesSwitch.state == .on,
                        files: filesSwitch.state == .on, macCalendars: macSwitch.state == .on,
                        login: loginSwitch.state == .on)
         Prefs.setupDone = true
+        saved = true
         Log.write("setup: continue (calendar \(c.calendar), notes \(c.notes), snap files \(c.files), Mac calendars \(c.macCalendars), open at login \(c.login))")
         panel.close()
         onContinue(c)
@@ -165,6 +181,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         if !Prefs.setupDone { Prefs.setupDone = true; Log.write("setup: closed, settings kept") }
+        if !saved { Self.onRevert?() }
         restoreApps()
         if SetupPanel.open === self { SetupPanel.open = nil }
     }

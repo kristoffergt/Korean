@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var siteSignedIn: Bool?
     private var widgets: DeskWidgetStore!
     private var spots: DeskSpots!
+    private lazy var bar = DeskBar()
     private let updates = Updates()
 
     /// Started by macOS at login (no bubble then, the desktop is already in
@@ -62,6 +63,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         spots = DeskSpots(calendar: calendar)
         spots.shown = Prefs.calendarShown
         spots.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
+        bar.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
+        bar.sync(calendarShown: Prefs.calendarShown)
+        SetupPanel.onPreview = { [weak self] cal, notes in self?.preview(calendar: cal, notes: notes) }
+        SetupPanel.onRevert = { [weak self] in self?.preview(calendar: Prefs.calendarOn, notes: Prefs.notesOn) }
         calendar.onSpots = { [weak self] data in self?.spots.update(data) }
         calendar.onLoad = { [weak self] in self?.spots?.clear() }
         calendar.onFrame = { [weak self] in self?.spots?.place() }
@@ -151,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if c.files { FileDates.askForNotifications() } else { Prefs.fileDates = [:] }
         }
         files.sync()
+        bar.sync(calendarShown: Prefs.calendarShown)
         if c.macCalendars && Prefs.macCalendarIds.isEmpty { chooseCalendars() }
         // The person just chose what shows.
         setAllHidden(false, reason: "setup")
@@ -268,6 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         widgets.drawPictures(to: dir)
         snapshotNotes(to: dir, hover: false)
+        bar.draw(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-bar.png"))
         drawMenu(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-menu.png"))
         drawMenu(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-menu-dark.png"), dark: true)
         // Where the click windows sit, beside the calendar window's frame.
@@ -553,6 +560,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return nil
     }
 
+    /// The settings window's switches, shown before Save: the calendar (with
+    /// its buttons, or the top bar in its place) and the notes.
+    private func preview(calendar cal: Bool, notes on: Bool) {
+        let show = cal && !Prefs.allHidden
+        calendar.setShown(show)
+        spots.shown = show
+        bar.sync(calendarShown: show)
+        if show { clicks.start() } else { clicks.stop() }
+        if on && !Prefs.allHidden { notes.showVisible() } else { notes.setShown(false) }
+    }
+
     // MARK: the calendar's buttons (DeskSpots)
 
     /// A press on one of the calendar's buttons or on its sign-in box.
@@ -593,6 +611,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if on { notes.setShown(false) } else if Prefs.notesOn { notes.showVisible() }
         widgets.setSuspended(on)
         files.sync()
+        bar.sync(calendarShown: Prefs.calendarShown)
         syncStatusIcon()
     }
 
@@ -618,6 +637,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         spots.shown = Prefs.calendarShown
         if Prefs.calendarOn { clicks.start() } else { clicks.stop() }
         files.sync()
+        bar.sync(calendarShown: Prefs.calendarShown)
     }
 
     @objc private func toggleFiles() {

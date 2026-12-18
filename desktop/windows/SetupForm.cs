@@ -19,6 +19,10 @@ internal sealed class SetupForm : Form
     bool continued;
 
     public static bool IsOpen => open != null;
+    /// Live preview of the calendar and notes boxes; closing without Save
+    /// puts back what was there.
+    public static Action<bool, bool>? OnPreview;
+    public static Action? OnRevert;
 
     public static void ShowSetup(bool first, bool isSignedIn, Action onSignIn, Action<Choice> onContinue)
     {
@@ -80,6 +84,8 @@ internal sealed class SetupForm : Form
         calendar = Row(stack, L("Show calendar on desktop"), L("This month's dates under your desktop icons."), c.Calendar);
         notes = Row(stack, L("Show sticky notes"), L("Notes on the desktop, saved to your account."), c.Notes);
         files = Row(stack, L("Snap files to dates"), L("A file dropped on a date moves into it."), c.Files);
+        calendar.CheckedChanged += (_, _) => OnPreview?.Invoke(calendar.Checked, notes.Checked);
+        notes.CheckedChanged += (_, _) => OnPreview?.Invoke(calendar.Checked, notes.Checked);
         login = Row(stack, L("Open at login"), L("Desk starts when you sign in to Windows."), c.Login);
 
         var cont = new Button { Text = first ? L("Continue") : L("Save"), AutoSize = true, Padding = new Padding(14, 3, 14, 3), Anchor = AnchorStyles.Right,
@@ -124,6 +130,7 @@ internal sealed class SetupForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        if (!continued) OnRevert?.Invoke();
         if (!continued && !Prefs.SetupDone) { Prefs.SetupDone = true; Log.Write("setup: closed, settings kept"); }
         RestoreWindows();
         if (open == this) open = null;

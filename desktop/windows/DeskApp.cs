@@ -22,6 +22,7 @@ internal sealed class DeskApp : ApplicationContext
     readonly SiteWindow site;
     readonly WidgetStore widgets;
     readonly SpotStore spots;
+    readonly DeskBarForm bar;
     readonly Updater updater;
     bool quitting;
 
@@ -99,6 +100,9 @@ internal sealed class DeskApp : ApplicationContext
         calendar.NotesChanged += notes.RemoteChange;
         // The calendar's buttons and its sign-in box: click windows over them.
         spots = new SpotStore(calendar) { Shown = Prefs.CalendarShown, Pressed = SpotPressed };
+        bar = new DeskBarForm { Pressed = SpotPressed };
+        SetupForm.OnPreview = Preview;
+        SetupForm.OnRevert = () => Preview(Prefs.CalendarOn, Prefs.NotesOn);
         calendar.SpotsArrived += spots.Update;
         calendar.Loading += spots.Clear;
         calendar.Moved += spots.Place;
@@ -115,6 +119,7 @@ internal sealed class DeskApp : ApplicationContext
             EntryForm.SelfTest(calendar);
             Toast.SelfTest();
             OpenCard.SelfTest();
+            DeskBarForm.SelfTest();
             Updater.SelfTest();
             WidgetStore.SelfTest(calendar);
             SpotStore.SelfTest(calendar);
@@ -133,6 +138,7 @@ internal sealed class DeskApp : ApplicationContext
         updater.Start();
         if (Prefs.CalendarShown) clicks.Start();
         if (Prefs.NotesShown) notes.ShowVisible();
+        bar.Sync(Prefs.CalendarShown);
         SyncTrayIcon();
         hotKeys = new HotKeys();
         hotKeys.Register(1, 'C', ToggleCalendar);
@@ -254,6 +260,7 @@ internal sealed class DeskApp : ApplicationContext
         Log.Write($"{reason}: everything {(on ? "hidden" : "shown")}");
         calendar.SetShown(Prefs.CalendarShown);
         spots.Shown = Prefs.CalendarShown;
+        bar.Sync(Prefs.CalendarShown);
         if (Prefs.CalendarShown) clicks.Start(); else clicks.Stop();
         if (on) notes.SetShown(false); else if (Prefs.NotesOn) notes.ShowVisible();
         widgets.SetSuspended(on);
@@ -282,6 +289,7 @@ internal sealed class DeskApp : ApplicationContext
         Log.Write($"menu: calendar {(Prefs.CalendarOn ? "on" : "off")}");
         calendar.SetShown(Prefs.CalendarOn);
         spots.Shown = Prefs.CalendarShown;
+        bar.Sync(Prefs.CalendarShown);
         if (Prefs.CalendarOn) clicks.Start(); else clicks.Stop();
         files.Sync();
     }
@@ -333,6 +341,19 @@ internal sealed class DeskApp : ApplicationContext
         LoginItem.Apply(Prefs.OpenAtLogin, "menu");
     }
 
+    /// The settings window's switches, shown before Save (his ask, 18 Dec:
+    /// "can it show a preview of what would happen?"): the calendar (with
+    /// its buttons, or the top bar in its place) and the notes.
+    void Preview(bool cal, bool on)
+    {
+        var show = cal && !Prefs.AllHidden;
+        calendar.SetShown(show);
+        spots.Shown = show;
+        bar.Sync(show);
+        if (show) clicks.Start(); else clicks.Stop();
+        if (on && !Prefs.AllHidden) notes.ShowVisible(); else notes.SetShown(false);
+    }
+
     void ShowSetup(bool first) => SetupForm.ShowSetup(first, calendar.SignedIn, OpenSite, ApplySetup);
 
     /// Continue in the setup window: each switch as chosen.
@@ -343,6 +364,7 @@ internal sealed class DeskApp : ApplicationContext
             Prefs.CalendarOn = c.Calendar;
             calendar.SetShown(Prefs.CalendarShown);
             spots.Shown = Prefs.CalendarShown;
+        bar.Sync(Prefs.CalendarShown);
             if (Prefs.CalendarShown) clicks.Start(); else clicks.Stop();
         }
         if (c.Notes != Prefs.NotesOn)
