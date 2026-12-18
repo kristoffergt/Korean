@@ -1209,6 +1209,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         text.styleChecks()
+        // Once more after the typing settles, for a line Enter just started.
+        DispatchQueue.main.async { [weak self] in self?.text.styleChecks() }
         guard !applying else { return }
         titleLabel.stringValue = Self.firstLine(text.string)
         store?.edited(id, body: text.string)
@@ -1629,12 +1631,21 @@ final class NoteTextView: NSTextView {
     func boxRect(_ start: Int) -> NSRect? {
         guard let lm = layoutManager, let tc = textContainer else { return nil }
         let g = lm.glyphRange(forCharacterRange: NSRange(location: start, length: 3), actualCharacterRange: nil)
+        guard g.length > 0 else { return nil }
         var r = lm.boundingRect(forGlyphRange: g, in: tc)
-        r.origin.x += textContainerOrigin.x
         r.origin.y += textContainerOrigin.y
-        let side = min(max(11, (font?.pointSize ?? 14) * 0.85), 15)
-        return NSRect(x: r.minX + 1, y: r.midY - side / 2 + 1, width: side, height: side)
+        // Across: the line's own start (where its first character stands),
+        // never the hidden characters' drawn edge, which moves with the font
+        // (his screenshot, 19 Dec: boxes at different places).
+        let frag = lm.lineFragmentRect(forGlyphAt: g.location, effectiveRange: nil)
+        let x = frag.minX + lm.location(forGlyphAt: g.location).x + textContainerOrigin.x
+        let side = Self.boxSide(baseFont ?? font)
+        return NSRect(x: x + 1, y: r.midY - side / 2 + 1, width: side, height: side)
     }
+    static func boxSide(_ f: NSFont?) -> CGFloat { min(max(11, (f?.pointSize ?? 14) * 0.85), 15) }
+    /// From a line's start to its words: the box and a clear gap after it,
+    /// the same on every item whatever the font.
+    static func markerWidth(_ f: NSFont?) -> CGFloat { boxSide(f) + 1 + 9 }
 
     /// Colours and strike-through for the checklist lines (no undo, no save).
     func styleChecks() {
@@ -1650,13 +1661,16 @@ final class NoteTextView: NSTextView {
         if let f = baseFont ?? font { storage.addAttribute(.font, value: f, range: NSRange(location: 0, length: storage.length)) }
         storage.removeAttribute(.kern, range: NSRange(location: 0, length: storage.length))
         let mf = baseFont ?? font ?? .systemFont(ofSize: 14)
-        let w = { (t: String) in (t as NSString).size(withAttributes: [.font: mf]).width }
-        // A ticked marker "[x] " is as wide as an open "[ ] ", so ticking
-        // never moves the words.
-        let tickGap = w("[ ] ") - w("[x] ")
+        // Every marker ("[ ] " or "[x] ") takes exactly the box and a gap:
+        // the last character's spacing makes up the difference, so the words
+        // always start at the same place with room after the box (his 19 Dec:
+        // "there is no spacing between the thing and the stuff you write").
+        let want = Self.markerWidth(mf)
         for c in checkLines() {
-            storage.addAttribute(.foregroundColor, value: NSColor.clear, range: NSRange(location: c.start, length: 4))
-            if c.on, abs(tickGap) > 0.1 { storage.addAttribute(.kern, value: tickGap, range: NSRange(location: c.start + 1, length: 1)) }
+            let marker = NSRange(location: c.start, length: 4)
+            storage.addAttribute(.foregroundColor, value: NSColor.clear, range: marker)
+            let has = storage.attributedSubstring(from: marker).size().width
+            storage.addAttribute(.kern, value: want - has, range: NSRange(location: c.start + 3, length: 1))
             if c.on {
                 let line = ns.lineRange(for: NSRange(location: c.start, length: 0))
                 let rest = NSRange(location: c.start + 4, length: max(0, line.length - 4 - (ns.substring(with: line).hasSuffix("\n") ? 1 : 0)))
@@ -1666,6 +1680,8 @@ final class NoteTextView: NSTextView {
         storage.endEditing()
         typingAttributes[.foregroundColor] = ink
         typingAttributes[.strikethroughStyle] = nil
+        typingAttributes[.kern] = nil
+        if let f = baseFont { typingAttributes[.font] = f }
         needsDisplay = true
     }
 
