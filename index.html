@@ -8874,6 +8874,17 @@ body.dark .home-sticky{box-shadow:0 1px 1px rgba(0,0,0,.3),0 5px 14px -2px rgba(
 .home-sticky.sn-hand{font-family:'Noteworthy','Segoe Print','Bradley Hand','Comic Sans MS',cursive;}
 .home-sticky.sn-serif{font-family:'New York',ui-serif,Georgia,'Noto Serif KR',serif;}
 .home-sticky.sn-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+/* Parts of a note formatted on their own in Desk (style.rich). */
+.home-sticky .snr-rounded{font-family:ui-rounded,'SF Pro Rounded',system-ui,sans-serif;}
+.home-sticky .snr-hand{font-family:'Noteworthy','Segoe Print','Bradley Hand','Comic Sans MS',cursive;}
+.home-sticky .snr-serif{font-family:'New York',ui-serif,Georgia,'Noto Serif KR',serif;}
+.home-sticky .snr-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+.home-sticky .snr-zs{font-size:12.5px;}
+.home-sticky .snr-zm{font-size:13.5px;}
+.home-sticky .snr-zl{font-size:15.5px;}
+.home-sticky .snr-b{font-weight:700;}
+.home-sticky .snr-i{font-style:italic;}
+.home-sticky .snr-u{text-decoration:underline;}
 .home-sticky.sn-s{--sn-fs:12.5px;--sn-lh:18px;}
 .home-sticky.sn-l{--sn-fs:15.5px;--sn-lh:23px;}
 /* Each tile sits in a wrap that carries the Handmade look's pieces (they
@@ -56664,12 +56675,44 @@ function stickySendDay(dateKey, events, todos){
 /* A note's text with its checklist lines ('[ ] ' / '[x] ' at a line's start,
    as Desk writes them) drawn as boxes; a box ticks the line and saves. */
 function stickyBodyHtml(n){
+  const runs = stickyRichRuns(n);
+  let at = 0;
   return String(n.body || '').split('\n').map((line, i)=>{
+    const start = at;
+    at += line.length + 1;
     const m = /^\[( |x|X)\] ?(.*)$/.exec(line);
-    if(!m) return escapeHtml(line);
+    if(!m) return stickyRichHtml(line, start, runs);
     const on = m[1] !== ' ';
-    return `<span class="sn-check${on ? ' on' : ''}"><button type="button" class="sn-box" role="checkbox" aria-checked="${on}" data-sn-tick="${escapeHtml(n.id)}" data-line="${i}" aria-label="${escapeHtml(m[2] || t('stickyEmpty'))}">${on ? ICON.check(11) : ''}</button><span class="sn-check-t">${escapeHtml(m[2])}</span></span>`;
+    return `<span class="sn-check${on ? ' on' : ''}"><button type="button" class="sn-box" role="checkbox" aria-checked="${on}" data-sn-tick="${escapeHtml(n.id)}" data-line="${i}" aria-label="${escapeHtml(m[2] || t('stickyEmpty'))}">${on ? ICON.check(11) : ''}</button><span class="sn-check-t">${stickyRichHtml(m[2], start + line.length - m[2].length, runs)}</span></span>`;
   }).join('\n');
+}
+/* Parts of a note formatted on their own in Desk: style.rich is a list of
+   {s, l, f, z, b, i, u} over the body (UTF-16 offsets, as JS counts them).
+   Runs past the text's end are cut short or left out. */
+function stickyRichRuns(n){
+  const r = stickyStyle(n).rich, len = String(n.body || '').length;
+  if(!Array.isArray(r)) return [];
+  return r.filter(x=> x && Number.isInteger(x.s) && Number.isInteger(x.l) && x.s >= 0 && x.l > 0 && x.s < len).slice(0, 2000).map(x=> ({
+    s: x.s, e: Math.min(x.s + x.l, len),
+    cls: [['rounded', 'hand', 'serif', 'mono'].includes(x.f) ? 'snr-' + x.f : '', ['s', 'm', 'l'].includes(x.z) ? 'snr-z' + x.z : '',
+      x.b ? 'snr-b' : '', x.i ? 'snr-i' : '', x.u ? 'snr-u' : ''].filter(Boolean)
+  })).filter(x=> x.cls.length);
+}
+// A piece of text starting at `start` in the body, its formatted parts in spans.
+function stickyRichHtml(str, start, runs){
+  const end = start + str.length;
+  const mine = runs.filter(r=> r.s < end && r.e > start);
+  if(!mine.length) return escapeHtml(str);
+  const cuts = new Set([start, end]);
+  mine.forEach(r=>{ cuts.add(Math.max(r.s, start)); cuts.add(Math.min(r.e, end)); });
+  const pts = Array.from(cuts).sort((a, b)=> a - b);
+  let out = '';
+  for(let k = 0; k + 1 < pts.length; k++){
+    const a = pts[k], b = pts[k + 1], piece = escapeHtml(str.slice(a - start, b - start));
+    const cls = Array.from(new Set(mine.filter(r=> r.s <= a && r.e >= b).flatMap(r=> r.cls)));
+    out += cls.length ? `<span class="${cls.join(' ')}">${piece}</span>` : piece;
+  }
+  return out;
 }
 async function stickyTick(id, line){
   const n = stickyNotes.find(x=> x.id === id);

@@ -63,6 +63,10 @@ internal sealed class NoteStyle
     public List<NoteFile>? files { get; set; }
     /// Handmade only: "heart", "star", "flower", "smile"; null = none.
     public string? sticker { get; set; }
+    /// Formatting over parts of the text, made on a Mac ([{s, l, f, z, b, i, u}]:
+    /// UTF-16 offsets into the body). Windows draws the note in its own font
+    /// and keeps these as they are, moved along when the text changes here.
+    public JsonArray? rich { get; set; }
 
     public bool Handmade => look == "paper";
     public static readonly string[] HolderKinds = { "tape", "stripes", "dots", "check", "plain", "masking", "corners", "pin", "none" };
@@ -86,10 +90,11 @@ internal sealed class NoteStyle
     public bool Folded => min == true;
 
     public NoteStyle Copy() => new() { paper = paper, font = font, size = size, see = see, clear = clear, min = min, look = look, holder = holder, tape = tape,
-        sticker = sticker, files = files?.Select(f => new NoteFile { n = f.n, p = f.p, b = f.b, d = f.d }).ToList() };
+        sticker = sticker, files = files?.Select(f => new NoteFile { n = f.n, p = f.p, b = f.b, d = f.d }).ToList(), rich = rich?.DeepClone() as JsonArray };
     static string FilesKey(List<NoteFile>? l) => l == null ? "" : string.Join("|", l.Select(f => f.n + "\u0001" + f.p + "\u0001" + f.d));
     public bool Same(NoteStyle? o) => o != null && o.paper == paper && o.font == font && o.size == size && o.see == see && o.clear == clear && o.min == min
-        && o.look == look && o.holder == holder && o.tape == tape && o.sticker == sticker && FilesKey(o.files) == FilesKey(files);
+        && o.look == look && o.holder == holder && o.tape == tape && o.sticker == sticker && FilesKey(o.files) == FilesKey(files)
+        && (o.rich?.ToJsonString() ?? "") == (rich?.ToJsonString() ?? "");
 
     public JsonObject Json()
     {
@@ -105,6 +110,7 @@ internal sealed class NoteStyle
         if (tape != null) d["tape"] = tape;
         if (sticker != null) d["sticker"] = sticker;
         if (files is { Count: > 0 }) d["files"] = new JsonArray(files.Select(f => (JsonNode)f.Json()).ToArray());
+        if (rich is { Count: > 0 }) d["rich"] = rich.DeepClone();
         return d;
     }
 
@@ -118,7 +124,38 @@ internal sealed class NoteStyle
         var tape = S(d?["tape"]);
         return new NoteStyle { paper = S(d?["paper"]), font = S(d?["font"]), size = S(d?["size"]), see = B(d?["see"]), clear = D(d?["clear"]), min = B(d?["min"]),
             look = S(d?["look"]), holder = S(d?["holder"]), tape = tape != null && NoteColor.IsHex(tape) ? NoteColor.Paper(tape) : null, sticker = S(d?["sticker"]),
-            files = files is { Count: > 0 } ? files : null };
+            files = files is { Count: > 0 } ? files : null, rich = d?["rich"] is JsonArray ra && ra.Count > 0 ? (JsonArray)ra.DeepClone() : null };
+    }
+}
+
+/// style.rich kept in step with text typed on this PC.
+internal static class RichRuns
+{
+    static int? I(JsonNode? n) => n is JsonValue v && v.TryGetValue<int>(out var x) ? x : n is JsonValue w && w.TryGetValue<double>(out var y) ? (int)y : null;
+
+    /// The runs after the text went from `before` to `after` (bodies with
+    /// \n line ends): a run before the change stays, one after it moves by
+    /// the change's length, one around it grows or shrinks with it, and the
+    /// part of a run that was replaced loses its formatting.
+    public static JsonArray? Shift(JsonArray? runs, string before, string after)
+    {
+        if (runs == null || runs.Count == 0 || before == after) return runs;
+        int max = Math.Min(before.Length, after.Length), pre = 0, suf = 0;
+        while (pre < max && before[pre] == after[pre]) pre++;
+        while (suf < max - pre && before[before.Length - 1 - suf] == after[after.Length - 1 - suf]) suf++;
+        int oldEnd = before.Length - suf, newEnd = after.Length - suf, delta = after.Length - before.Length;
+        int Map(int p, bool end) => p <= pre ? p : p >= oldEnd ? p + delta : end ? pre : newEnd;
+        var outArr = new JsonArray();
+        foreach (var r in runs.OfType<JsonObject>())
+        {
+            if (I(r["s"]) is not int s || I(r["l"]) is not int l || l <= 0) continue;
+            int a = Map(s, false), e = Map(s + l, true);
+            if (e <= a) continue;
+            var c = (JsonObject)r.DeepClone();
+            c["s"] = a; c["l"] = e - a;
+            outArr.Add(c);
+        }
+        return outArr.Count > 0 ? outArr : null;
     }
 }
 
@@ -408,6 +445,7 @@ internal sealed class NotesStore
             // With none chosen, a new note starts Handmade (his ask, 18 Dec).
             if (d == null) st.look = "paper";
             st.min = null;
+            st.rich = null;
             var c = d?["color"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : NoteColor.All[0].Hex;
             return (c, st);
         }
@@ -418,6 +456,7 @@ internal sealed class NotesStore
         if (!notes.TryGetValue(id, out var n)) return;
         var st = (n.style ?? new NoteStyle()).Copy();
         st.min = null;
+        st.rich = null;
         Prefs.NoteDefaultLook = new JsonObject { ["color"] = NoteColor.Paper(n.color), ["style"] = st.Json() };
     }
 
@@ -442,7 +481,13 @@ internal sealed class NotesStore
             if (f.behind != null) d["behind"] = f.behind;
             frames[k] = d;
         }
-        return new JsonObject { ["id"] = n.id, ["body"] = n.body, ["color"] = n.color, ["show_web"] = n.showWeb, ["style"] = (n.style ?? new NoteStyle()).Json(), ["frames"] = frames };
+        // The server keeps a style of up to 16000 characters: the formatting
+        // of parts of the text goes first, then the files' bookmarks.
+        var style = (n.style ?? new NoteStyle()).Json();
+        if (style["rich"] != null && style.ToJsonString().Length > 15000) style.Remove("rich");
+        if (style.ToJsonString().Length > 15000 && style["files"] is JsonArray fl)
+            foreach (var f in fl.OfType<JsonObject>()) f.Remove("b");
+        return new JsonObject { ["id"] = n.id, ["body"] = n.body, ["color"] = n.color, ["show_web"] = n.showWeb, ["style"] = style, ["frames"] = frames };
     }
 
     static bool Ok(JsonNode? r) => r?["ok"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
@@ -588,6 +633,8 @@ internal sealed class NoteForm : Form
     string colorHex;
     NoteStyle style;
     bool applying;
+    /// The text as last seen (\n line ends), to move style.rich along with a change.
+    string lastBody = "";
     bool controlsOn = true;
     int fullHeight;
     const int Grip = 6;
@@ -601,6 +648,7 @@ internal sealed class NoteForm : Form
         showWeb = note.showWeb;
         colorHex = note.color;
         style = (note.style ?? new NoteStyle()).Copy();
+        lastBody = note.body.Replace("\r\n", "\n");
         Text = L("Sticky note");
         Icon = DeskApp.AppIcon;
         FormBorderStyle = FormBorderStyle.None;
@@ -620,7 +668,14 @@ internal sealed class NoteForm : Form
         text.TextChanged += (_, _) =>
         {
             title.Text = FirstLine(text.Text);
-            if (!applying) store?.Edited(id, body: text.Text.Replace("\r\n", "\n"));
+            var now = text.Text.Replace("\r\n", "\n");
+            if (applying) { lastBody = now; return; }
+            // Formatting made on a Mac stays with its words.
+            var moved = RichRuns.Shift(style.rich, lastBody, now);
+            var richChanged = (moved?.ToJsonString() ?? "") != (style.rich?.ToJsonString() ?? "");
+            lastBody = now;
+            if (richChanged) style.rich = moved;
+            store?.Edited(id, body: now, style: richChanged ? style : null);
         };
         text.GotFocus += (_, _) => SyncControls();
         text.LostFocus += (_, _) => SyncControls();
@@ -886,6 +941,8 @@ internal sealed class NoteForm : Form
             applying = false;
         }
         var next = (n.style ?? new NoteStyle()).Copy();
+        // A note being typed in keeps the formatting that goes with its text.
+        if (ContainsFocus && text.Focused) next.rich = style.rich?.DeepClone() as JsonArray;
         if (!next.Same(style))
         {
             var wasFolded = style.Folded;

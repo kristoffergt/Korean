@@ -579,8 +579,11 @@ final class NotesStore {
             frames[k] = d
         }
         var style = (n.style ?? NoteStyle()).dict
-        // The server keeps a style of up to 16000 characters: with many files
-        // the bookmarks go first (the path still opens the file here).
+        func size() -> Int { (try? JSONSerialization.data(withJSONObject: style))?.count ?? 0 }
+        // The server keeps a style of up to 16000 characters: the formatting
+        // of parts of the text goes first (the text itself is in the body),
+        // then, with many files, the bookmarks (the path still opens the file here).
+        if style["rich"] != nil, size() > 15000 { style["rich"] = nil }
         if let data = try? JSONSerialization.data(withJSONObject: style), data.count > 15000,
            let files = style["files"] as? [[String: Any]] {
             style["files"] = files.map { f in var f = f; f["b"] = nil; return f }
