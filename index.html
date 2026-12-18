@@ -8674,12 +8674,12 @@ html.desk-off #deskCal{visibility:hidden !important;}
 html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;
   --dk-panel:rgba(255,255,255,.62);--dk-panel-out:rgba(255,255,255,.34);--dk-ink:#1d2320;--dk-soft:rgba(29,35,32,.62);
   --dk-line:rgba(0,0,0,.08);--dk-today:#4F7563;--dk-shadow:0 1px 2px rgba(255,255,255,.7);
-  --dk-tip-bg:rgba(29,35,32,.9);--dk-tip-ink:#fff;--dk-on-ink:#fff;
+  --dk-tip-bg:rgba(29,35,32,.9);--dk-tip-ink:#fff;--dk-on-ink:#fff;--dk-seal:#B33B34;
   font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;color:var(--dk-ink);}
 @media (prefers-color-scheme: dark){
   html.desk-cal #deskCal{--dk-panel:rgba(22,24,26,.58);--dk-panel-out:rgba(22,24,26,.3);--dk-ink:#f2f4f3;--dk-soft:rgba(242,244,243,.66);
     --dk-line:rgba(255,255,255,.1);--dk-today:#8fc4aa;--dk-shadow:0 1px 2px rgba(0,0,0,.7);
-    --dk-tip-bg:rgba(242,244,243,.92);--dk-tip-ink:#1d2320;--dk-on-ink:#1d2320;}
+    --dk-tip-bg:rgba(242,244,243,.92);--dk-tip-ink:#1d2320;--dk-on-ink:#1d2320;--dk-seal:#f08a82;}
 }
 .dk-head{position:absolute;display:flex;flex-direction:column;justify-content:flex-end;}
 .dk-month{font-size:26px;font-weight:700;letter-spacing:.2px;text-shadow:var(--dk-shadow);padding:0 6px 4px;}
@@ -8702,6 +8702,10 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 .dk-item.dk-file .ui-icon{flex:none;}
 .dk-item span.dk-t{overflow:hidden;text-overflow:ellipsis;}
 .dk-more{font-size:10.5px;color:var(--dk-soft);}
+/* The GSIS academic calendar's dates (the site's .cal-school look). */
+.dk-item.dk-school{color:var(--dk-soft);font-style:italic;}
+.dk-school-mark{flex:none;width:7px;height:7px;border-radius:2px;border:1.4px solid currentColor;box-sizing:border-box;}
+.dk-item.dk-school.holiday,.dk-cell.holiday:not(.today) .dk-num{color:var(--dk-seal);}
 .dk-signin{position:absolute;transform:translateX(-50%);text-align:center;width:max-content;max-width:340px;padding:12px 16px;border-radius:12px;background:var(--dk-panel);
   border:1px solid var(--dk-line);font-size:13px;line-height:1.4;}
 /* The clickable parts (a Desk new enough to say so, trackerDesk.version 2):
@@ -8739,7 +8743,70 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 /* A date with snapped icons: its words move into the slots the icons left free. */
 .dk-in{position:absolute;box-sizing:border-box;padding:5px 7px;overflow:hidden;display:flex;flex-direction:column;gap:2px;}
 .dk-more.dk-corner{position:absolute;left:7px;bottom:2px;font-weight:600;}
-@media (prefers-reduced-motion: reduce){ .dk-tool-in,.dk-tool-in .ui-icon,.dk-si-in,.dk-si-x,.dk-tip{transition:none !important;} }
+/* A date whose every slot holds an icon: its number where it always is, and
+   in the top right corner a count ("3+") that opens the day's list (Desk 0.16,
+   trackerDesk.version 4). Clear of the icons' names, which sit at the bottom. */
+.dk-badge{position:absolute;top:6px;right:6px;height:18px;}
+.dk-badge-in{display:block;min-width:18px;height:18px;box-sizing:border-box;padding:0 6px;border-radius:9px;background:var(--dk-today);color:var(--dk-on-ink);
+  font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .14s ease;}
+.dk-badge.hover .dk-badge-in{transform:scale(1.2);}
+.dk-badge.press .dk-badge-in{transform:scale(.94);}
+/* An entry or the "+3" line takes a click (Desk 0.16): it opens for editing, or the day's list. */
+.dk-item[data-spot]{border-radius:4px;transition:background-color .14s ease;}
+.dk-item[data-spot].hover{background:var(--dk-line);}
+.dk-item[data-spot].hover .dk-t{text-decoration:underline;text-underline-offset:2px;}
+.dk-more[data-spot]{align-self:flex-start;border-radius:4px;padding:0 3px;margin-left:-3px;transition:background-color .14s ease,color .14s ease;}
+.dk-more[data-spot].hover{background:var(--dk-line);color:var(--dk-ink);}
+@media (prefers-reduced-motion: reduce){ .dk-tool-in,.dk-tool-in .ui-icon,.dk-si-in,.dk-si-x,.dk-tip,.dk-badge-in,.dk-item[data-spot],.dk-more[data-spot]{transition:none !important;} }
+/* ---------- DESK'S ENTRY WINDOW (?desk=entry) ----------
+   The small window Desk opens over a date: add a to-do or an event, edit
+   one, or the day's list from a date's count. The site's own look, in the
+   site's theme. It holds no data and no session of its own: every read and
+   write goes through the calendar page (deskEntryAct), by way of the app. */
+html.desk-entry, html.desk-entry body{overflow:hidden !important;}
+html.desk-entry body{padding:0 !important;margin:0 !important;background:var(--paper-dim) !important;min-height:0 !important;}
+html.desk-entry body > *:not(#deskEntry){display:none !important;}
+#deskEntry{display:none;}
+html.desk-entry #deskEntry{display:block;}
+.dke{padding:16px 18px 16px;box-sizing:border-box;width:100%;}
+.dke-head{display:flex;align-items:center;gap:8px;margin:0 0 12px;}
+.dke-head h2{flex:1;margin:0;font-size:17px;line-height:1.3;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.dke-head .icon-btn{flex:none;}
+.dke-back{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border-radius:8px;
+  background:none;border:none;color:var(--ink-soft);cursor:pointer;transition:transform .14s ease,color .14s ease;}
+.dke-back:hover,.dke-back:focus-visible{background:none;color:var(--ink);transform:scale(1.2);}
+.dke .field{display:flex;flex-direction:column;gap:4px;margin:0 0 10px;min-width:0;}
+.dke .field label{font-size:12px;font-weight:600;color:var(--ink-soft);}
+.dke .field input{width:100%;box-sizing:border-box;}
+.dke-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.dke-seg{display:flex;gap:4px;padding:3px;margin:0 0 12px;border-radius:10px;background:var(--paper);border:1px solid var(--line);}
+.dke-seg button{flex:1;padding:6px 10px;border:none;border-radius:7px;background:none;color:var(--ink-soft);font:inherit;font-size:13px;font-weight:600;cursor:pointer;}
+.dke-seg button:hover{background:var(--paper-dim);color:var(--ink);}
+.dke-seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper);}
+.dke-check{display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0 10px;cursor:pointer;width:max-content;}
+.dke-msg{font-size:12.5px;margin:0 0 10px;color:var(--ink-soft);}
+.dke-msg.err{color:var(--danger);}
+.dke-acts{display:flex;align-items:center;gap:8px;margin-top:4px;}
+.dke-acts .dke-gap{flex:1;}
+.dke-acts .export-btn{font-size:12.5px;padding:7px 14px;}
+.dke-list{display:flex;flex-direction:column;max-height:340px;overflow-y:auto;margin:0 -6px;}
+.dke-row{display:flex;align-items:center;gap:8px;padding:6px;border-radius:8px;}
+.dke-row:hover{background:var(--paper);}
+.dke-row .todo-check{margin-top:0;}
+.dke-dot{flex:none;width:10px;height:10px;border-radius:50%;margin:0 5px;}
+.dke-open{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;padding:0;border:none;background:none;color:var(--ink);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;}
+.dke-open:hover,.dke-open:focus-visible{background:none;}
+.dke-open .dke-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:transform .14s ease;transform-origin:left center;}
+.dke-open:hover .dke-t{transform:scale(1.08);}
+.dke-row.done .dke-t{text-decoration:line-through;color:var(--ink-soft);}
+.dke-time{flex:none;font-size:12px;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
+.dke-row .act-icon{flex:none;color:var(--edit);}
+.dke-ro .dke-open{cursor:default;color:var(--ink-soft);font-style:italic;}
+.dke-school{flex:none;width:20px;display:flex;justify-content:center;color:var(--ink-soft);}
+.dke-school.holiday,.dke-school.holiday + .dke-open{color:var(--seal);}
+.dke-empty{font-size:13px;color:var(--ink-soft);padding:6px 0 10px;}
+.dke-foot{display:flex;justify-content:flex-end;margin-top:12px;}
+@media (prefers-reduced-motion: reduce){ .dke-back,.dke-open .dke-t{transition:none !important;} }
 .dk-cell.dk-skel .dk-item{height:9px;border-radius:5px;background:var(--dk-line);margin-top:4px;}
 /* Sticky notes on Home and in Settings (the Mac app writes them; a note
    marked "Also show on the site and phone" shows on Home). */
@@ -8816,6 +8883,7 @@ body.dark .home-sticky-wrap.sn-handmade::before,body.dark .home-sticky-wrap.sn-h
 </head>
 <body>
 <div id="deskCal" aria-hidden="true"></div>
+<div id="deskEntry"></div>
 <!-- GUEST MODE BANNER (client-only, nothing saved -- see enterGuestMode()).
      Sits above the real #appScreen -- guest mode reuses the real app UI
      wholesale rather than a separate stripped-down page. -->
@@ -11726,6 +11794,11 @@ var DESK_VIEW = (function(){ try { return new URLSearchParams(location.search).g
 // buttons and its sign-in box (deskSpotsPost); an older one cannot.
 var DESK_TOOLS = IN_DESK && DESK_VIEW === 'calendar' && Number(window.trackerDesk.version) >= 2;
 if(DESK_VIEW === 'calendar') document.documentElement.classList.add('desk-cal');
+// Desk 0.16 and later (bridge version 4): an entry on the calendar, a date's
+// "+3" and a full date's count take a click, which opens Desk's entry window
+// (?desk=entry, drawn by this page too: deskEntryBoot).
+var DESK_ITEMS = IN_DESK && DESK_VIEW === 'calendar' && Number(window.trackerDesk.version) >= 4;
+if(DESK_VIEW === 'entry') document.documentElement.classList.add('desk-entry');
 // The Mac app's calendar switched off: the page still runs (sign-in, sticky
 // notes) and draws nothing.
 if(DESK_VIEW === 'calendar' && /[?&]off=1(&|$)/.test(location.search)) document.documentElement.classList.add('desk-off');
@@ -19800,7 +19873,12 @@ var OWN_LOGIN_RETURN = (function(){
     return m[2] === 'web' ? back : null;
   }catch(e){ return null; }
 })();
-const realSupabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Desk's entry window holds no session of its own (its reads and writes go
+// through the calendar page), so it never refreshes the shared session's
+// token beside the calendar's own client.
+const realSupabaseClient = DESK_VIEW === 'entry'
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
+  : window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Guest mode swaps this whole binding for a localStorage-backed mock (see
 // createGuestSupabaseClient() near enterGuestMode()) rather than touching
 // any of the ~193 existing supabaseClient.* call sites across the file.
@@ -19853,6 +19931,7 @@ const I18N = {
   en: {
     stickyDelete:'Delete note',
     stickyFileElsewhere:'On another computer',
+    dkeBack:'Back', dkeAdd:'Add', dkeNothing:'Nothing on this day.', dkeTodo:'To-do', dkeEvent:'Event', dkeDone:'Done', dkeSiteOnly:'Change this one on the site.', dkeDelete:'Delete', dkeSave:'Save', dkeOpenSite:'Open the site', dkeSignInFirst:'Sign in first.', dkeNotSaved:'That could not be saved. Try again.', dkeDayCount:'{n} entries on this day', dkeDayCountOne:'1 entry on this day',
     deskToolDesktop:'Show desktop',
     deskSignInGo:'Sign in to see your calendar here', deskSignInHide:'Hide', deskToolSettings:'Desk settings', deskToolWidgets:'Widgets', deskToolNote:'New sticky note',
     annHead:'Send an announcement', annTitle:'Title', annBody:'Message', annLink:'Link to', annLinkNone:'No link', annPage:'Page', annWho:'Send to', annWhoAll:'Everyone', annWhoYonsei:'Everyone at Yonsei', annWhoChosen:'Chosen people', annPeople:'People', annPeopleSearch:'Search by name', annPreview:'Preview', annConfirm:'Send to {n} people?', annConfirmOne:'Send to {n} person?', annNobody:'No one would get this.', annSent:'Sent to {n} people', annSentOne:'Sent to {n} person', annRecent:'Last sent', annRecentCount:'{n} people', annRecentCountOne:'{n} person', notifTypeAnnouncement:'Announcements',
@@ -20096,6 +20175,7 @@ const I18N = {
   ko: {
     stickyDelete:'메모 삭제',
     stickyFileElsewhere:'다른 컴퓨터에 있어요',
+    dkeBack:'뒤로', dkeAdd:'추가', dkeNothing:'이날은 일정이 없어요.', dkeTodo:'할 일', dkeEvent:'일정', dkeDone:'완료', dkeSiteOnly:'이 항목은 사이트에서 바꿔 주세요.', dkeDelete:'삭제', dkeSave:'저장', dkeOpenSite:'사이트 열기', dkeSignInFirst:'먼저 로그인해 주세요.', dkeNotSaved:'저장하지 못했어요. 다시 해 주세요.', dkeDayCount:'이날 항목 {n}개',
     deskToolDesktop:'바탕화면 보기',
     deskSignInGo:'로그인하고 여기서 캘린더 보기', deskSignInHide:'숨기기', deskToolSettings:'Desk 설정', deskToolWidgets:'위젯', deskToolNote:'새 스티커 메모',
     annHead:'공지 보내기', annTitle:'제목', annBody:'내용', annLink:'연결할 곳', annLinkNone:'연결 안 함', annPage:'페이지', annWho:'받는 사람', annWhoAll:'모든 사람', annWhoYonsei:'연세대 사용자 모두', annWhoChosen:'직접 고르기', annPeople:'사람', annPeopleSearch:'이름으로 검색', annPreview:'미리 보기', annConfirm:'{n}명에게 보낼까요?', annNobody:'받을 사람이 없어요.', annSent:'{n}명에게 보냈어요', annRecent:'최근에 보낸 공지', annRecentCount:'{n}명', notifTypeAnnouncement:'공지',
@@ -20335,6 +20415,7 @@ const I18N = {
   vi: {
     stickyDelete:'Xóa ghi chú',
     stickyFileElsewhere:'Ở máy tính khác',
+    dkeBack:'Quay lại', dkeAdd:'Thêm', dkeNothing:'Ngày này chưa có gì.', dkeTodo:'Việc cần làm', dkeEvent:'Sự kiện', dkeDone:'Xong', dkeSiteOnly:'Hãy đổi mục này trên trang web.', dkeDelete:'Xóa', dkeSave:'Lưu', dkeOpenSite:'Mở trang web', dkeSignInFirst:'Hãy đăng nhập trước.', dkeNotSaved:'Chưa lưu được. Hãy thử lại.', dkeDayCount:'{n} mục trong ngày này',
     deskToolDesktop:'Hiện màn hình nền',
     deskSignInGo:'Đăng nhập để xem lịch của bạn ở đây', deskSignInHide:'Ẩn', deskToolSettings:'Cài đặt Desk', deskToolWidgets:'Tiện ích', deskToolNote:'Ghi chú dán mới',
     annHead:'Gửi thông báo chung', annTitle:'Tiêu đề', annBody:'Nội dung', annLink:'Liên kết đến', annLinkNone:'Không liên kết', annPage:'Trang', annWho:'Gửi đến', annWhoAll:'Mọi người', annWhoYonsei:'Mọi người ở Yonsei', annWhoChosen:'Người được chọn', annPeople:'Người nhận', annPeopleSearch:'Tìm theo tên', annPreview:'Xem trước', annConfirm:'Gửi đến {n} người?', annNobody:'Không có ai nhận được.', annSent:'Đã gửi đến {n} người', annRecent:'Đã gửi gần đây', annRecentCount:'{n} người', notifTypeAnnouncement:'Thông báo chung',
@@ -20575,6 +20656,7 @@ const I18N = {
   ja: {
     stickyDelete:'付箋を削除',
     stickyFileElsewhere:'別のコンピュータにあります',
+    dkeBack:'戻る', dkeAdd:'追加', dkeNothing:'この日は予定がありません。', dkeTodo:'ToDo', dkeEvent:'予定', dkeDone:'完了', dkeSiteOnly:'これはサイトで変更してください。', dkeDelete:'削除', dkeSave:'保存', dkeOpenSite:'サイトを開く', dkeSignInFirst:'先にログインしてください。', dkeNotSaved:'保存できませんでした。もう一度お試しください。', dkeDayCount:'この日の項目 {n}件',
     deskToolDesktop:'デスクトップを表示',
     deskSignInGo:'ログインしてここにカレンダーを表示', deskSignInHide:'隠す', deskToolSettings:'Desk の設定', deskToolWidgets:'ウィジェット', deskToolNote:'新しい付箋',
     annHead:'お知らせを送る', annTitle:'タイトル', annBody:'メッセージ', annLink:'リンク先', annLinkNone:'リンクなし', annPage:'ページ', annWho:'送り先', annWhoAll:'全員', annWhoYonsei:'延世の全員', annWhoChosen:'選んだ人', annPeople:'相手', annPeopleSearch:'名前で検索', annPreview:'プレビュー', annConfirm:'{n}人に送りますか？', annNobody:'受け取る人がいません。', annSent:'{n}人に送りました', annRecent:'最近送ったお知らせ', annRecentCount:'{n}人', notifTypeAnnouncement:'お知らせ',
@@ -21089,6 +21171,7 @@ const I18N = {
   'zh-Hans': {
     stickyDelete:'删除便笺',
     stickyFileElsewhere:'在另一台电脑上',
+    dkeBack:'返回', dkeAdd:'添加', dkeNothing:'这一天没有安排。', dkeTodo:'待办', dkeEvent:'活动', dkeDone:'已完成', dkeSiteOnly:'请在网站上修改这一项。', dkeDelete:'删除', dkeSave:'保存', dkeOpenSite:'打开网站', dkeSignInFirst:'请先登录。', dkeNotSaved:'没能保存，请再试一次。', dkeDayCount:'这一天有 {n} 项',
     deskToolDesktop:'显示桌面',
     deskSignInGo:'登录后在这里查看日历', deskSignInHide:'隐藏', deskToolSettings:'Desk 设置', deskToolWidgets:'小组件', deskToolNote:'新建便笺',
     annHead:'发送公告', annTitle:'标题', annBody:'内容', annLink:'链接到', annLinkNone:'不加链接', annPage:'页面', annWho:'发给', annWhoAll:'所有人', annWhoYonsei:'延世的所有人', annWhoChosen:'指定的人', annPeople:'接收人', annPeopleSearch:'按名字搜索', annPreview:'预览', annConfirm:'要发给 {n} 个人吗？', annNobody:'没有人会收到。', annSent:'已发给 {n} 个人', annRecent:'最近发送', annRecentCount:'{n} 人', notifTypeAnnouncement:'公告',
@@ -21557,6 +21640,7 @@ const I18N = {
   'zh-Hant': {
     stickyDelete:'刪除便條',
     stickyFileElsewhere:'在另一台電腦上',
+    dkeBack:'返回', dkeAdd:'新增', dkeNothing:'這一天沒有安排。', dkeTodo:'待辦', dkeEvent:'活動', dkeDone:'已完成', dkeSiteOnly:'請在網站上修改這一項。', dkeDelete:'刪除', dkeSave:'儲存', dkeOpenSite:'開啟網站', dkeSignInFirst:'請先登入。', dkeNotSaved:'沒能儲存，請再試一次。', dkeDayCount:'這一天有 {n} 項',
     deskToolDesktop:'顯示桌面',
     deskSignInGo:'登入後在這裡查看行事曆', deskSignInHide:'隱藏', deskToolSettings:'Desk 設定', deskToolWidgets:'小工具', deskToolNote:'新增便條',
     annHead:'傳送公告', annTitle:'標題', annBody:'內容', annLink:'連結到', annLinkNone:'不加連結', annPage:'頁面', annWho:'傳送給', annWhoAll:'所有人', annWhoYonsei:'延世的所有人', annWhoChosen:'指定的人', annPeople:'收件人', annPeopleSearch:'依名字搜尋', annPreview:'預覽', annConfirm:'要傳送給 {n} 個人嗎？', annNobody:'沒有人會收到。', annSent:'已傳送給 {n} 個人', annRecent:'最近傳送', annRecentCount:'{n} 人', notifTypeAnnouncement:'公告',
@@ -22026,6 +22110,7 @@ const I18N = {
   fr: {
     stickyDelete:'Supprimer la note',
     stickyFileElsewhere:'Sur un autre ordinateur',
+    dkeBack:'Retour', dkeAdd:'Ajouter', dkeNothing:'Rien ce jour-là.', dkeTodo:'À faire', dkeEvent:'Événement', dkeDone:'Fait', dkeSiteOnly:'Modifiez celui-ci sur le site.', dkeDelete:'Supprimer', dkeSave:'Enregistrer', dkeOpenSite:'Ouvrir le site', dkeSignInFirst:'Connectez-vous d’abord.', dkeNotSaved:'Impossible d’enregistrer. Réessayez.', dkeDayCount:'{n} entrées ce jour-là', dkeDayCountOne:'1 entrée ce jour-là',
     deskToolDesktop:'Afficher le bureau',
     deskSignInGo:'Connectez-vous pour voir votre calendrier ici', deskSignInHide:'Masquer', deskToolSettings:'Réglages de Desk', deskToolWidgets:'Widgets', deskToolNote:'Nouvelle note adhésive',
     annHead:'Envoyer une annonce', annTitle:'Titre', annBody:'Message', annLink:'Lien vers', annLinkNone:'Aucun lien', annPage:'Page', annWho:'Destinataires', annWhoAll:'Tout le monde', annWhoYonsei:'Tout le monde à Yonsei', annWhoChosen:'Personnes choisies', annPeople:'Personnes', annPeopleSearch:'Rechercher par nom', annPreview:'Aperçu', annConfirm:'Envoyer à {n} personnes ?', annConfirmOne:'Envoyer à {n} personne ?', annNobody:'Personne ne la recevrait.', annSent:'Envoyée à {n} personnes', annSentOne:'Envoyée à {n} personne', annRecent:'Derniers envois', annRecentCount:'{n} personnes', annRecentCountOne:'{n} personne', notifTypeAnnouncement:'Annonces',
@@ -22482,6 +22567,7 @@ const I18N = {
   de: {
     stickyDelete:'Notiz löschen',
     stickyFileElsewhere:'Auf einem anderen Computer',
+    dkeBack:'Zurück', dkeAdd:'Hinzufügen', dkeNothing:'An diesem Tag ist nichts.', dkeTodo:'Aufgabe', dkeEvent:'Termin', dkeDone:'Erledigt', dkeSiteOnly:'Diesen Eintrag auf der Website ändern.', dkeDelete:'Löschen', dkeSave:'Speichern', dkeOpenSite:'Website öffnen', dkeSignInFirst:'Melde dich zuerst an.', dkeNotSaved:'Das ließ sich nicht speichern. Versuch es noch einmal.', dkeDayCount:'{n} Einträge an diesem Tag', dkeDayCountOne:'1 Eintrag an diesem Tag',
     deskToolDesktop:'Desktop anzeigen',
     deskSignInGo:'Melde dich an, um deinen Kalender hier zu sehen', deskSignInHide:'Ausblenden', deskToolSettings:'Desk-Einstellungen', deskToolWidgets:'Widgets', deskToolNote:'Neuer Notizzettel',
     annHead:'Ankündigung senden', annTitle:'Titel', annBody:'Nachricht', annLink:'Link zu', annLinkNone:'Kein Link', annPage:'Seite', annWho:'Senden an', annWhoAll:'Alle', annWhoYonsei:'Alle an der Yonsei', annWhoChosen:'Ausgewählte Personen', annPeople:'Personen', annPeopleSearch:'Nach Namen suchen', annPreview:'Vorschau', annConfirm:'An {n} Personen senden?', annConfirmOne:'An {n} Person senden?', annNobody:'Niemand würde sie bekommen.', annSent:'An {n} Personen gesendet', annSentOne:'An {n} Person gesendet', annRecent:'Zuletzt gesendet', annRecentCount:'{n} Personen', annRecentCountOne:'{n} Person', notifTypeAnnouncement:'Ankündigungen',
@@ -22938,6 +23024,7 @@ const I18N = {
   es: {
     stickyDelete:'Eliminar nota',
     stickyFileElsewhere:'En otro ordenador',
+    dkeBack:'Atrás', dkeAdd:'Añadir', dkeNothing:'No hay nada este día.', dkeTodo:'Tarea', dkeEvent:'Evento', dkeDone:'Hecho', dkeSiteOnly:'Cambia esta en el sitio.', dkeDelete:'Eliminar', dkeSave:'Guardar', dkeOpenSite:'Abrir el sitio', dkeSignInFirst:'Inicia sesión primero.', dkeNotSaved:'No se pudo guardar. Inténtalo de nuevo.', dkeDayCount:'{n} entradas este día', dkeDayCountOne:'1 entrada este día',
     deskToolDesktop:'Mostrar escritorio',
     deskSignInGo:'Inicia sesión para ver tu calendario aquí', deskSignInHide:'Ocultar', deskToolSettings:'Ajustes de Desk', deskToolWidgets:'Widgets', deskToolNote:'Nueva nota adhesiva',
     annHead:'Enviar un anuncio', annTitle:'Título', annBody:'Mensaje', annLink:'Enlace a', annLinkNone:'Sin enlace', annPage:'Página', annWho:'Enviar a', annWhoAll:'Todo el mundo', annWhoYonsei:'Todo el mundo en Yonsei', annWhoChosen:'Personas elegidas', annPeople:'Personas', annPeopleSearch:'Buscar por nombre', annPreview:'Vista previa', annConfirm:'¿Enviar a {n} personas?', annConfirmOne:'¿Enviar a {n} persona?', annNobody:'No le llegaría a nadie.', annSent:'Enviado a {n} personas', annSentOne:'Enviado a {n} persona', annRecent:'Últimos envíos', annRecentCount:'{n} personas', annRecentCountOne:'{n} persona', notifTypeAnnouncement:'Anuncios',
@@ -23394,6 +23481,7 @@ const I18N = {
   id: {
     stickyDelete:'Hapus catatan',
     stickyFileElsewhere:'Di komputer lain',
+    dkeBack:'Kembali', dkeAdd:'Tambah', dkeNothing:'Tidak ada apa pun di hari ini.', dkeTodo:'Tugas', dkeEvent:'Acara', dkeDone:'Selesai', dkeSiteOnly:'Ubah yang ini di situs.', dkeDelete:'Hapus', dkeSave:'Simpan', dkeOpenSite:'Buka situs', dkeSignInFirst:'Masuk dulu.', dkeNotSaved:'Tidak bisa disimpan. Coba lagi.', dkeDayCount:'{n} entri di hari ini',
     deskToolDesktop:'Tampilkan desktop',
     deskSignInGo:'Masuk untuk melihat kalender Anda di sini', deskSignInHide:'Sembunyikan', deskToolSettings:'Pengaturan Desk', deskToolWidgets:'Widget', deskToolNote:'Catatan tempel baru',
     annHead:'Kirim pengumuman', annTitle:'Judul', annBody:'Pesan', annLink:'Tautan ke', annLinkNone:'Tanpa tautan', annPage:'Halaman', annWho:'Kirim ke', annWhoAll:'Semua orang', annWhoYonsei:'Semua orang di Yonsei', annWhoChosen:'Orang yang dipilih', annPeople:'Orang', annPeopleSearch:'Cari berdasarkan nama', annPreview:'Pratinjau', annConfirm:'Kirim ke {n} orang?', annNobody:'Tidak ada yang akan menerimanya.', annSent:'Terkirim ke {n} orang', annRecent:'Terakhir dikirim', annRecentCount:'{n} orang', notifTypeAnnouncement:'Pengumuman',
@@ -23840,6 +23928,7 @@ const I18N = {
   ms: {
     stickyDelete:'Padam nota',
     stickyFileElsewhere:'Di komputer lain',
+    dkeBack:'Kembali', dkeAdd:'Tambah', dkeNothing:'Tiada apa-apa pada hari ini.', dkeTodo:'Tugasan', dkeEvent:'Acara', dkeDone:'Selesai', dkeSiteOnly:'Tukar yang ini di laman web.', dkeDelete:'Padam', dkeSave:'Simpan', dkeOpenSite:'Buka laman web', dkeSignInFirst:'Log masuk dahulu.', dkeNotSaved:'Tidak dapat disimpan. Cuba lagi.', dkeDayCount:'{n} entri pada hari ini',
     deskToolDesktop:'Tunjukkan desktop',
     deskSignInGo:'Log masuk untuk melihat kalendar anda di sini', deskSignInHide:'Sembunyikan', deskToolSettings:'Tetapan Desk', deskToolWidgets:'Widget', deskToolNote:'Nota lekat baharu',
     annHead:'Hantar pengumuman', annTitle:'Tajuk', annBody:'Mesej', annLink:'Pautan ke', annLinkNone:'Tiada pautan', annPage:'Halaman', annWho:'Hantar kepada', annWhoAll:'Semua orang', annWhoYonsei:'Semua orang di Yonsei', annWhoChosen:'Orang yang dipilih', annPeople:'Orang', annPeopleSearch:'Cari mengikut nama', annPreview:'Pratonton', annConfirm:'Hantar kepada {n} orang?', annNobody:'Tiada sesiapa akan menerimanya.', annSent:'Dihantar kepada {n} orang', annRecent:'Terakhir dihantar', annRecentCount:'{n} orang', notifTypeAnnouncement:'Pengumuman',
@@ -51428,7 +51517,8 @@ async function maybeOpenWorkspaceSetup(){
     workspaceLoaded = true;
     workspaceName = data.workspace_name || null;
     applyWorkspaceChrome();
-    if(workspaceKind === 'yonsei') setTimeout(()=> yonseiCalRefresh().finally(()=> mendCourseClassEnds()), 6000);
+    if(DESK_VIEW === 'calendar') deskRender();
+    if(workspaceKind === 'yonsei') setTimeout(()=> yonseiCalRefresh().finally(()=> mendCourseClassEnds()), DESK_VIEW ? 1500 : 6000);
     setTimeout(()=> clBoardSync(), 20000);
     return;
   }
@@ -56581,14 +56671,29 @@ function deskRender(){
   cal.days.forEach((d, i)=>{
     const col = i % 7, row = Math.floor(i / 7);
     const items = [];
+    // The GSIS academic calendar's dates (a Yonsei workspace, the same
+    // Settings switch as the site's month view), first, as the site draws
+    // them: soft italic words, a holiday in red. Nothing to edit or open.
+    const school = signed && !loading ? schoolDatesOn(d.key) : [];
+    school.forEach(e=>{
+      items.push(`<div class="dk-item dk-school${e.holiday ? ' holiday' : ''}"><span class="dk-school-mark"></span><span class="dk-t">${escapeHtml(e.title)}</span></div>`);
+    });
+    // With Desk 0.16 each entry takes a click (deskSpotsPost): it opens for editing.
+    const spot = (kind, id, title)=>{
+      if(!DESK_ITEMS) return '';
+      const sid = deskItemSpotId(kind, id, d.key);
+      return ` data-spot-group="${escapeHtml(sid)}" data-spot="${escapeHtml(sid)}" data-spot-tight="1" data-label="${escapeHtml(title || '')}"`;
+    };
     (evs[d.key] || []).slice().sort((a, b)=> calDaySortKey(a).localeCompare(calDaySortKey(b))).forEach(ev=>{
       const time = ev.event_time ? `<span class="dk-time">${escapeHtml(formatTime12h(ev.event_time))}</span>` : '';
-      items.push(`<div class="dk-item" data-kind="event" data-id="${escapeHtml(ev.id)}"><span class="dk-dot" style="background:${safeColor(ev.color, '#4F7563')}"></span>${time}<span class="dk-t">${escapeHtml(ev.title)}</span></div>`);
+      items.push(`<div class="dk-item${deskHoverId === deskItemSpotId('event', ev.id, d.key) ? ' hover' : ''}" data-kind="event" data-id="${escapeHtml(ev.id)}"${spot('event', ev.id, ev.title)}><span class="dk-dot" style="background:${safeColor(ev.color, '#4F7563')}"></span>${time}<span class="dk-t">${escapeHtml(ev.title)}</span></div>`);
     });
     (tds[d.key] || []).forEach(td=>{
       const time = td.due_time ? `<span class="dk-time">${escapeHtml(formatTime12h(td.due_time))}</span>` : '';
-      items.push(`<div class="dk-item" data-kind="todo" data-id="${escapeHtml(td.id)}"><span class="dk-box-mark"></span>${time}<span class="dk-t">${escapeHtml(td.title)}</span></div>`);
+      items.push(`<div class="dk-item${deskHoverId === deskItemSpotId('todo', td.id, d.key) ? ' hover' : ''}" data-kind="todo" data-id="${escapeHtml(td.id)}"${spot('todo', td.id, td.title)}><span class="dk-box-mark"></span>${time}<span class="dk-t">${escapeHtml(td.title)}</span></div>`);
     });
+    // Entries only (a file is not opened from here): what the count says.
+    const entryCount = items.length;
     (files[d.key] || []).forEach(name=>{
       items.push(`<div class="dk-item dk-file">${svgIcon(ICON_PATHS.doc, 11)}<span class="dk-t">${escapeHtml(name)}</span></div>`);
     });
@@ -56601,18 +56706,28 @@ function deskRender(){
     let body;
     if(loading) body = '<div class="dk-item"></div><div class="dk-item" style="width:60%"></div>';
     else if(items.length > fits){
-      // "+3": a count with no noun after it, so no singular is needed.
-      body = items.slice(0, Math.max(0, fits - 1)).join('') + `<div class="dk-more">+${items.length - Math.max(0, fits - 1)}</div>`;
+      // "+3": a count with no noun after it, so no singular is needed. With
+      // Desk 0.16 it opens the day's list.
+      const more = items.length - Math.max(0, fits - 1);
+      const sid = 'more:' + d.key;
+      const live = DESK_ITEMS && entryCount ? ` data-spot-group="${sid}" data-spot="${sid}" data-spot-tight="1" data-label="${escapeHtml(tCount('dkeDayCount', entryCount))}"` : '';
+      body = items.slice(0, Math.max(0, fits - 1)).join('') + `<div class="dk-more${live && deskHoverId === sid ? ' hover' : ''}"${live}>+${more}</div>`;
     } else body = items.join('');
-    const cls = 'dk-cell' + (d.out ? ' out' : '') + (d.key === today ? ' today' : '') + (loading ? ' dk-skel' : '');
+    const cls = 'dk-cell' + (d.out ? ' out' : '') + (d.key === today ? ' today' : '') + (loading ? ' dk-skel' : '') + (school.some(e=> e.holiday) ? ' holiday' : '');
     const dow = side && row === 0 ? `<span class="dk-dow-in">${escapeHtml(dows[col])}</span>` : '';
     let inner;
     if(!taken.size) inner = `<div class="dk-box"><div class="dk-num">${dow}${d.day}</div>${body}</div>`;
     else if(block) inner = `<div class="dk-box"></div><div class="dk-in" style="left:${block.c0 * sw + 3}px;top:${block.r0 * sh + 3}px;width:${block.w * sw - 6}px;height:${block.h * sh - 6}px"><div class="dk-num">${dow}${d.day}</div>${body}</div>`;
-    // Every slot taken: nowhere to move the words, so the date shows them as
-    // usual, under the icons (his call, 18 Dec: "if it can avoid ... Here it
-    // obviously cant, so it should just display properly").
-    else inner = `<div class="dk-box"><div class="dk-num">${dow}${d.day}</div>${body}</div>`;
+    // Every slot taken: the number where it always is, and a count in the
+    // top right corner, clear of the icons' names (his ask, 18 Dec: "it says
+    // 3+ in like the right hand corner. And you can click it, and it'll
+    // display the events"). "3+": a count with no noun after it.
+    else {
+      const sid = 'badge:' + d.key;
+      const live = DESK_ITEMS ? ` data-spot-group="${sid}" data-spot="${sid}" data-label="${escapeHtml(tCount('dkeDayCount', entryCount))}"` : '';
+      const badge = !loading && entryCount ? `<div class="dk-badge${live && deskHoverId === sid ? ' hover' : ''}"${live}><span class="dk-badge-in">${entryCount}+</span></div>` : '';
+      inner = `<div class="dk-box"><div class="dk-num">${dow}${d.day}</div></div>${badge}`;
+    }
     html += `<div class="${cls}" data-date="${d.key}" style="left:${left}px;top:${top}px;width:${cw}px;height:${ch}px">${inner}</div>`;
   });
   // Centred right below the month (his ask, 15 Dec: "the sign in should
@@ -56654,7 +56769,23 @@ var deskSpotsSent = '';
 function deskSpotsPost(){
   if(!DESK_TOOLS || DESK_VIEW !== 'calendar') return;
   const groups = [];
-  const box = el=>{ const r = el.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
+  const box = el=>{
+    const r = el.getBoundingClientRect();
+    let right = r.right, top = r.top, bottom = r.bottom;
+    // An entry's line takes clicks only as far as its words reach, so the
+    // empty rest of the date (and any icon there) stays Finder's.
+    if(el.dataset.spotTight){
+      right = r.left;
+      Array.from(el.children).forEach(c=>{ const cr = c.getBoundingClientRect(); if(cr.width) right = Math.max(right, cr.right); });
+      if(!el.children.length){
+        const rg = document.createRange(); rg.selectNodeContents(el);
+        right = Math.max(r.left, rg.getBoundingClientRect().right);
+      }
+      right = Math.min(r.right, right + 3);
+      top -= 1; bottom += 1;
+    }
+    return { l: Math.round(r.left), t: Math.round(top), w: Math.round(right - r.left), h: Math.round(bottom - top) };
+  };
   if(!document.documentElement.classList.contains('desk-off')){
     document.querySelectorAll('#deskCal [data-spot-group]').forEach(el=>{
       const g = Object.assign({ id: el.dataset.spotGroup }, box(el));
@@ -56779,7 +56910,14 @@ async function deskEntrySave(e){
     const ev = deskFindEvent(e.id);
     if(!ev || ev.user_id !== currentUser.id) return { ok: false, reason: 'gone' };
     const patch = { title, event_time: time };
+    // The entry window (Desk 0.16) sends the end time and the place too.
+    const hasEnd = e && Object.prototype.hasOwnProperty.call(e, 'endTime');
+    if(e && Object.prototype.hasOwnProperty.call(e, 'location')) patch.location = String(e.location || '').trim().slice(0, 200) || null;
     if(!time) patch.event_end_time = null;
+    else if(hasEnd && !ev.event_end_date){
+      const end = /^\d\d:\d\d$/.test(e.endTime || '') ? e.endTime : null;
+      patch.event_end_time = end && timeToMinutes(end) > timeToMinutes(time) ? end : null;
+    }
     else if(ev.event_time && ev.event_end_time && !ev.event_end_date){
       // The end keeps the length it had.
       const len = timeToMinutes(String(ev.event_end_time).slice(0, 5)) - timeToMinutes(String(ev.event_time).slice(0, 5));
@@ -56818,6 +56956,316 @@ function deskEntryUndo(){
   if(undoPending) undoCancel(undoPending);
   deskRender();
   return true;
+}
+// The click windows' name for one drawn entry: kind, the date it is drawn
+// on (10 characters), then its id (which may hold anything).
+function deskItemSpotId(kind, id, date){ return 'item:' + kind + ':' + date + ':' + encodeURIComponent(String(id)); }
+// One date's entries for the entry window's list, in the order the date
+// draws them. keep: to-dos ticked off in that list stay in it (a done to-do
+// leaves the calendar).
+function deskDayInfo(date, keep){
+  if(!/^\d{4}-\d\d-\d\d$/.test(date || '')) return null;
+  const signed = deskSignedIn();
+  const items = [];
+  if(signed){
+    let evs = {}, tds = {};
+    try { evs = eventsInRange(date, date); } catch(e){}
+    try { tds = calendarTodosByDate(date, date); } catch(e){}
+    const hm = v=> v ? String(v).slice(0, 5) : '';
+    schoolDatesOn(date).forEach(e=> items.push({ kind: 'school', id: '', title: e.title, holiday: !!e.holiday, editable: false }));
+    (evs[date] || []).slice().sort((a, b)=> calDaySortKey(a).localeCompare(calDaySortKey(b))).forEach(ev=>{
+      const info = deskEntryInfo('event', ev.id, date);
+      items.push({ kind: 'event', id: ev.id, title: ev.title || '', time: hm(ev.event_time), timeText: ev.event_time ? formatTime12h(ev.event_time) : '',
+        color: safeColor(ev.color, '#4F7563'), editable: !!(info && info.editable) });
+    });
+    const list = (tds[date] || []).slice();
+    (Array.isArray(keep) ? keep : []).forEach(id=>{
+      const td = allTodos.find(x=> x.id === id);
+      if(td && td.done && td.due_date === date && !list.includes(td)) list.push(td);
+    });
+    list.forEach(td=> items.push({ kind: 'todo', id: td.id, title: td.title || '', time: td.due_time ? String(td.due_time).slice(0, 5) : '',
+      timeText: td.due_time ? formatTime12h(td.due_time) : '', done: !!td.done, editable: !!(currentUser && !guestMode && td.user_id === currentUser.id) }));
+  }
+  return { mode: 'day', date, items, signedIn: !!(currentUser && !guestMode) };
+}
+// What Desk's entry window shows for a click on the calendar: an entry
+// (item:...) opens for editing, a date's "+3" or count (more:, badge:) its list.
+function deskEntryOpenFor(spotId){
+  const sid = String(spotId || '');
+  let m = /^item:(event|todo):(\d{4}-\d\d-\d\d):(.*)$/.exec(sid);
+  if(m){
+    let id = m[3];
+    try { id = decodeURIComponent(id); } catch(e){}
+    const entry = deskEntryInfo(m[1], id, m[2]);
+    return entry ? { mode: 'edit', date: m[2], entry, signedIn: !!(currentUser && !guestMode) } : null;
+  }
+  m = /^(?:more|badge):(\d{4}-\d\d-\d\d)$/.exec(sid);
+  return m ? deskDayInfo(m[1]) : null;
+}
+// Everything the entry window asks for, passed on by the app.
+async function deskEntryAct(a){
+  a = a || {};
+  switch(a.action){
+    case 'day': return deskDayInfo(a.date, a.keep);
+    case 'info': { const entry = deskEntryInfo(a.kind, a.id, a.date); return entry ? { mode: 'edit', date: a.date, entry, signedIn: !!(currentUser && !guestMode) } : null; }
+    case 'add': return deskAdd(a.e);
+    case 'save': return deskEntrySave(a.e);
+    case 'delete': return deskEntryDelete(a.e);
+    case 'undo': return deskEntryUndo();
+    case 'tick': {
+      if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
+      const td = allTodos.find(x=> x.id === a.id);
+      if(!td || td.user_id !== currentUser.id) return { ok: false, reason: 'gone' };
+      await toggleTodoDone(td.id);
+      try { renderAll(); } catch(e){ deskRender(); }
+      return { ok: true, done: !!td.done };
+    }
+  }
+  return null;
+}
+/* ---------- DESK'S ENTRY WINDOW (?desk=entry) ----------
+   Desk opens it over a date: double-click empty space to add, click (or
+   double-click) an entry to edit it, click a date's count or "+3" for the
+   day's list, where a to-do ticks off and any row opens. This page has no
+   session and no data: the app sends what to show (entryOpen, from the
+   calendar page's deskEntryOpenFor / deskHitAt), and every read or write
+   goes to the calendar page's deskEntryAct through the app (entryAct, then
+   entryResult). Enter saves, Escape goes back to the list or closes. */
+var dkeState = null;     // { mode: 'add'|'edit'|'day', date, entry, items, fromDay, keep, kind, msg, err }
+var dkeReqN = 0, dkeWaits = {};
+function dkeAct(a){
+  return new Promise(res=>{
+    const req = ++dkeReqN;
+    dkeWaits[req] = res;
+    deskPost('entryAct', { req, a });
+    setTimeout(()=>{ if(dkeWaits[req]){ delete dkeWaits[req]; res(null); } }, 20000);
+  });
+}
+function dkeResult(d){
+  const w = d && dkeWaits[d.req];
+  if(!w) return;
+  delete dkeWaits[d.req];
+  w(d.r === undefined ? null : d.r);
+}
+function dkeDateOf(key){
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(key || '');
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+function dkeDateTitle(key){
+  const d = dkeDateOf(key);
+  if(!d) return key || '';
+  return capFirst(d.toLocaleDateString(appLocale(), { weekday: 'long', month: 'long', day: 'numeric' }));
+}
+// Light or dark as the computer is, like Desk's calendar, unless the person
+// picked one on the site in Desk's own window.
+function dkeDark(){
+  let v = null;
+  try { v = localStorage.getItem('trackerDark'); } catch(e){}
+  return v === '1' || ((v === null || v === 'sys') && !!(systemDarkMq && systemDarkMq.matches));
+}
+function deskEntryBoot(){
+  const root = document.getElementById('deskEntry');
+  if(!root) return;
+  root.addEventListener('click', dkeClick);
+  root.addEventListener('keydown', dkeKey);
+  document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape' && !e.defaultPrevented){ e.preventDefault(); dkeEscape(); } });
+  try { new ResizeObserver(dkeSize).observe(root); } catch(e){}
+  try { systemDarkMq && systemDarkMq.addEventListener('change', ()=> applyDarkMode(dkeDark(), false)); } catch(e){}
+  deskPost('entryReady', { v: 1 });
+}
+// The app fits the window to the page.
+var dkeSizeSent = '';
+function dkeSize(){
+  const box = document.querySelector('#deskEntry .dke');
+  if(!box) return;
+  const h = Math.ceil(box.getBoundingClientRect().height);
+  const key = String(h);
+  if(key === dkeSizeSent) return;
+  dkeSizeSent = key;
+  deskPost('entrySize', { h });
+}
+function dkeOpen(d){
+  if(!d || !d.mode) return;
+  dkeSizeSent = '';
+  dkeState = { mode: d.mode, date: d.date, entry: d.entry || null, items: d.items || [], signedIn: d.signedIn !== false,
+    fromDay: !!d.fromDay, keep: d.keep || [], kind: d.kind === 'event' ? 'event' : 'todo', msg: '', err: false, busy: false, draft: '' };
+  dkeRender(true);
+}
+function dkeRender(focus){
+  const root = document.getElementById('deskEntry');
+  const st = dkeState;
+  if(!root || !st) return;
+  const close = `<button type="button" class="icon-btn close-x" data-dke="close" title="${escapeHtml(t('closeNoteBtn'))}" aria-label="${escapeHtml(t('closeNoteBtn'))}">\u2715</button>`;
+  const back = st.fromDay && st.mode !== 'day' ? `<button type="button" class="dke-back" data-dke="back" title="${escapeHtml(t('dkeBack'))}" aria-label="${escapeHtml(t('dkeBack'))}">${svgIcon(ICON_PATHS.arrowL, 18)}</button>` : '';
+  const msg = st.msg ? `<div class="dke-msg${st.err ? ' err' : ''}" role="status">${escapeHtml(st.msg)}</div>` : '';
+  let html;
+  if(st.mode === 'day'){
+    const rows = st.items.map((it, i)=>{
+      let mark;
+      if(it.kind === 'todo') mark = `<button type="button" class="todo-check" role="checkbox" aria-checked="${it.done ? 'true' : 'false'}" data-dke="tick" data-i="${i}" ${it.editable ? '' : 'disabled'} title="${escapeHtml(t(it.done ? 'todoMarkOpen' : 'todoMarkDone'))}">${it.done ? ICON.check(13) : ''}</button>`;
+      else if(it.kind === 'school') mark = `<span class="dke-school${it.holiday ? ' holiday' : ''}"><span class="agenda-school-mark" aria-hidden="true"></span></span>`;
+      else mark = `<span class="dke-dot" style="background:${safeColor(it.color, '#4F7563')}"></span>`;
+      const time = it.timeText ? `<span class="dke-time">${escapeHtml(it.timeText)}</span>` : '';
+      // A school date is the GSIS calendar's: read only.
+      if(it.kind === 'school') return `<div class="dke-row dke-ro">${mark}<span class="dke-open"><span class="dke-t">${escapeHtml(it.title)}</span></span></div>`;
+      const edit = it.editable ? `<button type="button" class="linkbtn act-icon" data-dke="open" data-i="${i}" title="${escapeHtml(t('editBtn'))}" aria-label="${escapeHtml(t('editBtn'))}">${ICON.pencil(15)}</button>` : '';
+      return `<div class="dke-row${it.done ? ' done' : ''}">${mark}<button type="button" class="dke-open" data-dke="open" data-i="${i}">${time}<span class="dke-t">${escapeHtml(it.title)}</span></button>${edit}</div>`;
+    }).join('');
+    const add = st.signedIn ? `<div class="dke-foot"><button type="button" class="export-btn act-save" data-dke="add">+ ${escapeHtml(t('dkeAdd'))}</button></div>` : '';
+    html = `<div class="dke"><div class="dke-head"><h2>${escapeHtml(dkeDateTitle(st.date))}</h2>${close}</div>${msg}
+      ${rows ? `<div class="dke-list">${rows}</div>` : `<div class="dke-empty">${escapeHtml(t('dkeNothing'))}</div>`}${add}</div>`;
+  } else {
+    const e = st.entry || {};
+    const editing = st.mode === 'edit';
+    const editable = !editing || e.editable !== false;
+    const kind = editing ? (e.kind === 'todo' ? 'todo' : 'event') : st.kind;
+    const repeatingEvent = editing && kind === 'event' && e.repeating;
+    const dis = editable ? '' : ' disabled';
+    const seg = editing ? '' : `<div class="dke-seg" role="group"><button type="button" data-dke="kind" data-k="todo" aria-pressed="${kind === 'todo'}">${escapeHtml(t('dkeTodo'))}</button><button type="button" data-dke="kind" data-k="event" aria-pressed="${kind === 'event'}">${escapeHtml(t('dkeEvent'))}</button></div>`;
+    // A repeating event's dates come from its pattern: changed on the site.
+    const dateField = editing && !repeatingEvent ? `<div class="field"><label for="dkeDate">${escapeHtml(t('eventDate'))}</label><input type="date" id="dkeDate" value="${escapeHtml(e.date || st.date)}"${dis}></div>` : '';
+    const endField = kind === 'event' && !(editing && e.endDate) ? `<div class="field"><label for="dkeEnd">${escapeHtml(t('eventEndTime'))}</label><input type="time" id="dkeEnd" value="${escapeHtml(editing ? e.endTime || '' : '')}"${dis}></div>` : '';
+    const times = `<div class="${endField ? 'dke-two' : ''}"><div class="field"><label for="dkeTime">${escapeHtml(t('eventTime'))}</label><input type="time" id="dkeTime" value="${escapeHtml(editing ? e.time || '' : '')}"${dis}></div>${endField}</div>`;
+    const place = kind === 'event' ? `<div class="field"><label for="dkeLoc">${escapeHtml(t('eventLocation'))}</label><input type="text" id="dkeLoc" maxlength="200" autocomplete="off" value="${escapeHtml(editing ? e.location || '' : '')}"${dis}></div>` : '';
+    const done = editing && kind === 'todo' ? `<label class="dke-check"><input type="checkbox" id="dkeDone"${e.done ? ' checked' : ''}${dis}>${escapeHtml(t('dkeDone'))}</label>` : '';
+    const siteOnly = editing && !editable ? `<div class="dke-msg">${escapeHtml(t('dkeSiteOnly'))}</div>` : '';
+    // One entry goes at once, with Undo (a repeating event is deleted on the
+    // site, which asks: this one or all).
+    const del = editing && editable && !repeatingEvent ? `<button type="button" class="export-btn btn-danger" data-dke="delete">${escapeHtml(t('dkeDelete'))}</button>` : '';
+    const acts = editable
+      ? `${del}<span class="dke-gap"></span><button type="button" class="export-btn act-cancel" data-dke="cancel">${escapeHtml(t('cancelBtn'))}</button><button type="button" class="export-btn act-save" data-dke="save"${st.busy ? ' disabled' : ''}>${escapeHtml(t('dkeSave'))}</button>`
+      : `<span class="dke-gap"></span><button type="button" class="export-btn" data-dke="site">${escapeHtml(t('dkeOpenSite'))}</button><button type="button" class="export-btn" data-dke="cancel">${escapeHtml(t('closeNoteBtn'))}</button>`;
+    const head = editing ? dkeDateTitle(e.date || st.date) : dkeDateTitle(st.date);
+    html = `<div class="dke">
+      <div class="dke-head">${back}<h2>${escapeHtml(head)}</h2>${close}</div>
+      ${seg}
+      <div class="field"><label for="dkeTitle" class="req">${escapeHtml(t('eventTitle'))}</label><input type="text" id="dkeTitle" maxlength="500" autocomplete="off" aria-required="true" value="${escapeHtml(editing ? e.title || '' : (st.draft || ''))}"${dis}></div>
+      ${dateField}${times}${place}${done}${siteOnly}${msg}
+      <div class="dke-acts">${acts}</div></div>`;
+  }
+  root.innerHTML = html;
+  dkeSize();
+  if(focus){
+    const f = document.getElementById('dkeTitle');
+    if(f && !f.disabled){ f.focus(); if(st.mode === 'edit') f.select(); }
+    else { const b = root.querySelector('button.dke-open, [data-dke="cancel"], [data-dke="close"]'); if(b) b.focus(); }
+  }
+}
+// Redraw without losing what was typed.
+function dkeKeepTyping(fn){
+  const ids = ['dkeTitle', 'dkeDate', 'dkeTime', 'dkeEnd', 'dkeLoc'];
+  const vals = {};
+  ids.forEach(id=>{ const el = document.getElementById(id); if(el) vals[id] = el.value; });
+  const done = document.getElementById('dkeDone');
+  const was = done ? done.checked : null;
+  fn();
+  ids.forEach(id=>{ const el = document.getElementById(id); if(el && id in vals) el.value = vals[id]; });
+  const d2 = document.getElementById('dkeDone');
+  if(d2 && was !== null) d2.checked = was;
+}
+function dkeFail(r){
+  const st = dkeState;
+  if(!st) return;
+  st.busy = false;
+  st.err = true;
+  if(r && r.reason === 'signedOut'){ st.msg = t('dkeSignInFirst'); deskPost('entrySite', {}); }
+  else st.msg = t('dkeNotSaved');
+  dkeKeepTyping(()=> dkeRender(false));
+}
+async function dkeSave(){
+  const st = dkeState;
+  if(!st || st.busy || st.mode === 'day') return;
+  const val = id=>{ const el = document.getElementById(id); return el ? el.value : ''; };
+  const title = val('dkeTitle').trim();
+  if(!title){ const f = document.getElementById('dkeTitle'); if(f) f.focus(); return; }
+  const time = val('dkeTime');
+  let r;
+  if(st.mode === 'edit'){
+    const e = st.entry;
+    if(e.editable === false) return;
+    st.busy = true;
+    const x = { kind: e.kind, id: e.id, title, date: val('dkeDate') || e.date || st.date, time };
+    if(e.kind === 'todo'){ const d = document.getElementById('dkeDone'); if(d) x.done = d.checked; }
+    else {
+      if(document.getElementById('dkeEnd')) x.endTime = time ? val('dkeEnd') : '';
+      x.location = val('dkeLoc');
+    }
+    r = await dkeAct({ action: 'save', e: x });
+  } else {
+    st.busy = true;
+    const x = { date: st.date, title, kind: st.kind, time };
+    if(st.kind === 'event'){ x.endTime = val('dkeEnd'); x.location = val('dkeLoc'); }
+    r = await dkeAct({ action: 'add', e: x });
+  }
+  if(!r || !r.ok){ dkeFail(r); return; }
+  st.busy = false;
+  if(st.fromDay) dkeShowDay(st.date, st.keep); else deskPost('entryClose', {});
+}
+async function dkeShowDay(date, keep){
+  const d = await dkeAct({ action: 'day', date, keep: keep || [] });
+  if(!d){ deskPost('entryClose', {}); return; }
+  dkeOpen(Object.assign(d, { keep: keep || [] }));
+}
+async function dkeDelete(){
+  const st = dkeState;
+  if(!st || st.mode !== 'edit' || st.busy) return;
+  const e = st.entry;
+  st.busy = true;
+  const r = await dkeAct({ action: 'delete', e: { kind: e.kind, id: e.id } });
+  if(!r || !r.ok){ dkeFail(r); return; }
+  // The app says "Deleted ..." with Undo, as the site does.
+  deskPost('entryDeleted', { title: e.title || '' });
+  st.busy = false;
+  if(st.fromDay) dkeShowDay(st.date, st.keep); else deskPost('entryClose', {});
+}
+async function dkeTick(i){
+  const st = dkeState, it = st && st.items[i];
+  if(!it || it.kind !== 'todo' || !it.editable) return;
+  const r = await dkeAct({ action: 'tick', id: it.id });
+  if(!r || !r.ok){ dkeFail(r); return; }
+  if(!st.keep.includes(it.id)) st.keep.push(it.id);
+  dkeShowDay(st.date, st.keep);
+}
+async function dkeOpenItem(i){
+  const st = dkeState, it = st && st.items[i];
+  if(!it || it.kind === 'school') return;
+  const d = await dkeAct({ action: 'info', kind: it.kind, id: it.id, date: st.date });
+  if(!d) return;
+  dkeOpen(Object.assign(d, { fromDay: true, keep: st.keep }));
+}
+function dkeEscape(){
+  const st = dkeState;
+  if(st && st.fromDay && st.mode !== 'day') dkeShowDay(st.date, st.keep);
+  else deskPost('entryClose', {});
+}
+function dkeClick(ev){
+  const b = ev.target.closest('[data-dke]');
+  if(!b || b.disabled) return;
+  const st = dkeState;
+  const what = b.dataset.dke, i = Number(b.dataset.i);
+  if(what === 'close') deskPost('entryClose', {});
+  else if(what === 'cancel' || what === 'back') dkeEscape();
+  else if(what === 'save') dkeSave();
+  else if(what === 'delete') dkeDelete();
+  else if(what === 'site') deskPost('entrySite', {});
+  else if(what === 'tick') dkeTick(i);
+  else if(what === 'open') dkeOpenItem(i);
+  else if(what === 'add' && st) dkeOpen({ mode: 'add', date: st.date, fromDay: true, keep: st.keep, signedIn: st.signedIn });
+  else if(what === 'kind' && st && st.mode === 'add'){
+    const f = document.getElementById('dkeTitle');
+    st.draft = f ? f.value : '';
+    st.kind = b.dataset.k === 'event' ? 'event' : 'todo';
+    dkeKeepTyping(()=> dkeRender(false));
+    const f2 = document.getElementById('dkeTitle');
+    if(f2) f2.focus();
+  }
+}
+function dkeKey(ev){
+  if(ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
+  if(!ev.target.matches('#deskEntry input')) return;
+  if(ev.target.type === 'checkbox') return;
+  ev.preventDefault();
+  dkeSave();
 }
 // The app is quitting: a delete still waiting goes now.
 async function deskFlush(){
@@ -56906,8 +57354,12 @@ async function deskAdd(entry){
   const time = /^\d\d:\d\d$/.test(entry && entry.time || '') ? entry.time : null;
   if(!title || !/^\d{4}-\d\d-\d\d$/.test(date)) return { ok: false, reason: 'empty' };
   if(entry.kind === 'event'){
+    const end = time && /^\d\d:\d\d$/.test(entry.endTime || '') && timeToMinutes(entry.endTime) > timeToMinutes(time) ? entry.endTime : null;
     const row = { user_id: currentUser.id, title, kind: 'event', event_date: date, event_time: time, color: '#4F7563', is_private: !amICore(),
       recur_freq: null, recur_interval: 1, recur_end_type: 'never', recur_end_date: null };
+    if(end) row.event_end_time = end;
+    const place = String(entry.location || '').trim().slice(0, 200);
+    if(place) row.location = place;
     const { data, error } = await supabaseClient.from('events').insert(row).select();
     if(error || !data) return { ok: false, reason: String(error && error.message || 'error') };
     (allEvents[currentUser.id] = allEvents[currentUser.id] || []).push(data[0]);
@@ -56966,6 +57418,9 @@ window.trackerDeskShell = Object.freeze({ receive: (m)=>{
   else if(m.type === 'files') deskSetFiles(m.data);
   else if(m.type === 'shown'){ document.documentElement.classList.toggle('desk-off', !(m.data && m.data.on)); deskSpotsPost(); }
   else if(m.type === 'signinHidden') deskSetSignInHidden(m.data && m.data.hidden);
+  else if(m.type === 'entryOpen') dkeOpen(m.data);
+  else if(m.type === 'entryResult') dkeResult(m.data);
+  else if(m.type === 'entryRefresh'){ if(dkeState && dkeState.mode === 'day') dkeShowDay(dkeState.date, dkeState.keep); }
   else if(m.type === 'desktopShown'){
     deskDesktopShown = !!(m.data && m.data.on);
     document.querySelectorAll('#deskCal [data-spot="desktop"]').forEach(el=> el.classList.toggle('on', deskDesktopShown));
@@ -56973,7 +57428,14 @@ window.trackerDeskShell = Object.freeze({ receive: (m)=>{
 }});
 if(DESK_VIEW === 'calendar'){
   // A new day (the Mac stays on overnight) and a new month redraw the grid.
-  setInterval(()=>{ if(todayStr() !== deskLastKey) deskRender(); deskSendState(); deskWidgetsSoon(); }, 30 * 1000);
+  setInterval(()=>{
+    if(todayStr() !== deskLastKey){
+      deskRender();
+      // Open for days: the school calendar is read again once a day (it keeps a day).
+      if(workspaceKind === 'yonsei') yonseiCalRefresh().catch(()=>{});
+    }
+    deskSendState(); deskWidgetsSoon();
+  }, 30 * 1000);
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=> deskRender()); } catch(e){}
   document.addEventListener('DOMContentLoaded', ()=> deskRender());
   setTimeout(deskRender, 0);
@@ -85662,6 +86124,7 @@ async function yonseiCalRefresh(force){
     yonseiCal = { at: Date.now(), events };
     try { localStorage.setItem(YONSEI_CAL_KEY, JSON.stringify(yonseiCal)); } catch(e){}
     if(changed && schoolDatesShown() && typeof renderCalendarTab === 'function') renderCalendarTab();
+    if(changed && DESK_VIEW === 'calendar') deskRender();
   } catch(e){}
 }
 // The school's own dates on the calendar (registration, add and drop,
@@ -99721,6 +100184,13 @@ function closeAppSearch(){ document.getElementById('appSearchModal').classList.a
     applyDarkMode(themeChoice() === 'system' ? !!(systemDarkMq && systemDarkMq.matches) : themeChoice() === 'dark', false);
     appHello();
     await openPublicSharePage(publicShareToken);
+    return;
+  }
+  // Desk's entry window: the form and nothing else (no session, no data).
+  if(DESK_VIEW === 'entry'){
+    applyLanguage(currentLang);
+    applyDarkMode(dkeDark(), false);
+    deskEntryBoot();
     return;
   }
   initForm();

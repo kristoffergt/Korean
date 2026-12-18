@@ -11,7 +11,8 @@ enum Bridge {
     static let handlerName = "desk"
     /// 2: the calendar page's buttons and sign-in box take clicks (DeskSpots).
     /// 3: the calendar's Show desktop button.
-    static let version = 3
+    /// 4: entries, a date's "+3" and a full date's count take a click (EntryWeb).
+    static let version = 4
     static var source: String {
         """
         (function () {

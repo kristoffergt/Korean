@@ -80,6 +80,8 @@ final class FileDates {
     private var running = false
     /// The icons last read, in the page's coordinates (for the double-click check).
     private(set) var iconRects: [CGRect] = []
+    /// Whether iconRects says where every icon is (the switch is on and Finder has been read).
+    var iconsKnown: Bool { timer != nil && haveBaseline }
     /// Where each icon was at the last read (page coordinates). Empty until
     /// the first read after the switch goes on: that read moves nothing.
     private var last: [String: CGPoint] = [:]

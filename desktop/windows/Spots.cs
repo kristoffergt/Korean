@@ -32,6 +32,37 @@ internal sealed class SpotStore
 
     public SpotStore(CalendarController calendar) => this.calendar = calendar;
 
+    /// The desktop's icons at the last read (page units), or null before one.
+    /// An entry or a date's "+3" takes a click only clear of every icon, so a
+    /// click on an icon is always Explorer's.
+    List<RectangleF>? icons;
+    bool reading;
+
+    async void ReadIcons()
+    {
+        if (reading) return;
+        reading = true;
+        try
+        {
+            var raw = await Task.Run(() => { using var l = IconList.Open(out _); return l?.Items(); });
+            icons = raw?.Select(r =>
+            {
+                var a = calendar.PagePoint(r.Bounds.Location);
+                var b = calendar.PagePoint(new Point(r.Bounds.Right, r.Bounds.Bottom));
+                return RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y);
+            }).ToList();
+        }
+        catch (Exception e) { Log.Write("spots: icons not read, " + e.Message); icons = null; }
+        finally { reading = false; }
+        Place();
+    }
+
+    List<Group> ClearOfIcons(List<Group> all) => all.Where(g =>
+    {
+        if (!g.Id.StartsWith("item:") && !g.Id.StartsWith("more:")) return true;
+        return icons != null && !icons.Any(i => i.IntersectsWith(g.Rect));
+    }).ToList();
+
     /// While the calendar is not shown, nothing takes clicks.
     public bool Shown { get => shown; set { if (value == shown) return; shown = value; Place(); } }
 
@@ -59,6 +90,7 @@ internal sealed class SpotStore
         }
         groups = list;
         Place();
+        if (list.Any(g => g.Id.StartsWith("item:") || g.Id.StartsWith("more:"))) ReadIcons();
     }
 
     /// A new page loads: what the old one said no longer holds.
@@ -67,7 +99,7 @@ internal sealed class SpotStore
     /// Lays the windows over the groups (again when the calendar moves).
     public void Place()
     {
-        var live = shown ? groups : new List<Group>();
+        var live = shown ? ClearOfIcons(groups) : new List<Group>();
         foreach (var id in forms.Keys.Where(k => live.All(g => g.Id != k)).ToList())
         {
             forms[id].Close();
