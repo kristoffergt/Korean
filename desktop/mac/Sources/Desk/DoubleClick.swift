@@ -48,6 +48,7 @@ final class DoubleClickWatcher {
     private func pressed(at p: NSPoint) {
         guard Prefs.calendarShown else { refuse(Prefs.allHidden ? "everything is hidden" : "the calendar is switched off", p); return }
         guard calendar.window.isVisible else { refuse("the calendar window is not on screen", p); return }
+        guard !DesktopCover.isUp else { refuse("Show desktop's cover is up", p); return }
         guard calendar.window.frame.contains(p) else { refuse("outside the calendar (menu bar, Dock or another screen)", p); return }
         let pp = calendar.pagePoint(p)
         // A known icon under the press: that double-click opens the file.

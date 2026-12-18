@@ -107,10 +107,14 @@ final class SpotPanel: NSPanel {
         hasShadow = false
         ignoresMouseEvents = false
         isMovable = false
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        level = DesktopCover.level(Self.baseLevel)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         contentView = spotView
+        NotificationCenter.default.addObserver(self, selector: #selector(coverChanged), name: .deskDesktopShown, object: nil)
     }
+
+    static let baseLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+    @objc private func coverChanged() { level = DesktopCover.level(Self.baseLevel) }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }

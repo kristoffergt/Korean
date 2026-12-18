@@ -11,9 +11,40 @@ internal static class DesktopReveal
 
     /// The "Show desktop" button, menu item and shortcut (his ask, 18 Dec:
     /// "simply show the desktop on windows"): the shell's own Show desktop,
-    /// as Win+D and the taskbar's corner do. The same button or keys bring
-    /// the windows back. The holders' count above is left alone.
+    /// as Win+D and the taskbar's corner do, and the desktop's icons go
+    /// too (his words, 18 Dec: a button on the desktop makes sense if "this
+    /// one specifically hides all folders while you have it clicked"), by
+    /// Explorer's own View > Show desktop icons switch: instant, nothing
+    /// restarts. The same button or keys bring the windows and the icons
+    /// back. The holders' count above is left alone.
+    /// One state, UserShown: the next press, or another program's window
+    /// coming to the front (which ends the shell's Show desktop by itself),
+    /// turns it off. Icons that were already hidden are left hidden; icons
+    /// hidden here never stay hidden after Desk quits (RestoreIcons).
+    public static bool UserShown { get; private set; }
+    public static event Action<bool>? UserShownChanged;
+    static DateTime pressedAt;
+    static Native.WinEventProc? foregroundProc;
+    static IntPtr foregroundHook;
+
     public static void UserToggle(string why)
+    {
+        WatchForeground();
+        pressedAt = DateTime.UtcNow;
+        ToggleShell(why);
+        if (UserShown)
+        {
+            SetUserShown(false);
+            SetIcons(true, why);
+        }
+        else
+        {
+            SetUserShown(true);
+            SetIcons(false, why);
+        }
+    }
+
+    static void ToggleShell(string why)
     {
         object? shell = null;
         try
@@ -25,6 +56,60 @@ internal static class DesktopReveal
         }
         catch (Exception e) { Log.Write($"show desktop ({why}): failed, {e.Message}"); }
         finally { if (shell != null && System.Runtime.InteropServices.Marshal.IsComObject(shell)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell); }
+    }
+
+    static void SetUserShown(bool on)
+    {
+        if (on == UserShown) return;
+        UserShown = on;
+        UserShownChanged?.Invoke(on);
+    }
+
+    /// Explorer's "Show desktop icons" switch: WM_COMMAND 0x7402 to
+    /// SHELLDLL_DefView (in Progman, or a WorkerW). It flips the setting, so
+    /// it is sent only when the icons are not already as wanted, and shown
+    /// again only when Desk was the one that hid them.
+    static void SetIcons(bool visible, string why)
+    {
+        var list = DesktopWindows.IconList();
+        var view = list == IntPtr.Zero ? IntPtr.Zero : Native.GetParent(list);
+        if (view == IntPtr.Zero) { Log.Write($"desktop icons ({why}): no SHELLDLL_DefView"); return; }
+        var now = Native.IsWindowVisible(list);
+        if (now == visible) { Log.Write($"desktop icons ({why}): already {(visible ? "shown" : "hidden")}"); if (visible) Prefs.IconsHiddenByDesk = false; return; }
+        if (visible && !Prefs.IconsHiddenByDesk) { Log.Write($"desktop icons ({why}): hidden before Desk, left hidden"); return; }
+        Native.SendMessageTimeout(view, 0x0111 /* WM_COMMAND */, new IntPtr(0x7402), IntPtr.Zero, 0x0002 /* SMTO_ABORTIFHUNG */, 1000, out _);
+        Prefs.IconsHiddenByDesk = !visible;
+        Log.Write($"desktop icons ({why}): {(visible ? "shown again" : "hidden")}");
+    }
+
+    /// Icons Desk hid come back: when Desk quits, and at start if a Desk
+    /// that hid them did not quit properly.
+    public static void RestoreIcons(string why)
+    {
+        if (!Prefs.IconsHiddenByDesk) return;
+        SetIcons(true, why);
+        SetUserShown(false);
+    }
+
+    /// Another program's window came to the front: the shell has ended Show
+    /// desktop, so the icons come back. Desk's own windows and Explorer's
+    /// (the desktop, the taskbar) are left out, as is a moment after a press.
+    static void WatchForeground()
+    {
+        if (foregroundHook != IntPtr.Zero) return;
+        uint me = (uint)Environment.ProcessId;
+        foregroundProc = (hook, ev, hwnd, idObject, idChild, thread, time) =>
+        {
+            if (!UserShown || hwnd == IntPtr.Zero || (DateTime.UtcNow - pressedAt).TotalSeconds < 0.8) return;
+            Native.GetWindowThreadProcessId(hwnd, out var pid);
+            if (pid == me) return;
+            string name;
+            try { name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { return; }
+            if (string.Equals(name, "explorer", StringComparison.OrdinalIgnoreCase)) return;
+            SetUserShown(false);
+            SetIcons(true, $"{name} came to the front");
+        };
+        foregroundHook = Native.SetWinEventHook(3 /* EVENT_SYSTEM_FOREGROUND */, 3, IntPtr.Zero, foregroundProc, 0, 0, 0 /* WINEVENT_OUTOFCONTEXT */);
     }
 
     public static void Begin(string why)

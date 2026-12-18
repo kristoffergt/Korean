@@ -57,6 +57,8 @@ internal static class Program
         }) { IsBackground = true, Name = "Desk second start" };
         listener.Start();
         Application.Run(ctx);
+        // Never leave the desktop's icons hidden by Show desktop.
+        try { DesktopReveal.RestoreIcons("exit"); } catch { }
         GC.KeepAlive(mutex);
         return 0;
     }

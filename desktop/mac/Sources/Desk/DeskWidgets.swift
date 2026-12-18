@@ -539,6 +539,7 @@ final class DeskWidgetPanel: NSPanel, NSMenuDelegate {
         isOpaque = false
         backgroundColor = .clear
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        NotificationCenter.default.addObserver(self, selector: #selector(coverChanged), name: .deskDesktopShown, object: nil)
         isMovable = false
         glass.material = .popover
         glass.blendingMode = .behindWindow
@@ -590,6 +591,8 @@ final class DeskWidgetPanel: NSPanel, NSMenuDelegate {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    @objc private func coverChanged() { if let c = config { level = DesktopCover.level(c.layer.level) } }
+
     func apply(_ c: DeskWidgetConfig) {
         guard let store else { return }
         let old = config
@@ -603,7 +606,7 @@ final class DeskWidgetPanel: NSPanel, NSMenuDelegate {
             origin = store.origin(for: c)
         }
         setFrame(NSRect(origin: origin, size: size), display: true)
-        level = c.layer.level
+        level = DesktopCover.level(c.layer.level)
         // Under the icons the clicks are the icons': settings from the menu bar.
         ignoresMouseEvents = c.layer == .behindIcons
         hasShadow = c.look != .minimal

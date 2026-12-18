@@ -475,8 +475,9 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         becomesKeyOnlyIfNeeded = false
         level = .normal
         minSize = Self.minFull
-        collectionBehavior = [.managed, .participatesInCycle]
+        collectionBehavior = Self.frontBehaviour
         delegate = self
+        NotificationCenter.default.addObserver(self, selector: #selector(desktopShownChanged), name: .deskDesktopShown, object: nil)
 
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -731,6 +732,18 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     // MARK: behind icons
 
+    static let behindLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 2)
+    /// A note in front: managed as any window, except while the person's own
+    /// Show desktop is on, when it stays put instead of gliding aside with
+    /// the other windows (Show desktop shows the notes and the desktop).
+    static var frontBehaviour: NSWindow.CollectionBehavior {
+        DesktopReveal.userShown ? [.stationary, .participatesInCycle] : [.managed, .participatesInCycle]
+    }
+
+    @objc private func desktopShownChanged() {
+        if behindIcons { level = DesktopCover.level(Self.behindLevel) } else { collectionBehavior = Self.frontBehaviour }
+    }
+
     /// Behind the icons: the desktop's level just above the calendar
     /// (CalendarWindow is desktop + 1), under Finder's icons, no clicks.
     func applyBehind(_ on: Bool) {
@@ -738,13 +751,13 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         if on {
             if isKeyWindow { resignKey() }
             hovering = false
-            level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 2)
+            level = DesktopCover.level(Self.behindLevel)
             ignoresMouseEvents = true
             collectionBehavior = [.stationary, .ignoresCycle]
         } else {
             level = .normal
             ignoresMouseEvents = false
-            collectionBehavior = [.managed, .participatesInCycle]
+            collectionBehavior = Self.frontBehaviour
             if isVisible { orderFront(nil) }
         }
         syncControls(animated: false)

@@ -8674,12 +8674,12 @@ html.desk-off #deskCal{visibility:hidden !important;}
 html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;
   --dk-panel:rgba(255,255,255,.62);--dk-panel-out:rgba(255,255,255,.34);--dk-ink:#1d2320;--dk-soft:rgba(29,35,32,.62);
   --dk-line:rgba(0,0,0,.08);--dk-today:#4F7563;--dk-shadow:0 1px 2px rgba(255,255,255,.7);
-  --dk-tip-bg:rgba(29,35,32,.9);--dk-tip-ink:#fff;
+  --dk-tip-bg:rgba(29,35,32,.9);--dk-tip-ink:#fff;--dk-on-ink:#fff;
   font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;color:var(--dk-ink);}
 @media (prefers-color-scheme: dark){
   html.desk-cal #deskCal{--dk-panel:rgba(22,24,26,.58);--dk-panel-out:rgba(22,24,26,.3);--dk-ink:#f2f4f3;--dk-soft:rgba(242,244,243,.66);
     --dk-line:rgba(255,255,255,.1);--dk-today:#8fc4aa;--dk-shadow:0 1px 2px rgba(0,0,0,.7);
-    --dk-tip-bg:rgba(242,244,243,.92);--dk-tip-ink:#1d2320;}
+    --dk-tip-bg:rgba(242,244,243,.92);--dk-tip-ink:#1d2320;--dk-on-ink:#1d2320;}
 }
 .dk-head{position:absolute;display:flex;flex-direction:column;justify-content:flex-end;}
 .dk-month{font-size:26px;font-weight:700;letter-spacing:.2px;text-shadow:var(--dk-shadow);padding:0 6px 4px;}
@@ -8721,6 +8721,8 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 .dk-tool.hover .dk-tool-in{background:var(--dk-panel);color:var(--dk-ink);}
 .dk-tool.hover .dk-tool-in .ui-icon{transform:scale(1.2);}
 .dk-tool.press .dk-tool-in{transform:scale(.94);}
+/* Show desktop is on (the app says so with desktopShown): the button stays lit. */
+.dk-tool.on .dk-tool-in{background:var(--dk-today);border-color:transparent;color:var(--dk-on-ink);}
 .dk-tip{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:7px;white-space:nowrap;font-size:11px;font-weight:600;
   line-height:16px;padding:3px 8px;border-radius:7px;background:var(--dk-tip-bg);color:var(--dk-tip-ink);opacity:0;transition:opacity .14s ease;}
 .dk-tool.hover .dk-tip{opacity:1;}
@@ -56548,12 +56550,15 @@ function deskRender(){
   deskWidgetsSoon();
   deskSpotsPost();
 }
-// The buttons beside the month: Desk's settings, the widgets, a new note.
-// Show desktop stays in the menu and its shortcut only (his call, 18 Dec: a
-// show desktop button on the desktop itself "doesnt make sense").
+// The buttons beside the month: Desk's settings, the widgets, a new note,
+// and Show desktop from a Desk that knows it (bridge version 3). It is back
+// on the desktop (18 Dec) because it now hides the folders too (his words:
+// a button there makes sense only if it "hides all folders while you have
+// it clicked"); lit while the desktop is shown (deskDesktopShown).
+var deskDesktopShown = false;
 function deskToolsHtml(cls, style){
-  const b = (id, icon, key)=> `<div class="dk-tool${deskHoverId === id ? ' hover' : ''}" data-spot="${id}" data-label="${escapeHtml(t(key))}"><div class="dk-tool-in">${svgIcon(ICON_PATHS[icon], 15)}</div><div class="dk-tip">${escapeHtml(t(key))}</div></div>`;
-  return `<div class="dk-tools${cls}" data-spot-group="tools"${style ? ` style="${style}"` : ''}>${b('settings', 'gear', 'deskToolSettings')}${b('widgets', 'widgets', 'deskToolWidgets')}${b('note', 'stickyAdd', 'deskToolNote')}</div>`;
+  const b = (id, icon, key)=> `<div class="dk-tool${deskHoverId === id ? ' hover' : ''}${id === 'desktop' && deskDesktopShown ? ' on' : ''}" data-spot="${id}" data-label="${escapeHtml(t(key))}"><div class="dk-tool-in">${svgIcon(ICON_PATHS[icon], 15)}</div><div class="dk-tip">${escapeHtml(t(key))}</div></div>`;
+  return `<div class="dk-tools${cls}" data-spot-group="tools"${style ? ` style="${style}"` : ''}>${b('settings', 'gear', 'deskToolSettings')}${b('widgets', 'widgets', 'deskToolWidgets')}${b('note', 'stickyAdd', 'deskToolNote')}${Number(window.trackerDesk && window.trackerDesk.version) >= 3 ? b('desktop', 'showDesktop', 'deskToolDesktop') : ''}</div>`;
 }
 // Where the clickable parts are, for the app's click windows:
 // {groups: [{id, l, t, w, h, regions: [{id, label, l, t, w, h}]}]} in the
@@ -56875,6 +56880,10 @@ window.trackerDeskShell = Object.freeze({ receive: (m)=>{
   else if(m.type === 'files') deskSetFiles(m.data);
   else if(m.type === 'shown'){ document.documentElement.classList.toggle('desk-off', !(m.data && m.data.on)); deskSpotsPost(); }
   else if(m.type === 'signinHidden') deskSetSignInHidden(m.data && m.data.hidden);
+  else if(m.type === 'desktopShown'){
+    deskDesktopShown = !!(m.data && m.data.on);
+    document.querySelectorAll('#deskCal [data-spot="desktop"]').forEach(el=> el.classList.toggle('on', deskDesktopShown));
+  }
 }});
 if(DESK_VIEW === 'calendar'){
   // A new day (the Mac stays on overnight) and a new month redraw the grid.

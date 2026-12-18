@@ -82,6 +82,9 @@ internal static class Prefs
         set { data["showDesktopKeyMods"] = value.Mods; Set("showDesktopKeyCode", value.Key); }
     }
     /// The last registration of the shortcut failed (another program holds it).
+    /// Desk hid the desktop's icons (Show desktop) and has not shown them
+    /// again yet: a Desk that did not quit properly shows them at start.
+    public static bool IconsHiddenByDesk { get => Bool("iconsHiddenByDesk", false); set => Set("iconsHiddenByDesk", value); }
     public static bool ShowDesktopKeyTaken { get => Bool("showDesktopKeyTaken", false); set => Set("showDesktopKeyTaken", value); }
     static uint Uint(string key, uint fallback) => data[key] is JsonValue v && v.TryGetValue<uint>(out var n) ? n : fallback;
     /// Snapping can be stopped by hand ("snapOff": true) while files still show on their dates.

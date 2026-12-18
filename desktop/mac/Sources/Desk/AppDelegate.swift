@@ -65,6 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         spots.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
         bar.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
         bar.sync(calendarShown: Prefs.calendarShown)
+        DesktopReveal.onUserShown = { [weak self] on in
+            self?.calendar.send("desktopShown", ["on": on])
+            self?.bar.setDesktopShown(on)
+        }
         SetupPanel.onPreview = { [weak self] cal, notes in self?.preview(calendar: cal, notes: notes) }
         SetupPanel.onRevert = { [weak self] in self?.preview(calendar: Prefs.calendarOn, notes: Prefs.notesOn) }
         calendar.onSpots = { [weak self] data in self?.spots.update(data) }
@@ -554,6 +558,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                  icon: Prefs.allHidden ? ["eye"] : ["eye.slash"], key: "d")
         let sd = item(L("Show desktop"), #selector(showDesktopFromMenu))
         sd.image = DeskBar.monitorIcon(16)
+        sd.state = DesktopReveal.userShown ? .on : .off
         if Prefs.showDesktopKeyOn && !Prefs.showDesktopKeyTaken {
             let k = Prefs.showDesktopKey
             sd.keyEquivalent = HotKeys.menuKey(k)

@@ -133,6 +133,12 @@ internal sealed class DeskApp : ApplicationContext
             return;
         }
 
+        DesktopReveal.RestoreIcons("start");
+        DesktopReveal.UserShownChanged += on =>
+        {
+            calendar.Send("desktopShown", new JsonObject { ["on"] = on });
+            bar.SetDesktopShown(on);
+        };
         tray.Visible = true;
         calendar.Start();
         widgets.Start();
@@ -427,6 +433,7 @@ internal sealed class DeskApp : ApplicationContext
         quitting = true;
         notes.FinishUndo();
         clicks.Stop();
+        DesktopReveal.RestoreIcons("quit");
         await Task.WhenAny(calendar.Call("return typeof deskFlush === 'function' ? await deskFlush() : true"), Task.Delay(2000));
         tray.Visible = false;
         calendar.Detach();

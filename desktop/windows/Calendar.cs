@@ -296,6 +296,7 @@ internal sealed class CalendarController
                 SignedIn = data["signedIn"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
                 Form.Web.Send("grid", Grid.Json());
                 Form.Web.Send("shown", new JsonObject { ["on"] = Prefs.CalendarShown });
+                Form.Web.Send("desktopShown", new JsonObject { ["on"] = DesktopReveal.UserShown });
                 StateChanged?.Invoke(SignedIn);
                 break;
             case "notesChanged":

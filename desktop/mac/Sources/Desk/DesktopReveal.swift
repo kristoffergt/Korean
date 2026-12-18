@@ -43,12 +43,64 @@ enum DesktopReveal {
     /// minimize everything on mac"). Minimizing every window one by one into
     /// the Dock is slow and has no single way back, so this is macOS's own
     /// Show Desktop: every window glides to the screen's edges, and the same
-    /// button or key brings them all back where they were. The holders'
+    /// button or key brings them all back where they were. While it is on,
+    /// DesktopCover hides the folders (a still wallpaper only). The holders'
     /// count above is left alone.
+    /// One state, `userShown`: the next press, or another app coming to the
+    /// front (a click on a window at the edge ends macOS's Show Desktop by
+    /// itself), turns it off and takes the cover away.
+    private(set) static var userShown = false
+    /// The state changed (the page's and the top bar's button show it).
+    static var onUserShown: ((Bool) -> Void)?
+    private static var pressedAt = Date.distantPast
+    private static var watching = false
+
     static func userToggle(_ why: String) {
         guard send != nil else { Log.write("show desktop (\(why)): not available on this Mac"); return }
-        toggle()
-        Log.write("show desktop (\(why))")
+        watchActivation()
+        pressedAt = Date()
+        if userShown {
+            setUserShown(false)
+            DesktopCover.hide(why)
+            toggle()
+            Log.write("show desktop (\(why)): windows back")
+            return
+        }
+        // Windows already aside (the settings window or the opening bubble
+        // put them there): no toggle, it would bring them back.
+        let ws = frames()
+        let aside = ws.values.filter { onScreenShare($0) < 0.3 }.count
+        let already = !ws.isEmpty && aside * 2 >= ws.count
+        // Notes first: they stay where they are instead of gliding away.
+        setUserShown(true)
+        if !already { toggle() }
+        DesktopCover.show(why)
+        Log.write("show desktop (\(why)): \(already ? "windows were already aside" : "\(ws.count) windows aside")")
+    }
+
+    private static func setUserShown(_ on: Bool) {
+        guard on != userShown else { return }
+        userShown = on
+        NotificationCenter.default.post(name: .deskDesktopShown, object: nil)
+        onUserShown?(on)
+    }
+
+    /// Another app (not Desk, not Finder) came to the front: macOS has
+    /// ended Show Desktop, so the cover goes too. A moment after a press is
+    /// left out (the press may come from a menu that hands the front back).
+    private static func watchActivation() {
+        guard !watching else { return }
+        watching = true
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let id = app?.bundleIdentifier ?? ""
+            let me = app?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+            MainActor.assumeIsolated {
+                guard userShown, !me, id != "com.apple.finder", Date().timeIntervalSince(pressedAt) > 0.8 else { return }
+                setUserShown(false)
+                DesktopCover.hide("\(app?.localizedName ?? id) came to the front")
+            }
+        }
     }
 
     /// Opening Desk or its settings shows the desktop and leaves it shown

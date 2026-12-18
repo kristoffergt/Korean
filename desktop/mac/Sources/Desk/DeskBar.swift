@@ -25,6 +25,8 @@ final class DeskBar {
             ("settings", "gearshape", L("Settings")),
             ("widgets", "square.grid.2x2", L("Widgets")),
             ("note", "note.text.badge.plus", L("New sticky note")),
+            // Back on the desktop (18 Dec) now that it hides the folders too.
+            ("desktop", "monitor", L("Show desktop")),
         ]
         let cfg = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
         var views: [NSView] = []
@@ -81,6 +83,20 @@ final class DeskBar {
         return img
     }
 
+    /// Show desktop is on: its mark in the site's "on" green (the calendar's
+    /// today colour, lighter on a dark bar), as the page lights its button.
+    static let onGreen = NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .vibrantDark]) != nil
+            ? NSColor(srgbRed: 0x8f / 255, green: 0xc4 / 255, blue: 0xaa / 255, alpha: 1)
+            : NSColor(srgbRed: 0x4f / 255, green: 0x75 / 255, blue: 0x63 / 255, alpha: 1)
+    }
+
+    func setDesktopShown(_ on: Bool) {
+        guard let b = buttons.first(where: { $0.id == "desktop" })?.button else { return }
+        b.contentTintColor = on ? Self.onGreen : .labelColor
+        b.setAccessibilityValue(on ? "on" : "off")
+    }
+
     /// Shown while the calendar is not, unless everything is hidden.
     func sync(calendarShown: Bool) {
         let want = !calendarShown && !Prefs.allHidden
@@ -122,9 +138,13 @@ final class BarPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         isMovable = false
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        level = DesktopCover.level(Self.baseLevel)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        NotificationCenter.default.addObserver(self, selector: #selector(coverChanged), name: .deskDesktopShown, object: nil)
     }
+
+    static let baseLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+    @objc private func coverChanged() { level = DesktopCover.level(Self.baseLevel) }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }

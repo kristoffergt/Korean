@@ -161,7 +161,8 @@ final class FileDates {
     }
 
     private func read() {
-        guard !running, calendar.window.isVisible else { return }
+        // Paused while Show desktop's cover hides the icons.
+        guard !running, calendar.window.isVisible, !DesktopCover.isUp else { return }
         running = true
         DispatchQueue.global(qos: .utility).async {
             // Asking Finder through osascript never brought up the prompt

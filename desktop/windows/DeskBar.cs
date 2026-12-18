@@ -25,7 +25,7 @@ internal sealed class DeskBarForm : Form
         Text = "Desk";
         var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = BackColor, Margin = new Padding(0) };
         var tips = new ToolTip();
-        foreach (var (id, icon, label) in new[] { ("settings", "gear", L("Settings")), ("widgets", "widgets", L("Widgets")), ("note", "noteAdd", L("New sticky note")) })
+        foreach (var (id, icon, label) in new[] { ("settings", "gear", L("Settings")), ("widgets", "widgets", L("Widgets")), ("note", "noteAdd", L("New sticky note")), ("desktop", "desktop", L("Show desktop")) })
         {
             var b = new Button { Image = MenuLook.Icon(icon), Width = 34, Height = 30, FlatStyle = FlatStyle.Flat, BackColor = BackColor, Margin = new Padding(2), AccessibleName = label, TabStop = false };
             b.FlatAppearance.BorderSize = 0;
@@ -34,6 +34,7 @@ internal sealed class DeskBarForm : Form
             var bid = id;
             b.Click += (_, _) => Pressed?.Invoke(bid, this, RectangleToClient(b.RectangleToScreen(b.ClientRectangle)));
             row.Controls.Add(b);
+            if (id == "desktop") desktopButton = b;
         }
         Controls.Add(row);
     }
@@ -59,6 +60,16 @@ internal sealed class DeskBarForm : Form
 
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    Button? desktopButton;
+
+    /// Show desktop is on: its button sits on the site's "on" green, as pressed.
+    public void SetDesktopShown(bool on)
+    {
+        if (desktopButton == null) return;
+        desktopButton.BackColor = on ? Color.FromArgb(0xC9, 0xDD, 0xD2) : BackColor;
+        desktopButton.AccessibleDescription = on ? "on" : null;
+    }
 
     /// Shown while the calendar is not, unless everything is hidden.
     public void Sync(bool calendarShown)

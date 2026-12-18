@@ -90,7 +90,7 @@ final class CalendarController: NSObject, WKNavigationDelegate {
         window.backgroundColor = .clear
         window.hasShadow = false
         window.ignoresMouseEvents = true
-        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
+        window.level = DesktopCover.level(Self.baseLevel)
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         window.alphaValue = 0
         web = Web.make { [weak self] type, data in
@@ -105,6 +105,7 @@ final class CalendarController: NSObject, WKNavigationDelegate {
         web.underPageBackgroundColor = .clear
         web.navigationDelegate = self
         window.contentView = web
+        NotificationCenter.default.addObserver(self, selector: #selector(coverChanged), name: .deskDesktopShown, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         // Finder's View Options can change while the app runs.
@@ -164,6 +165,11 @@ final class CalendarController: NSObject, WKNavigationDelegate {
         CGPoint(x: p.x - window.frame.minX, y: window.frame.maxY - p.y)
     }
 
+    /// Just over the wallpaper, under the icons (over Show desktop's cover while it is up).
+    static let baseLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
+
+    @objc private func coverChanged() { window.level = DesktopCover.level(Self.baseLevel) }
+
     func send(_ type: String, _ data: Any) {
         guard pageReady, let json = try? JSONSerialization.data(withJSONObject: ["type": type, "data": data]),
               let s = String(data: json, encoding: .utf8) else { return }
@@ -201,6 +207,7 @@ final class CalendarController: NSObject, WKNavigationDelegate {
             NSAnimationContext.runAnimationGroup { $0.duration = 0.4; window.animator().alphaValue = 1 }
             send("grid", grid.dict)
             send("shown", ["on": Prefs.calendarShown])
+            send("desktopShown", ["on": DesktopReveal.userShown])
             signedIn = s
             onState?(s)
         case "notesChanged":
