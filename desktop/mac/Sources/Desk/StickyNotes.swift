@@ -837,7 +837,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         hidesOnDeactivate = false
         isFloatingPanel = false
         becomesKeyOnlyIfNeeded = false
-        level = .normal
+        level = Self.frontLevel
         minSize = Self.minFull
         collectionBehavior = Self.frontBehaviour
         delegate = self
@@ -1148,12 +1148,14 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     // MARK: behind icons
 
     static let behindLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 2)
-    /// A note in front: managed as any window, except while the person's own
-    /// Show desktop is on, when it stays put instead of gliding aside with
-    /// the other windows (Show desktop shows the notes and the desktop).
-    static var frontBehaviour: NSWindow.CollectionBehavior {
-        DesktopReveal.userShown ? [.stationary, .participatesInCycle] : [.managed, .participatesInCycle]
-    }
+    /// A note "in front" is part of the desktop (his ask, 19 Dec: "they
+    /// should never show over other things. and they should always be
+    /// visible on the desktop, even when you do the swipe away of programs"):
+    /// over Finder's icons and the calendar, under every app's windows, on
+    /// every Space, and it stays put when macOS slides the windows aside.
+    /// Over the folder cover too (the cover is icons + 1).
+    static let frontLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 2)
+    static var frontBehaviour: NSWindow.CollectionBehavior { [.stationary, .canJoinAllSpaces, .ignoresCycle] }
 
     @objc private func desktopShownChanged() {
         if behindIcons { level = DesktopCover.level(Self.behindLevel) } else { collectionBehavior = Self.frontBehaviour }
@@ -1171,7 +1173,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             ignoresMouseEvents = true
             collectionBehavior = [.stationary, .ignoresCycle]
         } else {
-            level = .normal
+            level = Self.frontLevel
             ignoresMouseEvents = false
             collectionBehavior = Self.frontBehaviour
             if isVisible { orderFront(nil) }
@@ -1191,7 +1193,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     func peek() {
         if behindIcons && !peeking {
             peeking = true
-            level = .floating
+            level = Self.frontLevel
             ignoresMouseEvents = false
             collectionBehavior = Self.frontBehaviour
         }

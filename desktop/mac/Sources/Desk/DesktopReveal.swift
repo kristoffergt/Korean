@@ -83,6 +83,27 @@ enum DesktopReveal {
         userShown = on
         NotificationCenter.default.post(name: .deskDesktopShown, object: nil)
         onUserShown?(on)
+        if on { startCheck() } else { check?.invalidate(); check = nil }
+    }
+
+    /// While it is on, a look every second at where the windows are: once
+    /// most are back on screen (a click on one, Mission Control, a swipe),
+    /// the state ends, so the tick and the lit button never stay on by
+    /// themselves (his screenshot, 19 Dec: the menu still ticked it).
+    private static var check: Timer?
+    private static func startCheck() {
+        check?.invalidate()
+        check = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard userShown, Date().timeIntervalSince(pressedAt) > 1.5 else { return }
+                let ws = frames()
+                let aside = ws.values.filter { onScreenShare($0) < 0.3 }.count
+                guard !ws.isEmpty, aside * 2 < ws.count else { return }
+                setUserShown(false)
+                DesktopCover.hide("windows came back")
+                Log.write("show desktop: windows came back, off")
+            }
+        }
     }
 
     /// Another app (not Desk, not Finder) came to the front: macOS has
