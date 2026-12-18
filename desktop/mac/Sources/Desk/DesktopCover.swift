@@ -105,7 +105,9 @@ final class CoverPanel: NSPanel {
         isOpaque = true
         backgroundColor = wallpaper.fill
         hasShadow = false
-        ignoresMouseEvents = true
+        // Catches clicks, so a click on the covered desktop never reaches a
+        // hidden folder underneath (a double-click there would open it unseen).
+        ignoresMouseEvents = false
         isMovable = false
         animationBehavior = .none
         level = DesktopCover.coverLevel
