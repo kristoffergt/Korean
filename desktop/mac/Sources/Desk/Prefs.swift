@@ -202,7 +202,9 @@ extension Prefs {
         var layout = "glass"
         var opacity = 0.62
         var theme = "auto"
-        var dict: [String: Any] { ["layout": layout, "opacity": opacity, "theme": theme] }
+        /// Month or Week (0.27), switched on the calendar or in Desk settings.
+        var mode = "month"
+        var dict: [String: Any] { ["layout": layout, "opacity": opacity, "theme": theme, "mode": mode] }
     }
     static var look: Look {
         get {
@@ -210,12 +212,14 @@ extension Prefs {
             if let s = d.string(forKey: "calLayout"), ["glass", "lines", "minimal"].contains(s) { l.layout = s }
             if let o = d.object(forKey: "calOpacity") as? Double { l.opacity = min(1, max(0.05, o)) }
             if let s = d.string(forKey: "calTheme"), ["auto", "light", "dark"].contains(s) { l.theme = s }
+            if let s = d.string(forKey: "calView"), ["month", "week"].contains(s) { l.mode = s }
             return l
         }
         set {
             d.set(newValue.layout, forKey: "calLayout")
             d.set(newValue.opacity, forKey: "calOpacity")
             d.set(newValue.theme, forKey: "calTheme")
+            d.set(newValue.mode, forKey: "calView")
         }
     }
 }

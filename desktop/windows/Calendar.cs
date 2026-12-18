@@ -309,6 +309,15 @@ internal sealed class CalendarController
             case "spots":
                 SpotsArrived?.Invoke(data);
                 break;
+            case "calMode":
+                // Month or Week, switched on the calendar: kept for this PC.
+                if (data["mode"] is JsonValue mv && mv.TryGetValue<string>(out var m) && (m == "month" || m == "week"))
+                {
+                    Prefs.CalendarLook = Prefs.CalendarLook with { Mode = m };
+                    SetupForm.ModeChanged(m);
+                    Log.Write($"calendar: {m} view");
+                }
+                break;
         }
     }
 

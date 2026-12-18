@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             return f.iconRects
         }
         spots.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
+        spots.onMoved = { [weak self] r in self?.entryMoved(r) }
         bar.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
         bar.sync(calendarShown: Prefs.calendarShown)
         DesktopReveal.onUserShown = { [weak self] on in
@@ -775,6 +776,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             // anywhere to see all notes").
             notes.allNotesMenu(newNote: { [weak self] in self?.newNote() }).popUp(positioning: nil, at: NSPoint(x: rect.minX, y: rect.minY - 4), in: view)
         case "desktop": showDesktop("calendar button")
+        case _ where id.hasPrefix("nav:") || id.hasPrefix("view:"):
+            // The arrows, Today and Month | Week by the title: the page's own.
+            calendar.call("return typeof deskSpotAct === 'function' ? deskSpotAct(id) : false", ["id": id]) { _ in }
         case _ where id.hasPrefix("item:") || id.hasPrefix("more:") || id.hasPrefix("badge:"):
             // An entry opens for editing; a date's "+3" or count opens its list.
             let at = view.window.map { $0.convertToScreen(view.convert(rect, to: nil)) } ?? .zero
@@ -800,6 +804,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     // MARK: Hide everything
+
+    /// An entry dragged to another date: the page's words, with Undo.
+    private func entryMoved(_ r: [String: Any]?) {
+        guard let r, let text = r["text"] as? String, !text.isEmpty else { return }
+        guard r["undo"] as? Bool == true else { Toast.show(text, action: L("OK")) {}; return }
+        guard let calendar = self.calendar else { return }
+        Toast.show(text, action: L("Undo")) {
+            calendar.call("return typeof deskMoveUndo === 'function' ? await deskMoveUndo() : null") { v in
+                Log.write("calendar: move undone \((v as? [String: Any])?["ok"] as? Bool == true ? "" : "(refused)")")
+            }
+        }
+    }
 
     @objc private func toggleAll() { setAllHidden(!Prefs.allHidden, reason: "menu") }
 

@@ -53,6 +53,15 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     private var tiles: [NSButton] = []
     private let opacitySlider = NSSlider(value: 0.62, minValue: 0.05, maxValue: 1, target: nil, action: nil)
     private let themeControl = NSSegmentedControl(labels: [L("Automatic"), L("Light"), L("Dark")], trackingMode: .selectOne, target: nil, action: nil)
+    private static let modes = ["month", "week"]
+    private let modeControl = NSSegmentedControl(labels: [L("Month"), L("Week")], trackingMode: .selectOne, target: nil, action: nil)
+
+    /// Month or Week was switched on the calendar itself while this is open.
+    static func modeChanged(_ m: String) {
+        guard let o = open else { return }
+        o.look.mode = m
+        o.modeControl.selectedSegment = modes.firstIndex(of: m) ?? 0
+    }
 
     /// first: the recommended switches; later: what is on now.
     static func show(first: Bool, signedIn: Bool, onSignIn: @escaping () -> Void, onContinue: @escaping (Choice) -> Void) {
@@ -234,6 +243,10 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         themeControl.action = #selector(lookChanged)
         themeControl.selectedSegment = Self.themes.firstIndex(of: look.theme) ?? 0
         themeControl.setAccessibilityLabel(L("Appearance"))
+        modeControl.target = self
+        modeControl.action = #selector(lookChanged)
+        modeControl.selectedSegment = Self.modes.firstIndex(of: look.mode) ?? 0
+        modeControl.setAccessibilityLabel(L("View"))
 
         func line(_ name: String, _ control: NSView) -> NSView {
             let t = NSTextField(labelWithString: name)
@@ -243,7 +256,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
             r.widthAnchor.constraint(equalToConstant: 380).isActive = true
             return r
         }
-        let box = NSStackView(views: [title, tileRow, line(L("Opacity"), opacitySlider), line(L("Appearance"), themeControl)])
+        let box = NSStackView(views: [title, tileRow, line(L("Opacity"), opacitySlider), line(L("Appearance"), themeControl), line(L("View"), modeControl)])
         box.orientation = .vertical
         box.alignment = .leading
         box.spacing = 10
@@ -270,6 +283,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     @objc private func lookChanged() {
         look.opacity = (opacitySlider.doubleValue * 100).rounded() / 100
         look.theme = Self.themes[max(0, min(2, themeControl.selectedSegment))]
+        look.mode = Self.modes[max(0, min(1, modeControl.selectedSegment))]
         Self.onLook?(look)
     }
 

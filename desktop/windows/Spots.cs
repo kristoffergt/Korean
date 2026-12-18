@@ -29,6 +29,12 @@ internal sealed class SpotStore
     bool shown = true;
     /// A press on a region: its id, the window and the region's rectangle in it (pixels).
     public Action<string, Control, Rectangle>? Pressed;
+    /// An entry was dragged to another date: the page's answer ({ok, text, undo}).
+    public Action<JsonObject?>? Moved;
+    /// While an entry is dragged the windows stay as they are.
+    bool dragging;
+    bool moveBusy;
+    PointF? movePending;
 
     public SpotStore(CalendarController calendar) => this.calendar = calendar;
 
@@ -99,6 +105,7 @@ internal sealed class SpotStore
     /// Lays the windows over the groups (again when the calendar moves).
     public void Place()
     {
+        if (dragging) return;
         var live = shown ? ClearOfIcons(groups) : new List<Group>();
         foreach (var id in forms.Keys.Where(k => live.All(g => g.Id != k)).ToList())
         {
@@ -127,6 +134,59 @@ internal sealed class SpotStore
         }
     }
 
+    /// Desk 0.27 (his ask, 19 Dec: "Make it possible to drag around stuff in
+    /// the calendar"): a press on an entry that moves a few pixels becomes a
+    /// drag. The window it began in holds the mouse until it is let go, so
+    /// the drag goes on across the desktop; the page draws the ghost and the
+    /// date under it, and moves the entry on release. Nothing reaches
+    /// Explorer, so no icon moves.
+    internal async void DragStart(string id, Point screen)
+    {
+        dragging = true;
+        movePending = null;
+        Log.Write($"calendar: drag {(id.Length > 40 ? id[..40] : id)}");
+        try { await calendar.Call("return typeof deskDragStart === 'function' ? deskDragStart(id) : null", new JsonObject { ["id"] = id }); } catch { }
+        DragMove(screen);
+    }
+
+    internal async void DragMove(Point screen)
+    {
+        var p = calendar.PagePoint(screen);
+        if (moveBusy) { movePending = p; return; }
+        moveBusy = true;
+        try
+        {
+            while (true)
+            {
+                await calendar.Call("return typeof deskDragMove === 'function' ? deskDragMove(x, y) : false", new JsonObject { ["x"] = p.X, ["y"] = p.Y });
+                if (movePending is not PointF next || !dragging) break;
+                movePending = null;
+                p = next;
+            }
+        }
+        catch { }
+        finally { moveBusy = false; }
+    }
+
+    internal async void DragEnd(Point screen, bool cancel)
+    {
+        movePending = null;
+        var p = calendar.PagePoint(screen);
+        JsonObject? r = null;
+        try
+        {
+            r = cancel
+                ? null
+                : await calendar.Call("return typeof deskDragEnd === 'function' ? await deskDragEnd(x, y) : null", new JsonObject { ["x"] = p.X, ["y"] = p.Y }) as JsonObject;
+            if (cancel) await calendar.Call("return typeof deskDragCancel === 'function' ? deskDragCancel() : false");
+        }
+        catch { }
+        dragging = false;
+        Place();
+        Log.Write($"calendar: drop {(r?["ok"] is JsonValue ok && ok.TryGetValue<bool>(out var b) && b ? "moved" : "nothing moved")}");
+        Moved?.Invoke(r);
+    }
+
     string lastHover = "";
     internal async void Hover(string? id, bool press)
     {
@@ -152,6 +212,8 @@ internal sealed class SpotForm : Form
     readonly SpotStore store;
     public List<(string id, string label, Rectangle rect)> Regions = new();
     string? pressed;
+    Point downAt;
+    bool dragging;
 
     public SpotForm(SpotStore store)
     {
@@ -216,6 +278,18 @@ internal sealed class SpotForm : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        // A few pixels away from where it was pressed, an entry starts to move.
+        if (pressed is string pid && pid.StartsWith("item:") && (e.Button & MouseButtons.Left) != 0)
+        {
+            var sp = PointToScreen(e.Location);
+            if (!dragging && (Math.Abs(sp.X - downAt.X) >= 5 || Math.Abs(sp.Y - downAt.Y) >= 5))
+            {
+                dragging = true;
+                store.Hover(null, false);
+                store.DragStart(pid, downAt);
+            }
+            if (dragging) { store.DragMove(sp); return; }
+        }
         var id = At(e.Location)?.id;
         store.Hover(id, pressed != null && id == pressed);
     }
@@ -223,6 +297,7 @@ internal sealed class SpotForm : Form
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
+        if (dragging) return;
         pressed = null;
         store.Hover(null, false);
     }
@@ -232,13 +307,41 @@ internal sealed class SpotForm : Form
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
         pressed = At(e.Location)?.id;
+        downAt = PointToScreen(e.Location);
+        dragging = false;
+        // The mouse stays with this window until it is let go, wherever it goes.
+        if (pressed != null && pressed.StartsWith("item:")) Capture = true;
         store.Hover(pressed, pressed != null);
+    }
+
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        // The mouse went in the middle of a drag: let go (WinForms may give
+        // the mouse back before OnMouseUp) drops it there; taken by another
+        // window while still held, nothing moves.
+        if (dragging && !Capture)
+        {
+            dragging = false;
+            pressed = null;
+            var released = (MouseButtons & MouseButtons.Left) == 0;
+            store.DragEnd(Cursor.Position, !released);
+        }
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left) return;
+        if (dragging)
+        {
+            dragging = false;
+            pressed = null;
+            Capture = false;
+            store.DragEnd(PointToScreen(e.Location), false);
+            return;
+        }
+        Capture = false;
         var r = At(e.Location);
         var was = pressed;
         pressed = null;

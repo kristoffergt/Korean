@@ -217,6 +217,14 @@ final class CalendarController: NSObject, WKNavigationDelegate {
             onSnapshot?(data)
         case "spots":
             onSpots?(data)
+        case "calMode":
+            // Month or Week, switched on the calendar: kept for this Mac.
+            guard let m = data["mode"] as? String, ["month", "week"].contains(m) else { return }
+            var l = Prefs.look
+            l.mode = m
+            Prefs.look = l
+            SetupPanel.modeChanged(m)
+            Log.write("calendar: \(m) view")
         default: break
         }
     }

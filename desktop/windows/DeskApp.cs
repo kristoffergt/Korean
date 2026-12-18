@@ -99,7 +99,7 @@ internal sealed class DeskApp : ApplicationContext
         };
         calendar.NotesChanged += notes.RemoteChange;
         // The calendar's buttons and its sign-in box: click windows over them.
-        spots = new SpotStore(calendar) { Shown = Prefs.CalendarShown, Pressed = SpotPressed };
+        spots = new SpotStore(calendar) { Shown = Prefs.CalendarShown, Pressed = SpotPressed, Moved = EntryMoved };
         bar = new DeskBarForm { Pressed = SpotPressed };
         SetupForm.OnPreview = Preview;
         SetupForm.OnRevert = () => { Preview(Prefs.CalendarOn, Prefs.NotesOn); calendar.Send("look", Prefs.CalendarLook.Json()); };
@@ -251,6 +251,12 @@ internal sealed class DeskApp : ApplicationContext
     {
         Log.Write($"calendar button: {id}");
         if (id.StartsWith("item:") || id.StartsWith("more:") || id.StartsWith("badge:")) { OpenFromSpot(id, at, r); return; }
+        if (id.StartsWith("nav:") || id.StartsWith("view:"))
+        {
+            // The arrows, Today and Month | Week by the title: the page's own.
+            _ = calendar.Call("return typeof deskSpotAct === 'function' ? deskSpotAct(id) : false", new JsonObject { ["id"] = id });
+            return;
+        }
         switch (id)
         {
             case "signin": OpenSite(); break;
@@ -261,6 +267,18 @@ internal sealed class DeskApp : ApplicationContext
             case "settings": ShowSetup(false); break;
             case "note": NewNote(); break;
             case "desktop": ShowDesktop("calendar button"); break;
+            case "notes":
+                {
+                    // Every note in one list (bridge version 5's All notes button).
+                    if (notes.MenuItem() is not { } list) break;
+                    var pop = new ContextMenuStrip();
+                    pop.Items.Add(MenuLook.Header(L("Sticky notes")));
+                    foreach (var i in list.DropDownItems.Cast<ToolStripItem>().ToList()) pop.Items.Add(i);
+                    MenuLook.Style(pop);
+                    pop.Closed += (_, _) => BeginDispose(pop);
+                    pop.Show(at, new Point(r.Left, r.Bottom + 4));
+                    break;
+                }
             case "widgets":
                 {
                     // The tray's Widgets list (a tick per kind, then each open
@@ -275,6 +293,19 @@ internal sealed class DeskApp : ApplicationContext
                     break;
                 }
         }
+    }
+
+    /// An entry dragged to another date: the page's words, with Undo.
+    void EntryMoved(JsonObject? r)
+    {
+        if (r?["text"] is not JsonValue tv || !tv.TryGetValue<string>(out var text) || string.IsNullOrEmpty(text)) return;
+        var undo = r["undo"] is JsonValue uv && uv.TryGetValue<bool>(out var u) && u;
+        if (!undo) { Toast.Show(text, L("OK"), () => { }); return; }
+        Toast.Show(text, L("Undo"), async () =>
+        {
+            try { await calendar.Call("return typeof deskMoveUndo === 'function' ? await deskMoveUndo() : null"); } catch { }
+            Log.Write("calendar: move undone");
+        });
     }
 
     /// After the menu's own click is done.

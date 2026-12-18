@@ -42,6 +42,16 @@ internal sealed class SetupForm : Form
     static readonly string[] Themes = { "auto", "light", "dark" };
     readonly List<Button> tiles = new();
     readonly List<RadioButton> themeButtons = new();
+    static readonly string[] Modes = { "month", "week" };
+    readonly List<RadioButton> modeButtons = new();
+
+    /// Month or Week was switched on the calendar itself while this is open.
+    public static void ModeChanged(string m)
+    {
+        if (open == null) return;
+        open.look = open.look with { Mode = m };
+        for (int i = 0; i < open.modeButtons.Count; i++) open.modeButtons[i].Checked = Modes[i] == m;
+    }
     TrackBar? opacity;
     /// Recording a shortcut: Desk's own keys pause (true) and come back (false).
     public static Action<bool>? OnRecording;
@@ -185,6 +195,19 @@ internal sealed class SetupForm : Form
             trow.Controls.Add(r);
         }
         stack.Controls.Add(trow);
+
+        var vrow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
+        vrow.Controls.Add(new Label { Text = L("View"), AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 6, 12, 0) });
+        var vnames = new[] { L("Month"), L("Week") };
+        for (int i = 0; i < 2; i++)
+        {
+            int idx = i;
+            var r = new RadioButton { Text = vnames[i], Appearance = Appearance.Button, AutoSize = true, Checked = look.Mode == Modes[i], Padding = new Padding(8, 1, 8, 1), Margin = new Padding(0, 0, 4, 0) };
+            r.CheckedChanged += (_, _) => { if (!r.Checked || look.Mode == Modes[idx]) return; look = look with { Mode = Modes[idx] }; OnLook?.Invoke(look); };
+            modeButtons.Add(r);
+            vrow.Controls.Add(r);
+        }
+        stack.Controls.Add(vrow);
     }
 
     void SyncTiles()

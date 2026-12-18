@@ -13,7 +13,9 @@ enum Bridge {
     /// 3: the calendar's Show desktop button.
     /// 4: entries, a date's "+3" and a full date's count take a click (EntryWeb).
     /// 5: the calendar's All notes button.
-    static let version = 5
+    /// 6: entries are dragged to another date (DeskSpots), the calendar steps
+    ///    month to month or week to week, and switches Month | Week.
+    static let version = 6
     static var source: String {
         """
         (function () {

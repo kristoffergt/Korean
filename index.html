@@ -8758,6 +8758,41 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 .dk-item[data-spot].hover .dk-t{text-decoration:underline;text-underline-offset:2px;}
 .dk-more[data-spot]{align-self:flex-start;border-radius:4px;padding:0 3px;margin-left:-3px;transition:background-color .14s ease,color .14s ease;}
 .dk-more[data-spot].hover{background:var(--dk-line);color:var(--dk-ink);}
+/* Desk 0.27: the arrows, Today and Month | Week by the title (deskNavHtml),
+   the week's tall columns (deskRender with deskWeekOn), and an entry being
+   dragged (deskDragStart): a ghost by the pointer, the date under it lit. */
+.dk-nav{display:flex;align-items:center;gap:6px;padding:0 0 7px;}
+.dk-side .dk-nav{padding:6px 6px 0;justify-content:flex-end;}
+.dk-float-row{position:absolute;display:flex;align-items:center;gap:10px;}
+.dk-float-row .dk-nav,.dk-float-row .dk-tools{padding:0;}
+.dk-pill{height:24px;line-height:24px;padding:0 10px;border-radius:12px;font-size:11.5px;font-weight:600;background:var(--dk-panel);border:1px solid var(--dk-line);
+  transition:transform .14s ease;}
+.dk-pill.hover{transform:scale(1.08);}
+.dk-pill.press{transform:scale(.94);}
+.dk-seg{display:flex;border-radius:13px;background:var(--dk-panel);border:1px solid var(--dk-line);padding:2px;gap:2px;}
+.dk-seg-b{height:22px;line-height:22px;padding:0 10px;border-radius:11px;font-size:11.5px;font-weight:600;color:var(--dk-soft);transition:background-color .14s ease,color .14s ease;}
+.dk-seg-b.hover{color:var(--dk-ink);background:var(--dk-line);}
+.dk-seg-b.on{background:var(--dk-today);color:var(--dk-on-ink);}
+#deskCal.dk-look .dk-pill,#deskCal.dk-look .dk-seg{background:rgba(var(--dk-rgb),var(--dk-tool-a,.34));}
+.dk-whead{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+.dk-wdow{font-size:12px;font-weight:600;color:var(--dk-soft);}
+.dk-week .dk-cell.today .dk-box{border-color:var(--dk-today);box-shadow:inset 0 0 0 1px var(--dk-today);}
+#deskCal.dk-lines.dk-week .dk-cell.today .dk-box{box-shadow:inset 0 2px 0 var(--dk-today);}
+.dk-item.dk-witem{display:block;white-space:normal;line-height:16px;margin-bottom:3px;}
+.dk-witem .dk-wl{display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;width:max-content;max-width:100%;}
+.dk-witem .dk-wl:first-child{font-weight:600;}
+.dk-witem .dk-wl.dk-wloc,.dk-witem .dk-wl.dk-wnote{color:var(--dk-soft);font-size:10.5px;padding-left:11px;}
+.dk-witem .dk-wl .ui-icon{flex:none;}
+#deskCal.dk-look .dk-whead,#deskCal.dk-look .dk-wdow{text-shadow:0 0 2px var(--dk-halo),0 0 6px var(--dk-halo),var(--dk-shadow);}
+.dk-item.dk-dragging{opacity:.35;}
+.dk-cell.dk-drop .dk-box{border-color:var(--dk-today);box-shadow:inset 0 0 0 2px var(--dk-today);}
+.dk-ghost{position:absolute;z-index:5;display:flex;align-items:center;gap:5px;max-width:220px;padding:5px 10px;border-radius:9px;font-size:12px;font-weight:600;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--dk-tip-bg);color:var(--dk-tip-ink);
+  box-shadow:0 6px 18px rgba(0,0,0,.22);transform:rotate(-2deg);}
+.dk-ghost .dk-dot{flex:none;width:7px;height:7px;border-radius:50%;}
+.dk-ghost .dk-box-mark{flex:none;width:7px;height:7px;border:1.4px solid currentColor;border-radius:2px;}
+.dk-ghost .dk-t{overflow:hidden;text-overflow:ellipsis;}
+#deskEntry textarea#dkeNotes{resize:none;min-height:44px;}
 /* Desk's "Calendar look" (Desk 0.21 sends 'look': layout, opacity, theme;
    deskLookApply). A Desk that never sends it keeps every rule above as it
    is: all of this hangs on .dk-look. deskLookApply works the numbers out
@@ -8785,7 +8820,7 @@ html.desk-cal #deskCal.dk-look.dk-dark{--dk-rgb:22,24,26;--dk-ink-rgb:242,244,24
 #deskCal.dk-lines .dk-box,#deskCal.dk-lines .dk-in{padding-left:8px;}
 /* Minimal: only the numbers and the entries. */
 #deskCal.dk-minimal .dk-box,#deskCal.dk-minimal .dk-cell.out .dk-box{background:none;border-color:transparent;}
-@media (prefers-reduced-motion: reduce){ .dk-tool-in,.dk-tool-in .ui-icon,.dk-si-in,.dk-si-x,.dk-tip,.dk-badge-in,.dk-item[data-spot],.dk-more[data-spot]{transition:none !important;} }
+@media (prefers-reduced-motion: reduce){ .dk-tool-in,.dk-tool-in .ui-icon,.dk-si-in,.dk-si-x,.dk-tip,.dk-badge-in,.dk-item[data-spot],.dk-more[data-spot],.dk-pill,.dk-seg-b{transition:none !important;} }
 /* ---------- DESK'S ENTRY WINDOW (?desk=entry) ----------
    The small window Desk opens over a date: add a to-do or an event, edit
    one, or the day's list from a date's count. The site's own look, in the
@@ -11855,6 +11890,10 @@ if(DESK_VIEW === 'calendar') document.documentElement.classList.add('desk-cal');
 // "+3" and a full date's count take a click, which opens Desk's entry window
 // (?desk=entry, drawn by this page too: deskEntryBoot).
 var DESK_ITEMS = IN_DESK && DESK_VIEW === 'calendar' && Number(window.trackerDesk.version) >= 4;
+// Desk 0.27 and later (bridge version 6): an entry is dragged to another
+// date, the calendar steps month to month or week to week, and switches
+// between Month and Week (deskRenderWeek).
+var DESK_NAV = IN_DESK && DESK_VIEW === 'calendar' && Number(window.trackerDesk.version) >= 6;
 if(DESK_VIEW === 'entry') document.documentElement.classList.add('desk-entry');
 // The Mac app's calendar switched off: the page still runs (sign-in, sticky
 // notes) and draws nothing.
@@ -19986,6 +20025,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    deskPrevMonth:'Last month', deskNextMonth:'Next month', deskPrevWeek:'Last week', deskNextWeek:'Next week', deskMovedTo:'Moved "{name}" to {date}', deskMovedThisOnly:'Moved this event only',
     dkeFiles:'Files', dkeFileLabel:'Rename for this day', dkeFileRemove:'Remove from this day', dkeFileGone:'File not found',
     deskToolNotes:'All notes',
     stickySent:'Sent to a new sticky note',
@@ -20234,6 +20274,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    deskPrevMonth:'지난달', deskNextMonth:'다음 달', deskPrevWeek:'지난주', deskNextWeek:'다음 주', deskMovedTo:'"{name}", {date}로 옮겼어요', deskMovedThisOnly:'이 일정만 옮겼어요',
     dkeFiles:'파일', dkeFileLabel:'이날 표시 이름 바꾸기', dkeFileRemove:'이날에서 빼기', dkeFileGone:'파일을 찾을 수 없어요',
     deskToolNotes:'모든 메모',
     stickySent:'새 스티커 메모로 보냈어요',
@@ -20478,6 +20519,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    deskPrevMonth:'Tháng trước', deskNextMonth:'Tháng sau', deskPrevWeek:'Tuần trước', deskNextWeek:'Tuần sau', deskMovedTo:'Đã chuyển "{name}" sang {date}', deskMovedThisOnly:'Chỉ chuyển sự kiện này',
     dkeFiles:'Tệp', dkeFileLabel:'Đổi tên cho ngày này', dkeFileRemove:'Bỏ khỏi ngày này', dkeFileGone:'Không tìm thấy tệp',
     deskToolNotes:'Tất cả ghi chú',
     stickySent:'Đã gửi sang một ghi chú dán mới',
@@ -20723,6 +20765,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    deskPrevMonth:'前の月', deskNextMonth:'次の月', deskPrevWeek:'前の週', deskNextWeek:'次の週', deskMovedTo:'「{name}」を{date}に移動しました', deskMovedThisOnly:'この予定だけ移動しました',
     dkeFiles:'ファイル', dkeFileLabel:'この日の表示名を変更', dkeFileRemove:'この日から外す', dkeFileGone:'ファイルが見つかりません',
     deskToolNotes:'すべてのメモ',
     stickySent:'新しい付箋に送りました',
@@ -21242,6 +21285,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    deskPrevMonth:'上个月', deskNextMonth:'下个月', deskPrevWeek:'上周', deskNextWeek:'下周', deskMovedTo:'已把“{name}”移到{date}', deskMovedThisOnly:'只移动了这一次',
     dkeFiles:'文件', dkeFileLabel:'更改这天显示的名称', dkeFileRemove:'从这天移除', dkeFileGone:'找不到文件',
     deskToolNotes:'所有便签',
     stickySent:'已发送到新便笺',
@@ -21715,6 +21759,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    deskPrevMonth:'上個月', deskNextMonth:'下個月', deskPrevWeek:'上週', deskNextWeek:'下週', deskMovedTo:'已把「{name}」移到{date}', deskMovedThisOnly:'只移動了這一次',
     dkeFiles:'檔案', dkeFileLabel:'更改這天顯示的名稱', dkeFileRemove:'從這天移除', dkeFileGone:'找不到檔案',
     deskToolNotes:'所有便利貼',
     stickySent:'已傳送到新便條',
@@ -22189,6 +22234,7 @@ const I18N = {
     
   },
   fr: {
+    deskPrevMonth:'Mois précédent', deskNextMonth:'Mois suivant', deskPrevWeek:'Semaine précédente', deskNextWeek:'Semaine suivante', deskMovedTo:'« {name} » déplacé au {date}', deskMovedThisOnly:'Cet événement seul a été déplacé',
     dkeFiles:'Fichiers', dkeFileLabel:'Renommer pour ce jour', dkeFileRemove:'Retirer de ce jour', dkeFileGone:'Fichier introuvable',
     deskToolNotes:'Toutes les notes',
     stickySent:'Envoyé sur une nouvelle note adhésive',
@@ -22650,6 +22696,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    deskPrevMonth:'Letzter Monat', deskNextMonth:'Nächster Monat', deskPrevWeek:'Letzte Woche', deskNextWeek:'Nächste Woche', deskMovedTo:'„{name}“ auf den {date} verschoben', deskMovedThisOnly:'Nur dieser Termin wurde verschoben',
     dkeFiles:'Dateien', dkeFileLabel:'Für diesen Tag umbenennen', dkeFileRemove:'Von diesem Tag entfernen', dkeFileGone:'Datei nicht gefunden',
     deskToolNotes:'Alle Notizen',
     stickySent:'Auf einen neuen Notizzettel geschickt',
@@ -23111,6 +23158,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    deskPrevMonth:'Mes anterior', deskNextMonth:'Mes siguiente', deskPrevWeek:'Semana anterior', deskNextWeek:'Semana siguiente', deskMovedTo:'«{name}» movido al {date}', deskMovedThisOnly:'Solo se movió este evento',
     dkeFiles:'Archivos', dkeFileLabel:'Renombrar para este día', dkeFileRemove:'Quitar de este día', dkeFileGone:'No se encuentra el archivo',
     deskToolNotes:'Todas las notas',
     stickySent:'Enviado a una nota adhesiva nueva',
@@ -23572,6 +23620,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    deskPrevMonth:'Bulan lalu', deskNextMonth:'Bulan depan', deskPrevWeek:'Minggu lalu', deskNextWeek:'Minggu depan', deskMovedTo:'"{name}" dipindah ke {date}', deskMovedThisOnly:'Hanya acara ini yang dipindah',
     dkeFiles:'File', dkeFileLabel:'Ganti nama untuk tanggal ini', dkeFileRemove:'Hapus dari tanggal ini', dkeFileGone:'File tidak ditemukan',
     deskToolNotes:'Semua catatan',
     stickySent:'Terkirim ke catatan tempel baru',
@@ -24023,6 +24072,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    deskPrevMonth:'Bulan lepas', deskNextMonth:'Bulan depan', deskPrevWeek:'Minggu lepas', deskNextWeek:'Minggu depan', deskMovedTo:'"{name}" dialih ke {date}', deskMovedThisOnly:'Hanya acara ini dialih',
     dkeFiles:'Fail', dkeFileLabel:'Tukar nama untuk tarikh ini', dkeFileRemove:'Buang daripada tarikh ini', dkeFileGone:'Fail tidak dijumpai',
     deskToolNotes:'Semua nota',
     stickySent:'Dihantar ke nota lekat baharu',
@@ -56866,18 +56916,161 @@ function deskLookApply(){
   root.classList.toggle('dk-dark', dark);
 }
 function deskSignedIn(){ return !!(currentUser && !guestMode) || (guestMode && DESK_VIEW === 'calendar'); }
-function deskMonthDays(){
+// Month or Week (Desk 0.27): the app keeps the choice per computer and sends
+// it in 'look' (mode). deskNavOff steps away from this month or this week
+// (the arrows by the title); a new day brings the calendar back to now.
+var deskNavOff = 0;
+function deskWeekOn(){ return DESK_NAV && !!deskLook && deskLook.mode === 'week'; }
+function deskMonthDays(off){
   const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth();
+  const base = new Date(now.getFullYear(), now.getMonth() + (off || 0), 1);
+  const y = base.getFullYear(), m = base.getMonth();
   const first = new Date(y, m, 1);
   const weeks = Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7);
   const start = new Date(y, m, 1 - first.getDay());
   const days = [];
   for(let i = 0; i < weeks * 7; i++){
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-    days.push({ key: todayStr(d), day: d.getDate(), out: d.getMonth() !== m });
+    days.push({ key: todayStr(d), day: d.getDate(), out: d.getMonth() !== m, d });
   }
   return { y, m, weeks, days };
+}
+// The seven days of a week, Sunday first like the month.
+function deskWeekDays(off){
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + 7 * (off || 0));
+  const days = [];
+  for(let i = 0; i < 7; i++){
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    days.push({ key: todayStr(d), day: d.getDate(), out: false, d });
+  }
+  return days;
+}
+function deskWeekLabel(days){
+  const a = days[0].d, b = days[6].d;
+  try { return new Intl.DateTimeFormat(appLocale(), { month: 'short', day: 'numeric', year: 'numeric' }).formatRange(a, b); }
+  catch(e){ return a.toLocaleDateString(appLocale()) + ' | ' + b.toLocaleDateString(appLocale()); }
+}
+// The arrows, Today while away from now, and Month | Week, beside the
+// title. Only for a Desk that passes these clicks back (bridge version 6).
+function deskNavHtml(){
+  if(!DESK_NAV) return '';
+  const week = deskWeekOn();
+  const hv = id=> (deskHoverId === id ? ' hover' : '');
+  const arrow = (id, icon, key)=> `<div class="dk-tool dk-arrow${hv(id)}" data-spot="${id}" data-label="${escapeHtml(t(key))}"><div class="dk-tool-in">${svgIcon(ICON_PATHS[icon], 15)}</div><div class="dk-tip">${escapeHtml(t(key))}</div></div>`;
+  const today = deskNavOff ? `<div class="dk-pill${hv('nav:today')}" data-spot="nav:today" data-label="${escapeHtml(t('calToday'))}">${escapeHtml(t('calToday'))}</div>` : '';
+  const seg = (id, key, on)=> `<div class="dk-seg-b${on ? ' on' : ''}${hv(id)}" data-spot="${id}" data-label="${escapeHtml(t(key))}">${escapeHtml(t(key))}</div>`;
+  return `<div class="dk-nav" data-spot-group="nav">${arrow('nav:prev', 'chevL', week ? 'deskPrevWeek' : 'deskPrevMonth')}${arrow('nav:next', 'chevR', week ? 'deskNextWeek' : 'deskNextMonth')}${today}<div class="dk-seg">${seg('view:month', 'viewMonth', !week)}${seg('view:week', 'viewWeek', week)}</div></div>`;
+}
+// A click on the arrows or the switch, passed back by the app.
+function deskSpotAct(id){
+  id = String(id || '');
+  if(id === 'nav:prev') deskNavOff--;
+  else if(id === 'nav:next') deskNavOff++;
+  else if(id === 'nav:today') deskNavOff = 0;
+  else if(id === 'view:month' || id === 'view:week'){
+    const mode = id === 'view:week' ? 'week' : 'month';
+    if(!deskLook) deskLook = {};
+    if(deskLook.mode !== mode){ deskLook.mode = mode; deskNavOff = 0; }
+    // The app keeps it for this computer.
+    deskPost('calMode', { mode });
+  } else return false;
+  deskRender();
+  return true;
+}
+// What one date shows: entries in the biggest block of slots its icons left
+// free, or a count when every slot holds an icon. items: [{html, lines}].
+function deskCellInner(o){
+  const { key, items, left, top, gg, sw, sh, roomIn, num, loading } = o;
+  const taken = deskTakenSlots(key, left, top, gg);
+  const block = taken.size ? deskFreeBlock(gg.cols, gg.rows, taken) : null;
+  const fits = block ? roomIn(block.h * sh) : roomIn(gg.rows * sh);
+  let body;
+  if(loading) body = '<div class="dk-item"></div><div class="dk-item" style="width:60%"></div>';
+  else {
+    let used = 0, n = 0;
+    while(n < items.length && used + items[n].lines <= fits) used += items[n++].lines;
+    if(n < items.length){
+      // Room for the "+3" line too.
+      while(n > 0 && used + 1 > fits) used -= items[--n].lines;
+      // "+3": a count with no noun after it, so no singular is needed. With
+      // Desk 0.16 it opens the day's list.
+      const more = items.length - n;
+      const sid = 'more:' + key;
+      const live = DESK_ITEMS && items.length ? ` data-spot-group="${sid}" data-spot="${sid}" data-spot-tight="1" data-label="${escapeHtml(tCount('dkeDayCount', items.length))}"` : '';
+      body = items.slice(0, n).map(x=> x.html).join('') + `<div class="dk-more${live && deskHoverId === sid ? ' hover' : ''}"${live}>+${more}</div>`;
+    } else body = items.map(x=> x.html).join('');
+  }
+  if(!taken.size) return `<div class="dk-box">${num}${body}</div>`;
+  if(block) return `<div class="dk-box"></div><div class="dk-in" style="left:${block.c0 * sw + 3}px;top:${block.r0 * sh + 3}px;width:${block.w * sw - 6}px;height:${block.h * sh - 6}px">${num}${body}</div>`;
+  // Every slot taken: the number where it always is, and a count in the
+  // top right corner, clear of the icons' names (his ask, 18 Dec: "it says
+  // 3+ in like the right hand corner. And you can click it, and it'll
+  // display the events"). "+3" (his correction, 18 Dec: "it can say "+1"
+  // instead"): a count with no noun after it.
+  const sid = 'badge:' + key;
+  const live = DESK_ITEMS ? ` data-spot-group="${sid}" data-spot="${sid}" data-label="${escapeHtml(tCount('dkeDayCount', items.length))}"` : '';
+  const badge = !loading && items.length ? `<div class="dk-badge${live && deskHoverId === sid ? ' hover' : ''}"${live}><span class="dk-badge-in">+${items.length}</span></div>` : '';
+  return `<div class="dk-box">${num}</div>${badge}`;
+}
+// One date's entries, drawn for the month (one line each) or the week
+// (time and title, then the place and the first line of the notes).
+function deskDayItems(key, evs, tds, files, signed, loading, week){
+  const items = [];
+  // The GSIS academic calendar's dates (a Yonsei workspace, the same
+  // Settings switch as the site's month view), first, as the site draws
+  // them: soft italic words, a holiday in red. Nothing to edit or open.
+  const school = signed && !loading ? schoolDatesOn(key) : [];
+  school.forEach(e=>{
+    items.push({ lines: 1, html: `<div class="dk-item dk-school${e.holiday ? ' holiday' : ''}"><span class="dk-school-mark"></span><span class="dk-t">${escapeHtml(e.title)}</span></div>` });
+  });
+  // With Desk 0.16 each entry takes a click (deskSpotsPost): it opens for
+  // editing. With 0.27 it can be dragged to another date too.
+  const spot = (kind, id, title)=>{
+    if(!DESK_ITEMS) return '';
+    const sid = deskItemSpotId(kind, id, key);
+    return ` data-spot-group="${escapeHtml(sid)}" data-spot="${escapeHtml(sid)}" data-spot-tight="1" data-label="${escapeHtml(title || '')}"`;
+  };
+  const cls = (kind, id)=>{
+    const sid = deskItemSpotId(kind, id, key);
+    return (deskHoverId === sid ? ' hover' : '') + (deskDrag && deskDrag.sid === sid ? ' dk-dragging' : '');
+  };
+  const firstLine = s=> (String(s || '').split('\n').map(x=> x.trim()).find(Boolean) || '');
+  const extra = (place, notes)=>{
+    if(!week) return { html: '', lines: 0 };
+    let html = '', lines = 0;
+    if(place){ html += `<div class="dk-wl dk-wloc">${svgIcon(ICON_PATHS.pin, 10)}<span class="dk-t">${escapeHtml(place)}</span></div>`; lines++; }
+    const n = firstLine(notes);
+    if(n){ html += `<div class="dk-wl dk-wnote"><span class="dk-t">${escapeHtml(n)}</span></div>`; lines++; }
+    return { html, lines };
+  };
+  (evs[key] || []).slice().sort((a, b)=> calDaySortKey(a).localeCompare(calDaySortKey(b))).forEach(ev=>{
+    const tt = week ? eventDayTimeText(ev) : (ev.event_time ? formatTime12h(ev.event_time) : '');
+    const time = tt ? `<span class="dk-time">${escapeHtml(tt)}</span>` : '';
+    const head = `<span class="dk-dot" style="background:${safeColor(ev.color, '#4F7563')}"></span>${time}<span class="dk-t">${escapeHtml(ev.title)}</span>`;
+    if(!week) items.push({ lines: 1, html: `<div class="dk-item${cls('event', ev.id)}" data-kind="event" data-id="${escapeHtml(ev.id)}"${spot('event', ev.id, ev.title)}>${head}</div>` });
+    else {
+      const x = extra(ev.location, ev.notes);
+      items.push({ lines: 1 + x.lines, html: `<div class="dk-item dk-witem${cls('event', ev.id)}" data-kind="event" data-id="${escapeHtml(ev.id)}"${spot('event', ev.id, ev.title)}><div class="dk-wl">${head}</div>${x.html}</div>` });
+    }
+  });
+  (tds[key] || []).forEach(td=>{
+    const time = td.due_time ? `<span class="dk-time">${escapeHtml(formatTime12h(td.due_time))}</span>` : '';
+    const head = `<span class="dk-box-mark"></span>${time}<span class="dk-t">${escapeHtml(td.title)}</span>`;
+    if(!week) items.push({ lines: 1, html: `<div class="dk-item${cls('todo', td.id)}" data-kind="todo" data-id="${escapeHtml(td.id)}"${spot('todo', td.id, td.title)}>${head}</div>` });
+    else {
+      const x = extra('', td.notes);
+      items.push({ lines: 1 + x.lines, html: `<div class="dk-item dk-witem${cls('todo', td.id)}" data-kind="todo" data-id="${escapeHtml(td.id)}"${spot('todo', td.id, td.title)}><div class="dk-wl">${head}</div>${x.html}</div>` });
+    }
+  });
+  // A file linked to the date (Desk 0.19) opens the day's list, where it
+  // opens, takes a name of its own or comes off the date.
+  (files[key] || []).forEach(f=>{
+    const sid = f.key ? 'more:' + key + ':' + encodeURIComponent(String(f.key)) : '';
+    const live = DESK_ITEMS && sid ? ` data-spot-group="${escapeHtml(sid)}" data-spot="${escapeHtml(sid)}" data-spot-tight="1" data-label="${escapeHtml(deskFileTitle(f))}"` : '';
+    items.push({ lines: 1, html: `<div class="dk-item dk-file${f.missing ? ' gone' : ''}${live && deskHoverId === sid ? ' hover' : ''}"${live}>${svgIcon(f.dir ? ICON_PATHS.folder : ICON_PATHS.doc, 11)}<span class="dk-t">${escapeHtml(deskFileTitle(f))}</span></div>` });
+  });
+  return { items, holiday: school.some(e=> e.holiday) };
 }
 function deskRender(){
   if(DESK_VIEW !== 'calendar') return;
@@ -56885,17 +57078,29 @@ function deskRender(){
   if(!root) return;
   if(!deskGrid) deskGrid = deskReadGridFromQuery() || { sw: 112, sh: 126, cols: 1, rows: 1, head: 126, x: 10, y: 0 };
   const g = deskGrid, sw = g.sw || g.slot, sh = g.sh || g.slot, cw = sw * g.cols, ch = sh * g.rows;
-  const cal = deskMonthDays();
+  const week = deskWeekOn();
+  root.classList.toggle('dk-week', week);
+  const cal = week ? null : deskMonthDays(deskNavOff);
+  const wdays = week ? deskWeekDays(deskNavOff) : null;
+  const days = week ? wdays : cal.days;
+  // The week's columns run as far down as the month would: the screen's
+  // slots under the title, at most six weeks' worth.
+  let head = g.head || 0;
+  let rowsW = 0;
+  if(week){
+    if(!head && g.slotsY >= 3) head = sh;
+    const free = g.slotsY ? Math.floor(g.slotsY - head / sh) : 5 * g.rows;
+    rowsW = Math.max(g.rows, Math.min(6 * g.rows, free));
+  } else if(!head && g.slotsY && (cal.weeks * g.rows + 1) <= g.slotsY) head = sh;
   // With no slot row for the heading (a short screen), a month of fewer
   // weeks still gives it one; otherwise the month's name goes beside the
   // grid and the weekday letters into the first row of dates.
-  let head = g.head || 0;
-  if(!head && g.slotsY && (cal.weeks * g.rows + 1) <= g.slotsY) head = sh;
   const side = !head;
+  const gridH = week ? rowsW * sh : cal.weeks * ch;
   deskLastKey = todayStr();
   const signed = deskSignedIn();
   const loading = signed && !deskDataReady();
-  const first = cal.days[0].key, last = cal.days[cal.days.length - 1].key;
+  const first = days[0].key, last = days[days.length - 1].key;
   let evs = {}, tds = {};
   if(signed && !loading){
     try { evs = eventsInRange(first, last); } catch(e){ evs = {}; }
@@ -56903,93 +57108,46 @@ function deskRender(){
   }
   const files = {};
   deskFiles.forEach(f=> (files[f.date] = files[f.date] || []).push(f));
-  const lineH = 16, roomIn = h=> Math.max(1, Math.floor((h - 6 - 10 - 20) / lineH)), room = roomIn(ch);
+  const lineH = 16, roomIn = h=> Math.max(1, Math.floor((h - 6 - 10 - 20) / lineH));
   const tools = DESK_TOOLS ? deskToolsHtml('', '') : '';
-  const monthName = capFirst(new Date(cal.y, cal.m, 1).toLocaleDateString(appLocale(), { month: 'long', year: 'numeric' }));
+  const nav = deskNavHtml();
+  const title = week ? deskWeekLabel(wdays) : capFirst(new Date(cal.y, cal.m, 1).toLocaleDateString(appLocale(), { month: 'long', year: 'numeric' }));
   // The small buttons (settings, widgets, a new note) sit right after the
   // month's name; with no room beside the grid they go under the month.
   let html = side
-    ? (g.x >= 150 ? `<div class="dk-head dk-side" style="left:0;top:${g.y}px;width:${g.x - 12}px;height:${ch}px"><div class="dk-month">${escapeHtml(monthName)}</div>${tools}</div>` : '')
-    : `<div class="dk-head" style="left:${g.x}px;top:${g.y}px;width:${cw * 7}px;height:${head}px"><div class="dk-mrow"><div class="dk-month">${escapeHtml(monthName)}</div>${tools}</div><div class="dk-dows">${weekdayInitials().map(d=> `<div class="dk-dow">${escapeHtml(d)}</div>`).join('')}</div></div>`;
-  if(tools && side && g.x < 150){
-    const under = g.y + head + cal.weeks * ch + 8;
-    html += deskToolsHtml(' dk-float', `left:${g.x + 6}px;top:min(${under}px, calc(100vh - 36px))`);
+    ? (g.x >= 150 ? `<div class="dk-head dk-side" style="left:0;top:${g.y}px;width:${g.x - 12}px;height:${gridH}px"><div class="dk-month">${escapeHtml(title)}</div>${nav}${tools}</div>` : '')
+    : `<div class="dk-head" style="left:${g.x}px;top:${g.y}px;width:${cw * 7}px;height:${head}px"><div class="dk-mrow"><div class="dk-month">${escapeHtml(title)}</div>${nav}${tools}</div>${week ? '' : `<div class="dk-dows">${weekdayInitials().map(d=> `<div class="dk-dow">${escapeHtml(d)}</div>`).join('')}</div>`}</div>`;
+  if((tools || nav) && side && g.x < 150){
+    const under = g.y + head + gridH + 8;
+    html += `<div class="dk-float-row" style="left:${g.x + 6}px;top:min(${under}px, calc(100vh - 36px))">${nav}${DESK_TOOLS ? deskToolsHtml(' dk-float-in', '') : ''}</div>`;
   }
   const dows = weekdayInitials();
   const today = todayStr();
-  cal.days.forEach((d, i)=>{
-    const col = i % 7, row = Math.floor(i / 7);
-    const items = [];
-    // The GSIS academic calendar's dates (a Yonsei workspace, the same
-    // Settings switch as the site's month view), first, as the site draws
-    // them: soft italic words, a holiday in red. Nothing to edit or open.
-    const school = signed && !loading ? schoolDatesOn(d.key) : [];
-    school.forEach(e=>{
-      items.push(`<div class="dk-item dk-school${e.holiday ? ' holiday' : ''}"><span class="dk-school-mark"></span><span class="dk-t">${escapeHtml(e.title)}</span></div>`);
-    });
-    // With Desk 0.16 each entry takes a click (deskSpotsPost): it opens for editing.
-    const spot = (kind, id, title)=>{
-      if(!DESK_ITEMS) return '';
-      const sid = deskItemSpotId(kind, id, d.key);
-      return ` data-spot-group="${escapeHtml(sid)}" data-spot="${escapeHtml(sid)}" data-spot-tight="1" data-label="${escapeHtml(title || '')}"`;
-    };
-    (evs[d.key] || []).slice().sort((a, b)=> calDaySortKey(a).localeCompare(calDaySortKey(b))).forEach(ev=>{
-      const time = ev.event_time ? `<span class="dk-time">${escapeHtml(formatTime12h(ev.event_time))}</span>` : '';
-      items.push(`<div class="dk-item${deskHoverId === deskItemSpotId('event', ev.id, d.key) ? ' hover' : ''}" data-kind="event" data-id="${escapeHtml(ev.id)}"${spot('event', ev.id, ev.title)}><span class="dk-dot" style="background:${safeColor(ev.color, '#4F7563')}"></span>${time}<span class="dk-t">${escapeHtml(ev.title)}</span></div>`);
-    });
-    (tds[d.key] || []).forEach(td=>{
-      const time = td.due_time ? `<span class="dk-time">${escapeHtml(formatTime12h(td.due_time))}</span>` : '';
-      items.push(`<div class="dk-item${deskHoverId === deskItemSpotId('todo', td.id, d.key) ? ' hover' : ''}" data-kind="todo" data-id="${escapeHtml(td.id)}"${spot('todo', td.id, td.title)}><span class="dk-box-mark"></span>${time}<span class="dk-t">${escapeHtml(td.title)}</span></div>`);
-    });
-    // A file linked to the date (Desk 0.19) opens the day's list, where it
-    // opens, takes a name of its own or comes off the date.
-    (files[d.key] || []).forEach(f=>{
-      const sid = f.key ? 'more:' + d.key + ':' + encodeURIComponent(String(f.key)) : '';
-      const live = DESK_ITEMS && sid ? ` data-spot-group="${escapeHtml(sid)}" data-spot="${escapeHtml(sid)}" data-spot-tight="1" data-label="${escapeHtml(deskFileTitle(f))}"` : '';
-      items.push(`<div class="dk-item dk-file${f.missing ? ' gone' : ''}${live && deskHoverId === sid ? ' hover' : ''}"${live}>${svgIcon(f.dir ? ICON_PATHS.folder : ICON_PATHS.doc, 11)}<span class="dk-t">${escapeHtml(deskFileTitle(f))}</span></div>`);
-    });
-    // Everything on the date, its files too (his ask, 18 Dec: a full date
-    // with a to-do and a file says "+2").
-    const entryCount = items.length;
+  days.forEach((d, i)=>{
+    const col = i % 7, row = week ? 0 : Math.floor(i / 7);
+    const { items, holiday } = deskDayItems(d.key, evs, tds, files, signed, loading, week);
     const left = g.x + col * cw, top = g.y + head + row * ch;
-    // Icons snapped into this date: the words go into the biggest block of
-    // slots left free; with none free, they show as usual.
-    const taken = deskTakenSlots(d.key, left, top, g);
-    const block = taken.size ? deskFreeBlock(g.cols, g.rows, taken) : null;
-    const fits = block ? roomIn(block.h * sh) : room;
-    let body;
-    if(loading) body = '<div class="dk-item"></div><div class="dk-item" style="width:60%"></div>';
-    else if(items.length > fits){
-      // "+3": a count with no noun after it, so no singular is needed. With
-      // Desk 0.16 it opens the day's list.
-      const more = items.length - Math.max(0, fits - 1);
-      const sid = 'more:' + d.key;
-      const live = DESK_ITEMS && entryCount ? ` data-spot-group="${sid}" data-spot="${sid}" data-spot-tight="1" data-label="${escapeHtml(tCount('dkeDayCount', entryCount))}"` : '';
-      body = items.slice(0, Math.max(0, fits - 1)).join('') + `<div class="dk-more${live && deskHoverId === sid ? ' hover' : ''}"${live}>+${more}</div>`;
-    } else body = items.join('');
-    const cls = 'dk-cell' + (d.out ? ' out' : '') + (d.key === today ? ' today' : '') + (loading ? ' dk-skel' : '') + (school.some(e=> e.holiday) ? ' holiday' : '') + (col === 0 ? ' dk-c0' : '') + (row === 0 ? ' dk-r0' : '');
-    const dow = side && row === 0 ? `<span class="dk-dow-in">${escapeHtml(dows[col])}</span>` : '';
-    let inner;
-    if(!taken.size) inner = `<div class="dk-box"><div class="dk-num">${dow}${d.day}</div>${body}</div>`;
-    else if(block) inner = `<div class="dk-box"></div><div class="dk-in" style="left:${block.c0 * sw + 3}px;top:${block.r0 * sh + 3}px;width:${block.w * sw - 6}px;height:${block.h * sh - 6}px"><div class="dk-num">${dow}${d.day}</div>${body}</div>`;
-    // Every slot taken: the number where it always is, and a count in the
-    // top right corner, clear of the icons' names (his ask, 18 Dec: "it says
-    // 3+ in like the right hand corner. And you can click it, and it'll
-    // display the events"). "+3" (his correction, 18 Dec: "it can say "+1"
-    // instead"): a count with no noun after it.
-    else {
-      const sid = 'badge:' + d.key;
-      const live = DESK_ITEMS ? ` data-spot-group="${sid}" data-spot="${sid}" data-label="${escapeHtml(tCount('dkeDayCount', entryCount))}"` : '';
-      const badge = !loading && entryCount ? `<div class="dk-badge${live && deskHoverId === sid ? ' hover' : ''}"${live}><span class="dk-badge-in">+${entryCount}</span></div>` : '';
-      inner = `<div class="dk-box"><div class="dk-num">${dow}${d.day}</div></div>${badge}`;
+    const height = week ? gridH : ch;
+    const gg = { sw, sh, cols: g.cols, rows: week ? rowsW : g.rows };
+    let num;
+    if(week){
+      const wd = capFirst(d.d.toLocaleDateString(appLocale(), { weekday: 'short' }));
+      num = `<div class="dk-whead"><span class="dk-wdow">${escapeHtml(wd)}</span><span class="dk-num">${d.day}</span></div>`;
+    } else {
+      const dow = side && row === 0 ? `<span class="dk-dow-in">${escapeHtml(dows[col])}</span>` : '';
+      num = `<div class="dk-num">${dow}${d.day}</div>`;
     }
-    html += `<div class="${cls}" data-date="${d.key}" style="left:${left}px;top:${top}px;width:${cw}px;height:${ch}px">${inner}</div>`;
+    // The week's head line takes a line of room as well.
+    const roomW = week ? h=> Math.max(1, roomIn(h) - 1) : roomIn;
+    const inner = deskCellInner({ key: d.key, items, left, top, gg, sw, sh, roomIn: roomW, num, loading });
+    const cls = 'dk-cell' + (d.out ? ' out' : '') + (d.key === today ? ' today' : '') + (loading ? ' dk-skel' : '') + (holiday ? ' holiday' : '') + (col === 0 ? ' dk-c0' : '') + (row === 0 ? ' dk-r0' : '') + (deskDrag && deskDrag.over === d.key ? ' dk-drop' : '');
+    html += `<div class="${cls}" data-date="${d.key}" style="left:${left}px;top:${top}px;width:${cw}px;height:${height}px">${inner}</div>`;
   });
   // Centred right below the month (his ask, 15 Dec: "the sign in should
   // probably be centered right below the calendar"), kept on screen when the
   // month reaches the bottom.
   if(!signed && !(DESK_TOOLS && deskSignInHidden)){
-    const below = g.y + head + cal.weeks * ch + 14, mid = g.x + cw * 7 / 2;
+    const below = g.y + head + gridH + 14, mid = g.x + cw * 7 / 2;
     const pos = `left:${mid}px;top:min(${below}px, calc(100vh - 76px))`;
     if(DESK_TOOLS){
       // A button now (his ask, 17 Dec: click it to sign in, ✕ to put it away).
@@ -57002,6 +57160,7 @@ function deskRender(){
     }
   }
   root.innerHTML = html;
+  if(deskDrag) deskGhostDraw();
   deskSendState();
   deskWidgetsSoon();
   deskSpotsPost();
@@ -57120,13 +57279,13 @@ function deskEntryInfo(kind, id, day){
   if(kind === 'todo'){
     const td = allTodos.find(x=> x.id === id);
     if(!td) return null;
-    return { kind, id, title: td.title || '', date: td.due_date || day, time: hm(td.due_time), done: !!td.done,
+    return { kind, id, title: td.title || '', date: td.due_date || day, time: hm(td.due_time), done: !!td.done, notes: td.notes || '',
       editable: !!(mine && td.user_id === currentUser.id), repeating: !!td.repeat };
   }
   const ev = deskFindEvent(id);
   if(!ev) return null;
   return { kind: 'event', id, title: ev.title || '', date: ev.event_date, day, time: hm(ev.event_time), endTime: hm(ev.event_end_time),
-    endDate: ev.event_end_date || '', location: ev.location || '', fromMac: ev.ext_source === 'mac',
+    endDate: ev.event_end_date || '', location: ev.location || '', notes: ev.notes || '', fromMac: ev.ext_source === 'mac',
     editable: !!(mine && ev.user_id === currentUser.id && !ev.course_id && !ev.topik_key), repeating: !!ev.recur_freq };
 }
 // The date under a point, and the drawn entry there if the point is on one.
@@ -57156,7 +57315,9 @@ async function deskEntrySave(e){
     const td = allTodos.find(x=> x.id === e.id);
     if(!td || td.user_id !== currentUser.id) return { ok: false, reason: 'gone' };
     const patch = { title, due_date: date, due_time: time };
-    const before = { title: td.title, due_date: td.due_date, due_time: td.due_time };
+    // The entry window (Desk 0.27) sends the notes too.
+    if(e && Object.prototype.hasOwnProperty.call(e, 'notes')) patch.notes = String(e.notes || '').trim().slice(0, 2000) || null;
+    const before = { title: td.title, due_date: td.due_date, due_time: td.due_time, notes: td.notes };
     Object.assign(td, patch);
     const { error } = await todoTable().update(patch).eq('id', td.id);
     if(error){ Object.assign(td, before); return { ok: false, reason: String(error.message || 'error') }; }
@@ -57168,6 +57329,7 @@ async function deskEntrySave(e){
     // The entry window (Desk 0.16) sends the end time and the place too.
     const hasEnd = e && Object.prototype.hasOwnProperty.call(e, 'endTime');
     if(e && Object.prototype.hasOwnProperty.call(e, 'location')) patch.location = String(e.location || '').trim().slice(0, 200) || null;
+    if(e && Object.prototype.hasOwnProperty.call(e, 'notes')) patch.notes = String(e.notes || '').trim().slice(0, 2000) || null;
     if(!time) patch.event_end_time = null;
     else if(hasEnd && !ev.event_end_date){
       const end = /^\d\d:\d\d$/.test(e.endTime || '') ? e.endTime : null;
@@ -57211,6 +57373,172 @@ function deskEntryUndo(){
   if(undoPending) undoCancel(undoPending);
   deskRender();
   return true;
+}
+/* ---------- DRAGGING AN ENTRY TO ANOTHER DATE (Desk 0.27) ----------
+   His ask, 19 Dec: "Make it possible to drag around stuff in the calendar.
+   If you are moving a reoccurring event, it can give you an undo." The
+   window takes no clicks: the app's click window over an entry keeps the
+   pointer once it is pressed, and passes the drag here in this window's
+   points (deskDragStart, deskDragMove, deskDragEnd). A ghost of the entry
+   follows the pointer and the date under it lights up. On release the
+   entry moves through this page's signed-in client; the answer carries the
+   toast's words, and the app's Undo calls deskMoveUndo. An event keeps its
+   time and its length. One date of a repeating event moves alone: that
+   date is left out of the series (excluded_dates, as the site's "This
+   occurrence only" delete does) and a one-off copy goes on the new date. */
+var deskDrag = null;     // { sid, kind, id, from, title, color, x, y, over }
+var deskMoveLast = null; // what Undo puts back
+function deskDragStart(spotId){
+  deskDrag = null;
+  const m = /^item:(event|todo):(\d{4}-\d\d-\d\d):(.*)$/.exec(String(spotId || ''));
+  if(!m || !currentUser || guestMode) return { ok: false };
+  let id = m[3];
+  try { id = decodeURIComponent(id); } catch(e){}
+  const info = deskEntryInfo(m[1], id, m[2]);
+  if(!info || !info.editable) return { ok: false };
+  const ev = m[1] === 'event' ? deskFindEvent(id) : null;
+  deskDrag = { sid: String(spotId), kind: m[1], id, from: m[2], title: info.title, color: ev ? safeColor(ev.color, '#4F7563') : '', x: -1000, y: -1000, over: '' };
+  document.querySelectorAll('#deskCal .dk-item[data-spot]').forEach(el=> el.classList.toggle('dk-dragging', el.dataset.spot === deskDrag.sid));
+  deskGhostDraw();
+  return { ok: true };
+}
+function deskGhostDraw(){
+  const root = document.getElementById('deskCal');
+  if(!root || !deskDrag) return;
+  let gh = root.querySelector('.dk-ghost');
+  if(!gh){
+    gh = document.createElement('div');
+    gh.className = 'dk-ghost';
+    root.appendChild(gh);
+  }
+  const mark = deskDrag.kind === 'event' ? `<span class="dk-dot" style="background:${deskDrag.color}"></span>` : '<span class="dk-box-mark"></span>';
+  gh.innerHTML = `${mark}<span class="dk-t">${escapeHtml(deskDrag.title)}</span>`;
+  gh.style.left = (deskDrag.x + 12) + 'px';
+  gh.style.top = (deskDrag.y + 8) + 'px';
+}
+function deskDragMove(x, y){
+  if(!deskDrag) return false;
+  deskDrag.x = Number(x) || 0; deskDrag.y = Number(y) || 0;
+  const over = deskDateAt(deskDrag.x, deskDrag.y) || '';
+  if(over !== deskDrag.over){
+    deskDrag.over = over;
+    document.querySelectorAll('#deskCal .dk-cell').forEach(c=> c.classList.toggle('dk-drop', c.dataset.date === over));
+  }
+  deskGhostDraw();
+  return true;
+}
+function deskDragClear(){
+  deskDrag = null;
+  document.querySelectorAll('#deskCal .dk-ghost').forEach(gh=> gh.remove());
+  document.querySelectorAll('#deskCal .dk-drop, #deskCal .dk-dragging').forEach(el=> el.classList.remove('dk-drop', 'dk-dragging'));
+}
+function deskDragCancel(){ deskDragClear(); return true; }
+async function deskDragEnd(x, y){
+  const d = deskDrag;
+  if(!d) return { ok: false };
+  const to = deskDateAt(Number(x) || 0, Number(y) || 0);
+  deskDragClear();
+  if(!to || to === d.from) return { ok: false, same: true };
+  const r = await deskMoveEntry(d.kind, d.id, d.from, to);
+  if(!r.ok) return { ok: false, text: t('dkeNotSaved') };
+  return r;
+}
+function deskShortDate(key){
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(key || '');
+  if(!m) return key || '';
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(appLocale(), { month: 'short', day: 'numeric' });
+}
+// Moves one drawn entry from the date it was dragged from to another date.
+async function deskMoveEntry(kind, id, from, to){
+  if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
+  const shift = dateKeyDiffDays(from, to);
+  if(!shift) return { ok: false };
+  const name = s=>{ s = String(s || '').trim(); return s.length > 40 ? s.slice(0, 39) + '\u2026' : s; };
+  if(kind === 'todo'){
+    const td = allTodos.find(x=> x.id === id);
+    if(!td || td.user_id !== currentUser.id) return { ok: false, reason: 'gone' };
+    const before = { due_date: td.due_date };
+    const patch = { due_date: to };
+    const { error } = await todoTable().update(patch).eq('id', td.id);
+    if(error) return { ok: false, reason: String(error.message || 'error') };
+    Object.assign(td, patch);
+    deskMoveLast = { kind: 'todo', id: td.id, before };
+    try { renderAll(); } catch(e){ deskRender(); }
+    return { ok: true, undo: true, text: t('deskMovedTo').replace('{name}', name(td.title)).replace('{date}', deskShortDate(to)) };
+  }
+  const ev = deskFindEvent(id);
+  if(!ev || ev.user_id !== currentUser.id || ev.course_id || ev.topik_key) return { ok: false, reason: 'gone' };
+  const owner = ev.user_id;
+  const put = row=>{
+    const list = allEvents[owner] = allEvents[owner] || [];
+    const at = list.findIndex(x=> x.id === row.id);
+    if(at >= 0) list[at] = row; else list.push(row);
+  };
+  if(!ev.recur_freq){
+    // The whole event moves by the days it was dragged: its time stays, and
+    // an event over several days keeps its length.
+    const before = { event_date: ev.event_date, event_end_date: ev.event_end_date || null };
+    const patch = { event_date: dateKeyAddDays(ev.event_date, shift) };
+    if(ev.event_end_date) patch.event_end_date = dateKeyAddDays(ev.event_end_date, shift);
+    const { data, error } = await supabaseClient.from('events').update(patch).eq('id', ev.id).select();
+    if(error || !data || !data[0]) return { ok: false, reason: String(error && error.message || 'error') };
+    put(data[0]);
+    deskMoveLast = { kind: 'event', id: ev.id, owner, before };
+    try { renderAll(); } catch(e){ deskRender(); }
+    return { ok: true, undo: true, text: t('deskMovedTo').replace('{name}', name(ev.title)).replace('{date}', deskShortDate(patch.event_date)) };
+  }
+  // One date of a repeating event.
+  const occ = eventOccurrenceFor(ev, from);
+  const start = dateKeyAddDays(occ, shift);
+  const excludedBefore = Array.isArray(ev.excluded_dates) ? ev.excluded_dates.slice() : [];
+  const excluded = excludedBefore.slice();
+  if(!excluded.includes(occ)) excluded.push(occ);
+  const copy = Object.assign({}, ev);
+  ['id', 'created_at', 'updated_at', '_occ', '_dayIdx', 'ext_source', 'ext_id', 'ext_calendar', 'ext_updated'].forEach(k=> delete copy[k]);
+  Object.assign(copy, { event_date: start, recur_freq: null, recur_interval: 1, recur_end_type: 'never', recur_end_date: null, excluded_dates: [] });
+  const span = eventEndOffsetDays(ev);
+  copy.event_end_date = span ? dateKeyAddDays(start, span) : null;
+  const ins = await supabaseClient.from('events').insert(copy).select();
+  if(ins.error || !ins.data || !ins.data[0]) return { ok: false, reason: String(ins.error && ins.error.message || 'error') };
+  const made = ins.data[0];
+  const upd = await supabaseClient.from('events').update({ excluded_dates: excluded }).eq('id', ev.id);
+  if(upd.error){
+    await supabaseClient.from('events').delete().eq('id', made.id);
+    return { ok: false, reason: String(upd.error.message || 'error') };
+  }
+  ev.excluded_dates = excluded;
+  put(made);
+  deskMoveLast = { kind: 'occurrence', id: ev.id, owner, copyId: made.id, excludedBefore };
+  try { renderAll(); } catch(e){ deskRender(); }
+  return { ok: true, undo: true, text: t('deskMovedThisOnly') };
+}
+// The toast's Undo: everything as it was before the last move.
+async function deskMoveUndo(){
+  const u = deskMoveLast;
+  deskMoveLast = null;
+  if(!u || !currentUser || guestMode) return { ok: false };
+  if(u.kind === 'todo'){
+    const td = allTodos.find(x=> x.id === u.id);
+    const { error } = await todoTable().update(u.before).eq('id', u.id);
+    if(error) return { ok: false };
+    if(td) Object.assign(td, u.before);
+  } else if(u.kind === 'event'){
+    const { data, error } = await supabaseClient.from('events').update(u.before).eq('id', u.id).select();
+    if(error || !data || !data[0]) return { ok: false };
+    const list = allEvents[u.owner] || [];
+    const at = list.findIndex(x=> x.id === u.id);
+    if(at >= 0) list[at] = data[0];
+  } else {
+    const del = await supabaseClient.from('events').delete().eq('id', u.copyId);
+    if(del.error) return { ok: false };
+    allEvents[u.owner] = (allEvents[u.owner] || []).filter(x=> x.id !== u.copyId);
+    const { error } = await supabaseClient.from('events').update({ excluded_dates: u.excludedBefore }).eq('id', u.id);
+    if(error) return { ok: false };
+    const ev = deskFindEvent(u.id);
+    if(ev) ev.excluded_dates = u.excludedBefore.slice();
+  }
+  try { renderAll(); } catch(e){ deskRender(); }
+  return { ok: true };
 }
 // The click windows' name for one drawn entry: kind, the date it is drawn
 // on (10 characters), then its id (which may hold anything).
@@ -57404,6 +57732,9 @@ function dkeRender(focus){
     const endField = kind === 'event' && !(editing && e.endDate) ? `<div class="field"><label for="dkeEnd">${escapeHtml(t('eventEndTime'))}</label><input type="time" id="dkeEnd" value="${escapeHtml(editing ? e.endTime || '' : '')}"${dis}></div>` : '';
     const times = `<div class="${endField ? 'dke-two' : ''}"><div class="field"><label for="dkeTime">${escapeHtml(t('eventTime'))}</label><input type="time" id="dkeTime" value="${escapeHtml(editing ? e.time || '' : '')}"${dis}></div>${endField}</div>`;
     const place = kind === 'event' ? `<div class="field"><label for="dkeLoc">${escapeHtml(t('eventLocation'))}</label><input type="text" id="dkeLoc" maxlength="200" autocomplete="off" value="${escapeHtml(editing ? e.location || '' : '')}"${dis}></div>` : '';
+    // Notes for both kinds (events.notes, todos.notes). A to-do has no place
+    // of its own in the database, so the place stays an event's.
+    const notesField = `<div class="field"><label for="dkeNotes">${escapeHtml(t(kind === 'event' ? 'eventNotes' : 'todoNotesLabel'))}</label><textarea id="dkeNotes" rows="2" maxlength="2000"${dis}>${escapeHtml(editing ? e.notes || '' : (st.draftNotes || ''))}</textarea></div>`;
     const done = editing && kind === 'todo' ? `<label class="dke-check"><input type="checkbox" id="dkeDone"${e.done ? ' checked' : ''}${dis}>${escapeHtml(t('dkeDone'))}</label>` : '';
     const siteOnly = editing && !editable ? `<div class="dke-msg">${escapeHtml(t('dkeSiteOnly'))}</div>` : '';
     // One entry goes at once, with Undo (a repeating event is deleted on the
@@ -57417,7 +57748,7 @@ function dkeRender(focus){
       <div class="dke-head">${back}<h2>${escapeHtml(head)}</h2>${close}</div>
       ${seg}
       <div class="field"><label for="dkeTitle" class="req">${escapeHtml(t('eventTitle'))}</label><input type="text" id="dkeTitle" maxlength="500" autocomplete="off" aria-required="true" value="${escapeHtml(editing ? e.title || '' : (st.draft || ''))}"${dis}></div>
-      ${dateField}${times}${place}${done}${siteOnly}${msg}
+      ${dateField}${times}${place}${notesField}${done}${siteOnly}${msg}
       <div class="dke-acts">${acts}</div></div>`;
   }
   root.innerHTML = html;
@@ -57468,7 +57799,7 @@ function dkeFileSave(){
 }
 // Redraw without losing what was typed.
 function dkeKeepTyping(fn){
-  const ids = ['dkeTitle', 'dkeDate', 'dkeTime', 'dkeEnd', 'dkeLoc'];
+  const ids = ['dkeTitle', 'dkeDate', 'dkeTime', 'dkeEnd', 'dkeLoc', 'dkeNotes'];
   const vals = {};
   ids.forEach(id=>{ const el = document.getElementById(id); if(el) vals[id] = el.value; });
   const done = document.getElementById('dkeDone');
@@ -57500,6 +57831,7 @@ async function dkeSave(){
     if(e.editable === false) return;
     st.busy = true;
     const x = { kind: e.kind, id: e.id, title, date: val('dkeDate') || e.date || st.date, time };
+    if(document.getElementById('dkeNotes')) x.notes = val('dkeNotes');
     if(e.kind === 'todo'){ const d = document.getElementById('dkeDone'); if(d) x.done = d.checked; }
     else {
       if(document.getElementById('dkeEnd')) x.endTime = time ? val('dkeEnd') : '';
@@ -57508,7 +57840,7 @@ async function dkeSave(){
     r = await dkeAct({ action: 'save', e: x });
   } else {
     st.busy = true;
-    const x = { date: st.date, title, kind: st.kind, time };
+    const x = { date: st.date, title, kind: st.kind, time, notes: val('dkeNotes') };
     if(st.kind === 'event'){ x.endTime = val('dkeEnd'); x.location = val('dkeLoc'); }
     r = await dkeAct({ action: 'add', e: x });
   }
@@ -57592,6 +57924,13 @@ function dkeClick(ev){
 }
 function dkeKey(ev){
   if(ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
+  // The notes box takes new lines; Cmd or Ctrl with Enter saves from it.
+  if(ev.target.matches('#deskEntry textarea')){
+    if(!(ev.metaKey || ev.ctrlKey)) return;
+    ev.preventDefault();
+    dkeSave();
+    return;
+  }
   if(!ev.target.matches('#deskEntry input')) return;
   if(ev.target.type === 'checkbox') return;
   ev.preventDefault();
@@ -57691,6 +58030,8 @@ async function deskAdd(entry){
     if(end) row.event_end_time = end;
     const place = String(entry.location || '').trim().slice(0, 200);
     if(place) row.location = place;
+    const notes = String(entry.notes || '').trim().slice(0, 2000);
+    if(notes) row.notes = notes;
     const { data, error } = await supabaseClient.from('events').insert(row).select();
     if(error || !data) return { ok: false, reason: String(error && error.message || 'error') };
     (allEvents[currentUser.id] = allEvents[currentUser.id] || []).push(data[0]);
@@ -57698,6 +58039,8 @@ async function deskAdd(entry){
     const last = allTodos.filter(td=> td.user_id === currentUser.id && td.due_date === date && td.sort_order != null).reduce((m, td)=> Math.max(m, td.sort_order), 0);
     const row = { user_id: currentUser.id, title, due_date: date, due_time: time, scope: null, scope_start: null, repeat: null, reminders: [], done: false, sort_order: last + 10 };
     if(!todoOnCal(row)) row.on_calendar = true;
+    const notes = String(entry.notes || '').trim().slice(0, 2000);
+    if(notes) row.notes = notes;
     const { data, error } = await todoTable().insert(row).select();
     if(error) return { ok: false, reason: String(error.message || 'error') };
     if(data && data[0]) allTodos.push(data[0]);
@@ -57765,6 +58108,7 @@ if(DESK_VIEW === 'calendar'){
   // A new day (the Mac stays on overnight) and a new month redraw the grid.
   setInterval(()=>{
     if(todayStr() !== deskLastKey){
+      deskNavOff = 0;
       deskRender();
       // Open for days: the school calendar is read again once a day (it keeps a day).
       if(workspaceKind === 'yonsei') yonseiCalRefresh().catch(()=>{});

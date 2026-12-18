@@ -66,9 +66,10 @@ internal static class Prefs
     /// The calendar's look (Desk settings, 0.21), as the Mac's Prefs.Look:
     /// layout glass | lines | minimal, opacity 0.05 to 1 (0.62 = the glass
     /// boxes as they always were), theme auto | light | dark.
-    public sealed record Look(string Layout, double Opacity, string Theme)
+    /// Mode month | week (0.27), switched on the calendar or in Desk settings.
+    public sealed record Look(string Layout, double Opacity, string Theme, string Mode = "month")
     {
-        public JsonObject Json() => new() { ["layout"] = Layout, ["opacity"] = Opacity, ["theme"] = Theme };
+        public JsonObject Json() => new() { ["layout"] = Layout, ["opacity"] = Opacity, ["theme"] = Theme, ["mode"] = Mode };
     }
     public static Look CalendarLook
     {
@@ -77,13 +78,15 @@ internal static class Prefs
             string Str(string key, string[] ok, string fallback) =>
                 data[key] is JsonValue v && v.TryGetValue<string>(out var s) && ok.Contains(s) ? s : fallback;
             double o = data["calOpacity"] is JsonValue dv && dv.TryGetValue<double>(out var d) ? Math.Clamp(d, 0.05, 1) : 0.62;
-            return new Look(Str("calLayout", new[] { "glass", "lines", "minimal" }, "glass"), o, Str("calTheme", new[] { "auto", "light", "dark" }, "auto"));
+            return new Look(Str("calLayout", new[] { "glass", "lines", "minimal" }, "glass"), o, Str("calTheme", new[] { "auto", "light", "dark" }, "auto"),
+                Str("calView", new[] { "month", "week" }, "month"));
         }
         set
         {
             data["calLayout"] = value.Layout;
             data["calOpacity"] = value.Opacity;
-            Set("calTheme", value.Theme);
+            data["calTheme"] = value.Theme;
+            Set("calView", value.Mode);
         }
     }
     /// "Snap files to dates": off until switched on.

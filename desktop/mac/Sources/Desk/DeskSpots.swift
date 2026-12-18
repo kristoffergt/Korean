@@ -30,6 +30,14 @@ final class DeskSpots {
     var shown = true { didSet { if shown != oldValue { place() } } }
     /// A press on a region: its id, the view and the region's rectangle in it.
     var onAction: ((String, NSView, NSRect) -> Void)?
+    /// An entry was dragged to another date: the page's answer
+    /// ({ok, text, undo}), for the toast.
+    var onMoved: (([String: Any]?) -> Void)?
+    /// While an entry is dragged the panels stay as they are (the one being
+    /// dragged from keeps the pointer until it is let go).
+    private var dragging = false
+    private var moveBusy = false
+    private var movePending: CGPoint?
 
     /// Where the desktop's icons are (page points), or nil when Desk does not
     /// know. An entry or a "+3" takes a click only where no icon can be: with
@@ -72,6 +80,7 @@ final class DeskSpots {
     /// The calendar window moved (another screen, the Dock): the same page
     /// points are somewhere else on screen.
     func place() {
+        if dragging { return }
         let live = shown ? clearOfIcons(groups) : []
         let ids = Set(live.map(\.id))
         for (id, p) in panels where !ids.contains(id) { p.orderOut(nil); panels[id] = nil }
@@ -82,6 +91,7 @@ final class DeskSpots {
             panels[g.id] = p
             p.spotView.onHover = { [weak self] id, press in self?.hover(id, press) }
             p.spotView.onPress = { [weak self] id, view, r in self?.onAction?(id, view, r) }
+            p.spotView.onDrag = { [weak self] phase, id, at in self?.drag(phase, id, at) }
             // Regions in the panel's own coordinates (bottom-left origin).
             p.spotView.regions = g.regions.map { r in
                 Region(id: r.id, label: r.label,
@@ -90,6 +100,49 @@ final class DeskSpots {
             p.setFrame(screen, display: true)
             p.setAccessibilityLabel(g.regions.first?.label)
             p.orderFront(nil)
+        }
+    }
+
+    /// Desk 0.27 (his ask, 19 Dec: "Make it possible to drag around stuff in
+    /// the calendar"): a press on an entry that moves a few points becomes a
+    /// drag. The panel it began in keeps the pointer until it is let go (as
+    /// any window keeps a press of its own), so the drag goes on across the
+    /// desktop; the page draws the ghost and the date under it, and moves the
+    /// entry on release. Only entries take a drag; nothing reaches Finder,
+    /// so no icon moves.
+    private func drag(_ phase: SpotView.DragPhase, _ id: String, _ screen: NSPoint) {
+        let p = calendar.pagePoint(screen)
+        switch phase {
+        case .start:
+            dragging = true
+            movePending = nil
+            Log.write("calendar: drag \(id.prefix(40))")
+            calendar.call("return typeof deskDragStart === 'function' ? deskDragStart(id) : null", ["id": id]) { _ in }
+            sendMove(p)
+        case .move:
+            sendMove(p)
+        case .end:
+            movePending = nil
+            calendar.call("return typeof deskDragEnd === 'function' ? await deskDragEnd(x, y) : null", ["x": p.x, "y": p.y]) { [weak self] v in
+                guard let self else { return }
+                self.dragging = false
+                self.place()
+                let r = v as? [String: Any]
+                Log.write("calendar: drop \(r?["ok"] as? Bool == true ? "moved" : "nothing moved")")
+                self.onMoved?(r)
+            }
+        }
+    }
+
+    /// One point at a time: a point that comes while the page is still
+    /// drawing the last waits, and only the newest is sent.
+    private func sendMove(_ p: CGPoint) {
+        guard !moveBusy else { movePending = p; return }
+        moveBusy = true
+        calendar.call("return typeof deskDragMove === 'function' ? deskDragMove(x, y) : false", ["x": p.x, "y": p.y]) { [weak self] _ in
+            guard let self else { return }
+            self.moveBusy = false
+            if let next = self.movePending, self.dragging { self.movePending = nil; self.sendMove(next) }
         }
     }
 
@@ -142,7 +195,12 @@ final class SpotView: NSView {
     var regions: [DeskSpots.Region] = [] { didSet { rebuildAccessibility() } }
     var onHover: ((String?, Bool) -> Void)?
     var onPress: ((String, NSView, NSRect) -> Void)?
+    enum DragPhase { case start, move, end }
+    /// A drag from an entry (ids "item:..."), with the pointer on screen.
+    var onDrag: ((DragPhase, String, NSPoint) -> Void)?
     private var pressed: String?
+    private var downAt: NSPoint?
+    private var dragging = false
     private var tracking: NSTrackingArea?
 
     override func draw(_ dirtyRect: NSRect) {
@@ -168,19 +226,44 @@ final class SpotView: NSView {
 
     override func mouseEntered(with event: NSEvent) { onHover?(region(at: local(event))?.id, false) }
     override func mouseMoved(with event: NSEvent) { onHover?(region(at: local(event))?.id, pressed != nil) }
-    override func mouseExited(with event: NSEvent) { pressed = nil; onHover?(nil, false) }
+    override func mouseExited(with event: NSEvent) {
+        if dragging { return }
+        pressed = nil
+        onHover?(nil, false)
+    }
 
     override func mouseDown(with event: NSEvent) {
         pressed = region(at: local(event))?.id
+        downAt = NSEvent.mouseLocation
+        dragging = false
         onHover?(pressed, pressed != nil)
     }
 
     override func mouseDragged(with event: NSEvent) {
+        // Four points away from where it was pressed, an entry starts to move.
+        if let id = pressed, id.hasPrefix("item:"), let d = downAt, onDrag != nil {
+            let p = NSEvent.mouseLocation
+            if !dragging && hypot(p.x - d.x, p.y - d.y) >= 4 {
+                dragging = true
+                onHover?(nil, false)
+                onDrag?(.start, id, d)
+            }
+            if dragging { onDrag?(.move, id, p); return }
+        }
         let id = region(at: local(event))?.id
         onHover?(id, id != nil && id == pressed)
     }
 
     override func mouseUp(with event: NSEvent) {
+        if dragging {
+            dragging = false
+            let id = pressed
+            pressed = nil
+            downAt = nil
+            if let id { onDrag?(.end, id, NSEvent.mouseLocation) }
+            return
+        }
+        downAt = nil
         let r = region(at: local(event))
         let was = pressed
         pressed = nil
