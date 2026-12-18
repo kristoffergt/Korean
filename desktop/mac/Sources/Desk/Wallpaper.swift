@@ -55,11 +55,27 @@ struct Wallpaper {
     /// a missing or unreadable file, a moving one (.madesktop), anything
     /// not a picture, a file with several pictures (a dynamic .heic), or a
     /// .heic with Apple's dynamic desktop data (sun position, light/dark).
+    /// Folders macOS guards with a permission prompt.
+    static func guardedPlace(_ url: URL) -> String? {
+        let path = url.standardizedFileURL.path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        for (folder, label) in [("Desktop", "Desktop"), ("Documents", "Documents"), ("Downloads", "Downloads"), ("Library/Mobile Documents", "iCloud Drive"), ("Library/CloudStorage", "a cloud drive")] {
+            if path == home + "/" + folder || path.hasPrefix(home + "/" + folder + "/") { return label }
+        }
+        if path.hasPrefix("/Volumes/") { return "another volume" }
+        return nil
+    }
+
     static func movingReason(_ url: URL) -> String? {
         let name = url.lastPathComponent
         guard url.isFileURL else { return "not a file (\(url.scheme ?? "?"))" }
         let ext = url.pathExtension.lowercased()
         if ext == "madesktop" { return "moving wallpaper \(name)" }
+        // Never a permission prompt (his rule, 18 Dec: "if it has to ask, then
+        // it also shouldnt do it"): a wallpaper kept where macOS asks before
+        // an app may read (Desktop, Documents, Downloads, iCloud Drive, another
+        // volume) is not touched, not even to see whether it is there.
+        if let place = guardedPlace(url) { return "kept in \(place), not read (macOS would ask)" }
         guard FileManager.default.fileExists(atPath: url.path) else { return "missing file \(name)" }
         if let t = UTType(filenameExtension: ext), !t.conforms(to: .image) { return "not a picture \(name)" }
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil), let type = CGImageSourceGetType(src) else { return "unreadable \(name)" }
