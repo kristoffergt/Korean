@@ -653,19 +653,41 @@ final class FileDates {
             return steps.sorted()[steps.count / 2]
         }
         /// The phase most points agree on (mod the pitch), so one icon put
-        /// down off the grid does not move the whole calendar.
+        /// down off the grid does not move the whole calendar. Counted round
+        /// the circle: his rows sit at 0 and at 110 of a 111 pitch (one point
+        /// apart), and counting them as two answers made the calendar jump a
+        /// whole row every 4 seconds (his recording, 18 Dec 23:41). Kept in
+        /// [-3, pitch - 3) so a phase of 110 reads as -1, next to 0.
         func phase(_ v: [Double], _ pitch: Double) -> Double {
-            var votes: [Int: Int] = [:]
-            for x in v { let m = Int((x.truncatingRemainder(dividingBy: pitch) + pitch).truncatingRemainder(dividingBy: pitch).rounded()); votes[m, default: 0] += 1 }
-            return Double(votes.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) })?.key ?? 0)
+            let ms = v.map { ($0.truncatingRemainder(dividingBy: pitch) + pitch).truncatingRemainder(dividingBy: pitch) }
+            func dist(_ a: Double, _ b: Double) -> Double { let d = abs(a - b).truncatingRemainder(dividingBy: pitch); return min(d, pitch - d) }
+            var best = 0.0, bestN = -1
+            for c in ms {
+                let n = ms.filter { dist($0, c) <= 3 }.count
+                if n > bestN { bestN = n; best = c }
+            }
+            // The mean of the agreeing points, taken on the circle.
+            let near = ms.filter { dist($0, best) <= 3 }
+            var sum = 0.0
+            for m in near { var d = m - best; if d > pitch / 2 { d -= pitch } else if d < -pitch / 2 { d += pitch }; sum += d }
+            var r = (best + sum / Double(max(1, near.count))).rounded()
+            r = (r.truncatingRemainder(dividingBy: pitch) + pitch).truncatingRemainder(dividingBy: pitch)
+            return r >= pitch - 3 ? r - pitch : r
         }
         let guess = finder.slot
         let sw = pitch(pts.map { Double($0.x) }, near: Double(guess.width)) ?? Double(guess.width)
         let sh = pitch(pts.map { Double($0.y) }, near: Double(guess.height)) ?? Double(guess.height)
-        let x = (phase(pts.map { Double($0.x) - sw / 2 }, sw)).truncatingRemainder(dividingBy: sw)
-        let y = (phase(pts.map { Double($0.y) - finder.iconSize / 2 - FinderSpace.iconTopPad }, sh)).truncatingRemainder(dividingBy: sh)
+        let x = phase(pts.map { Double($0.x) - sw / 2 }, sw)
+        let y = phase(pts.map { Double($0.y) - finder.iconSize / 2 - FinderSpace.iconTopPad }, sh)
         let cal = ["sw": sw, "sh": sh, "x": x, "y": y]
-        if let old = Prefs.gridCalibration, old.allSatisfy({ abs(($0.value) - (cal[$0.key] ?? 0)) < 2 }) { return }
+        // Same lattice = no change, a phase compared round its pitch.
+        func same(_ k: String, _ a: Double, _ b: Double) -> Bool {
+            let p = k == "x" ? sw : k == "y" ? sh : 0
+            guard p > 0 else { return abs(a - b) < 2 }
+            let d = abs(a - b).truncatingRemainder(dividingBy: p)
+            return min(d, p - d) < 3
+        }
+        if let old = Prefs.gridCalibration, old.allSatisfy({ same($0.key, $0.value, cal[$0.key] ?? 0) }) { return }
         Log.write("calibrate: slot \(Int(sw))x\(Int(sh)), lattice starts at page x \(Int(x)) y \(Int(y)) (was \(Prefs.gridCalibration.map { "\($0)" } ?? "the guess"))")
         Prefs.gridCalibration = cal
         calendar.recalibrated()

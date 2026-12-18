@@ -1282,6 +1282,21 @@ internal sealed class NoteTextBox : TextBox
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        // Backspace after a box (or Delete before one) takes the whole "[ ] "
+        // marker, never one of its characters (his ask, 18 Dec).
+        if ((e.KeyCode == Keys.Back || e.KeyCode == Keys.Delete) && SelectionLength == 0)
+        {
+            var at = SelectionStart;
+            var ls = LineStart(at);
+            var hit = e.KeyCode == Keys.Back ? at > ls && at <= ls + 4 : at >= ls && at < ls + 4;
+            if (hit && IsItem(Text, ls, out _))
+            {
+                e.SuppressKeyPress = true; e.Handled = true;
+                Select(ls, 4); SelectedText = "";
+                Select(ls, 0);
+                return;
+            }
+        }
         if (e.KeyCode == Keys.Enter && !e.Shift && SelectionLength == 0)
         {
             var ls = LineStart(SelectionStart);
@@ -1452,11 +1467,18 @@ internal sealed class Swatch : Control
     {
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        var r = new RectangleF(2.5f, 2.5f, Width - 5, Height - 5);
+        // A ring of colours round the note's own colour (his note, 18 Dec: a
+        // dot in the paper's own colour did not read as a colour button).
+        var o = new RectangleF(1f, 1f, Width - 2, Height - 2);
+        for (var i = 0; i < 12; i++)
+        {
+            using var wb = new SolidBrush(FromHsv(i * 30, 0.7, 0.95));
+            g.FillPie(wb, o.X, o.Y, o.Width, o.Height, i * 30 - 90 - 1, 31.5f);
+        }
+        var r = RectangleF.Inflate(o, -3.2f, -3.2f);
         using var b = new SolidBrush(dot);
         g.FillEllipse(b, r);
-        // On its own paper the colour needs a clear edge to read as a button.
-        using var edge = new Pen(Color.FromArgb(140, Ink), 1.2f);
+        using var edge = new Pen(Color.FromArgb(110, Ink), 0.8f);
         g.DrawEllipse(edge, r);
     }
 }

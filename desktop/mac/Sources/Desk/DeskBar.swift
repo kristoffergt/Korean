@@ -25,6 +25,7 @@ final class DeskBar {
             ("settings", "gearshape", L("Settings")),
             ("widgets", "square.grid.2x2", L("Widgets")),
             ("note", "note.text.badge.plus", L("New sticky note")),
+            ("notes", "list.bullet.rectangle", L("All notes")),
             // Back on the desktop (18 Dec) now that it hides the folders too.
             ("desktop", "monitor", L("Show desktop")),
         ]

@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         calendar.onNotesChanged = { [weak self] data in self?.notes.remoteChange(data) }
+        notes.onNewNote = { [weak self] in self?.newNote() }
         // Desktop widgets: drawn here from the calendar page's snapshot.
         widgets = DeskWidgetStore(calendar: calendar) { [weak self] url in self?.openWidgetLink(url) }
         widgets.onWantShown = { [weak self] in self?.setAllHidden(false, reason: "widget switch") }
@@ -763,6 +764,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             calendar.send("signinHidden", ["hidden": true])
         case "settings": showSetup(first: false)
         case "note": newNote()
+        case "notes":
+            // Every note in one list (his ask, 18 Dec: "there is no button
+            // anywhere to see all notes").
+            notes.allNotesMenu(newNote: { [weak self] in self?.newNote() }).popUp(positioning: nil, at: NSPoint(x: rect.minX, y: rect.minY - 4), in: view)
         case "desktop": showDesktop("calendar button")
         case _ where id.hasPrefix("item:") || id.hasPrefix("more:") || id.hasPrefix("badge:"):
             // An entry opens for editing; a date's "+3" or count opens its list.

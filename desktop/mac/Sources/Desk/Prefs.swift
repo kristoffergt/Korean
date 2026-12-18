@@ -69,6 +69,12 @@ enum Prefs {
     }
     /// "Hide everything": the calendar, every note and every widget put
     /// away at once, their own switches untouched (kept across restarts).
+    /// Notes setting (his ask, 18 Dec): ✕ deletes the note (with Undo)
+    /// instead of only closing it. Off unless chosen.
+    static var deleteNoteOnClose: Bool {
+        get { d.bool(forKey: "deleteNoteOnClose") }
+        set { d.set(newValue, forKey: "deleteNoteOnClose") }
+    }
     static var allHidden: Bool {
         get { d.bool(forKey: "allHidden") }
         set { d.set(newValue, forKey: "allHidden") }

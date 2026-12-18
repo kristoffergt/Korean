@@ -174,6 +174,13 @@ internal static class Strings
             ["Attach files"] = "파일 첨부",
             ["Bulleted list"] = "글머리 기호 목록",
             ["Numbered list"] = "번호 목록",
+            ["All notes"] = "모든 메모",
+            ["No sticky notes yet"] = "아직 스티커 메모가 없어요",
+            ["Open all"] = "모두 열기",
+            ["Delete all closed notes"] = "닫은 메모 모두 삭제",
+            ["Delete all closed notes?"] = "닫은 메모를 모두 삭제할까요?",
+            ["Delete notes when closed"] = "닫을 때 메모 삭제",
+            ["They are deleted on every computer and on the site."] = "모든 컴퓨터와 사이트에서 삭제돼요.",
         },
         ["ja"] = new()
         {
@@ -309,6 +316,13 @@ internal static class Strings
             ["Attach files"] = "ファイルを添付",
             ["Bulleted list"] = "箇条書き",
             ["Numbered list"] = "番号付きリスト",
+            ["All notes"] = "すべてのメモ",
+            ["No sticky notes yet"] = "付箋はまだありません",
+            ["Open all"] = "すべて開く",
+            ["Delete all closed notes"] = "閉じたメモをすべて削除",
+            ["Delete all closed notes?"] = "閉じたメモをすべて削除しますか？",
+            ["Delete notes when closed"] = "閉じたらメモを削除",
+            ["They are deleted on every computer and on the site."] = "すべてのパソコンとサイトから削除されます。",
         },
         ["vi"] = new()
         {
@@ -444,6 +458,13 @@ internal static class Strings
             ["Attach files"] = "Đính kèm tệp",
             ["Bulleted list"] = "Danh sách dấu đầu dòng",
             ["Numbered list"] = "Danh sách đánh số",
+            ["All notes"] = "Tất cả ghi chú",
+            ["No sticky notes yet"] = "Chưa có ghi chú dán nào",
+            ["Open all"] = "Mở tất cả",
+            ["Delete all closed notes"] = "Xóa mọi ghi chú đã đóng",
+            ["Delete all closed notes?"] = "Xóa mọi ghi chú đã đóng?",
+            ["Delete notes when closed"] = "Xóa ghi chú khi đóng",
+            ["They are deleted on every computer and on the site."] = "Chúng sẽ bị xóa trên mọi máy tính và trên trang web.",
         },
         ["zh-Hans"] = new()
         {
@@ -579,6 +600,13 @@ internal static class Strings
             ["Attach files"] = "添加附件",
             ["Bulleted list"] = "项目符号列表",
             ["Numbered list"] = "编号列表",
+            ["All notes"] = "所有便签",
+            ["No sticky notes yet"] = "还没有便签",
+            ["Open all"] = "全部打开",
+            ["Delete all closed notes"] = "删除所有已关闭的便签",
+            ["Delete all closed notes?"] = "删除所有已关闭的便签？",
+            ["Delete notes when closed"] = "关闭时删除便签",
+            ["They are deleted on every computer and on the site."] = "所有电脑和网站上的这些便签都会被删除。",
         },
         ["zh-Hant"] = new()
         {
@@ -714,6 +742,13 @@ internal static class Strings
             ["Attach files"] = "加入附件",
             ["Bulleted list"] = "項目符號清單",
             ["Numbered list"] = "編號清單",
+            ["All notes"] = "所有便利貼",
+            ["No sticky notes yet"] = "還沒有便利貼",
+            ["Open all"] = "全部打開",
+            ["Delete all closed notes"] = "刪除所有已關閉的便利貼",
+            ["Delete all closed notes?"] = "刪除所有已關閉的便利貼？",
+            ["Delete notes when closed"] = "關閉時刪除便利貼",
+            ["They are deleted on every computer and on the site."] = "所有電腦和網站上的這些便利貼都會被刪除。",
         },
         ["fr"] = new()
         {
@@ -849,6 +884,13 @@ internal static class Strings
             ["Attach files"] = "Joindre des fichiers",
             ["Bulleted list"] = "Liste à puces",
             ["Numbered list"] = "Liste numérotée",
+            ["All notes"] = "Toutes les notes",
+            ["No sticky notes yet"] = "Aucune note pour le moment",
+            ["Open all"] = "Tout ouvrir",
+            ["Delete all closed notes"] = "Supprimer toutes les notes fermées",
+            ["Delete all closed notes?"] = "Supprimer toutes les notes fermées\u00A0?",
+            ["Delete notes when closed"] = "Supprimer les notes à la fermeture",
+            ["They are deleted on every computer and on the site."] = "Elles sont supprimées sur tous vos ordinateurs et sur le site.",
         },
         ["de"] = new()
         {
@@ -984,6 +1026,13 @@ internal static class Strings
             ["Attach files"] = "Dateien anhängen",
             ["Bulleted list"] = "Aufzählung",
             ["Numbered list"] = "Nummerierte Liste",
+            ["All notes"] = "Alle Notizen",
+            ["No sticky notes yet"] = "Noch keine Notizzettel",
+            ["Open all"] = "Alle öffnen",
+            ["Delete all closed notes"] = "Alle geschlossenen Notizen löschen",
+            ["Delete all closed notes?"] = "Alle geschlossenen Notizen löschen?",
+            ["Delete notes when closed"] = "Notizen beim Schließen löschen",
+            ["They are deleted on every computer and on the site."] = "Sie werden auf allen Computern und auf der Website gelöscht.",
         },
         ["es"] = new()
         {
@@ -1119,6 +1168,13 @@ internal static class Strings
             ["Attach files"] = "Adjuntar archivos",
             ["Bulleted list"] = "Lista con viñetas",
             ["Numbered list"] = "Lista numerada",
+            ["All notes"] = "Todas las notas",
+            ["No sticky notes yet"] = "Aún no hay notas adhesivas",
+            ["Open all"] = "Abrir todas",
+            ["Delete all closed notes"] = "Eliminar todas las notas cerradas",
+            ["Delete all closed notes?"] = "¿Eliminar todas las notas cerradas?",
+            ["Delete notes when closed"] = "Eliminar las notas al cerrarlas",
+            ["They are deleted on every computer and on the site."] = "Se eliminan en todos tus ordenadores y en el sitio.",
         },
         ["id"] = new()
         {
@@ -1254,6 +1310,13 @@ internal static class Strings
             ["Attach files"] = "Lampirkan file",
             ["Bulleted list"] = "Daftar berbutir",
             ["Numbered list"] = "Daftar bernomor",
+            ["All notes"] = "Semua catatan",
+            ["No sticky notes yet"] = "Belum ada catatan tempel",
+            ["Open all"] = "Buka semua",
+            ["Delete all closed notes"] = "Hapus semua catatan yang ditutup",
+            ["Delete all closed notes?"] = "Hapus semua catatan yang ditutup?",
+            ["Delete notes when closed"] = "Hapus catatan saat ditutup",
+            ["They are deleted on every computer and on the site."] = "Catatan ini dihapus di semua komputer dan di situs.",
         },
         ["ms"] = new()
         {
@@ -1389,6 +1452,13 @@ internal static class Strings
             ["Attach files"] = "Lampirkan fail",
             ["Bulleted list"] = "Senarai berbutir",
             ["Numbered list"] = "Senarai bernombor",
+            ["All notes"] = "Semua nota",
+            ["No sticky notes yet"] = "Belum ada nota lekat",
+            ["Open all"] = "Buka semua",
+            ["Delete all closed notes"] = "Padam semua nota yang ditutup",
+            ["Delete all closed notes?"] = "Padam semua nota yang ditutup?",
+            ["Delete notes when closed"] = "Padam nota apabila ditutup",
+            ["They are deleted on every computer and on the site."] = "Nota ini dipadam pada semua komputer dan di laman.",
         },
     };
 
