@@ -213,6 +213,8 @@ final class NotesStore {
     }
 
     static weak var current: NotesStore?
+    /// Makes a new note (AppDelegate's, so it lands where a new note should).
+    var onNewNote: (() -> Void)?
     /// Whether a Finder icon is at a screen point (set by the app from the
     /// icons Snap files reads; without it every point counts as free).
     var iconAt: ((NSPoint) -> Bool)?
@@ -253,9 +255,14 @@ final class NotesStore {
     /// ✕: the note goes away on this Mac, with Undo; its name in Desk's menu brings it back.
     func close(_ id: String) {
         guard notes[id] != nil else { return }
+        if Prefs.deleteNoteOnClose { delete(id); return }
         windows[id]?.orderOut(nil)
         edited(id, hidden: true)
-        Toast.show(L("Note closed"), action: L("Undo")) { [weak self] in self?.bringForward(id) }
+        Toast.show(L("Note closed"), action: L("Undo"), { [weak self] in self?.bringForward(id) },
+                   extra: (L("All notes"), { [weak self] in
+                       guard let self else { return }
+                       self.allNotesMenu(newNote: { [weak self] in self?.onNewNote?() }).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                   }))
     }
 
     /// One note to the front, ready to type in (a hidden one shows again; a
@@ -271,11 +278,80 @@ final class NotesStore {
     /// (or Close) and Delete note (at once, with Undo). Closing keeps the
     /// note (his 18 Dec: "When you close a note, it should still save and
     /// there should just be a place where you can delete your notes").
-    func menuItem(target: AnyObject? = nil) -> NSMenuItem? {
+    /// Every note in one list, opened from the "All notes" buttons (his ask,
+    /// 18 Dec: "there is no button anywhere to see all notes"): the same
+    /// list as Desk's menu, then Open all and New sticky note.
+    func allNotesMenu(newNote: @escaping () -> Void) -> NSMenu {
+        let m = menuItem(footer: false)?.submenu ?? NSMenu()
+        if notes.isEmpty {
+            let none = NSMenuItem(title: L("No sticky notes yet"), action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            m.addItem(none)
+        }
+        m.insertItem(.sectionHeader(title: L("All notes")), at: 0)
+        m.addItem(.separator())
+        if notes.values.contains(where: { windows[$0.id]?.isVisible != true }) {
+            m.addItem(NoteMenuTarget.item(L("Open all")) { [weak self] in self?.openAll() })
+        }
+        m.addItem(NoteMenuTarget.item(L("New sticky note"), newNote))
+        addListFooter(m)
+        return m
+    }
+
+    /// The closed notes (the ones not open on this Mac).
+    var closedIds: [String] { notes.keys.filter { windows[$0]?.isVisible != true } }
+
+    /// "Delete all closed notes": asked once (a delete that takes several
+    /// notes), then gone everywhere.
+    func deleteClosed() {
+        let ids = closedIds
+        guard !ids.isEmpty else { return }
+        let a = NSAlert()
+        a.messageText = L("Delete all closed notes?")
+        a.informativeText = L("They are deleted on every computer and on the site.")
+        a.addButton(withTitle: L("Delete"))
+        a.addButton(withTitle: L("Cancel"))
+        a.buttons.first?.hasDestructiveAction = true
+        NSApp.activate()
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        Log.write("notes: deleted \(ids.count) closed")
+        for id in ids { delete(id); finishUndo() }
+        Toast.hide()
+    }
+
+    /// The settings and bulk action under every notes list.
+    func addListFooter(_ m: NSMenu) {
+        m.addItem(.separator())
+        if !closedIds.isEmpty {
+            m.addItem(NoteMenuTarget.item(L("Delete all closed notes")) { [weak self] in self?.deleteClosed() })
+        }
+        let t = NoteMenuTarget.item(L("Delete notes when closed")) { Prefs.deleteNoteOnClose.toggle() }
+        t.state = Prefs.deleteNoteOnClose ? .on : .off
+        m.addItem(t)
+    }
+
+    /// A note's name in a list: its first line without a list marker.
+    static func listTitle(_ body: String) -> String? {
+        for raw in body.split(whereSeparator: \.isNewline) {
+            var l = raw.trimmingCharacters(in: .whitespaces)
+            for p in ["[ ] ", "[x] ", "[X] ", "\u{2022} ", "- "] where l.hasPrefix(p) { l = String(l.dropFirst(p.count)); break }
+            if let r = l.range(of: #"^\d{1,3}\. "#, options: .regularExpression) { l.removeSubrange(r) }
+            l = l.trimmingCharacters(in: .whitespaces)
+            if !l.isEmpty { return l }
+        }
+        return nil
+    }
+
+    func openAll() {
+        for n in notes.values where windows[n.id]?.isVisible != true { bringForward(n.id) }
+    }
+
+    func menuItem(target: AnyObject? = nil, footer: Bool = true) -> NSMenuItem? {
         guard !notes.isEmpty else { return nil }
         let m = NSMenu()
         for n in notes.values.sorted(by: { $0.updatedAt > $1.updatedAt }) {
-            let first = n.body.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+            // An empty note is named by its files, else "Empty note".
+            let first = Self.listTitle(n.body) ?? n.style?.files?.first.map { $0.n }
             let i = NSMenuItem(title: String((first ?? L("Empty note")).prefix(40)), action: nil, keyEquivalent: "")
             let open = windows[n.id]?.isVisible == true
             i.state = open ? .on : .off
@@ -293,6 +369,7 @@ final class NotesStore {
             }
             m.addItem(i)
         }
+        if footer { addListFooter(m) }
         let item = NSMenuItem(title: L("Sticky notes"), action: nil, keyEquivalent: "")
         item.submenu = m
         return item
@@ -585,6 +662,15 @@ final class NotesStore {
 @MainActor
 final class NoteMenuTarget: NSObject {
     static let shared = NoteMenuTarget()
+    /// A menu item that runs a closure.
+    static func item(_ title: String, _ run: @escaping () -> Void) -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: #selector(NoteMenuTarget.runIt(_:)), keyEquivalent: "")
+        i.target = shared
+        i.representedObject = Box(run)
+        return i
+    }
+    final class Box: NSObject { let run: () -> Void; init(_ r: @escaping () -> Void) { run = r } }
+    @objc func runIt(_ i: NSMenuItem) { (i.representedObject as? Box)?.run() }
     @objc func pick(_ i: NSMenuItem) {
         guard let id = i.representedObject as? String else { return }
         NotesStore.current?.bringForward(id)
@@ -904,6 +990,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         para.minimumLineHeight = lh
         para.maximumLineHeight = lh
         text.font = font
+        text.baseFont = font
         text.defaultParagraphStyle = para
         let ink = NoteColor.ink(on: colorHex)
         text.typingAttributes = [.font: font, .foregroundColor: ink, .paragraphStyle: para]
@@ -1430,6 +1517,12 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         add(L("Also show on the site and phone"), #selector(toggleWeb), on: showWeb, to: m)
         m.addItem(.separator())
         add(L("Delete note"), #selector(deleteNote), to: m)
+        if let store {
+            let all = NSMenuItem(title: L("All notes"), action: nil, keyEquivalent: "")
+            all.submenu = store.allNotesMenu(newNote: { [weak store] in store?.onNewNote?() })
+            m.addItem(.separator())
+            m.addItem(all)
+        }
         m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
@@ -1498,6 +1591,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 @MainActor
 final class NoteTextView: NSTextView {
     var lineHeight: CGFloat = 22
+    /// The note's font (NSTextView.font reads the first character's).
+    var baseFont: NSFont?
     var paperKind = "plain"
     /// Dark ink on light paper (black ruling); false = white ruling on dark paper.
     var lightPaper = true
@@ -1548,8 +1643,20 @@ final class NoteTextView: NSTextView {
         storage.beginEditing()
         storage.removeAttribute(.strikethroughStyle, range: NSRange(location: 0, length: storage.length))
         storage.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: storage.length))
+        // The whole note back in the note's own font each pass, so every
+        // marker is the same width and every box and its words line up (his
+        // screenshot, 18 Dec: a typed or pasted marker kept another font and
+        // its box and words sat further along than the next item's).
+        if let f = baseFont ?? font { storage.addAttribute(.font, value: f, range: NSRange(location: 0, length: storage.length)) }
+        storage.removeAttribute(.kern, range: NSRange(location: 0, length: storage.length))
+        let mf = baseFont ?? font ?? .systemFont(ofSize: 14)
+        let w = { (t: String) in (t as NSString).size(withAttributes: [.font: mf]).width }
+        // A ticked marker "[x] " is as wide as an open "[ ] ", so ticking
+        // never moves the words.
+        let tickGap = w("[ ] ") - w("[x] ")
         for c in checkLines() {
             storage.addAttribute(.foregroundColor, value: NSColor.clear, range: NSRange(location: c.start, length: 4))
+            if c.on, abs(tickGap) > 0.1 { storage.addAttribute(.kern, value: tickGap, range: NSRange(location: c.start + 1, length: 1)) }
             if c.on {
                 let line = ns.lineRange(for: NSRange(location: c.start, length: 0))
                 let rest = NSRange(location: c.start + 4, length: max(0, line.length - 4 - (ns.substring(with: line).hasSuffix("\n") ? 1 : 0)))
@@ -1584,6 +1691,43 @@ final class NoteTextView: NSTextView {
         replace(para, with: joined)
         setSelectedRange(NSRange(location: para.location + (joined as NSString).length - (trailing ? 1 : 0), length: 0))
         window?.makeFirstResponder(self)
+    }
+
+    /// The item whose marker holds `loc` (start < loc < start + 4), or whose
+    /// marker ends at it when `atEnd`.
+    private func marker(around loc: Int, atEnd: Bool) -> Int? {
+        for c in checkLines() where loc > c.start && (loc < c.start + 4 || (atEnd && loc == c.start + 4)) { return c.start }
+        return nil
+    }
+
+    // Backspace right after a box (or inside its marker) takes the whole
+    // marker away, never one of its characters (his ask, 18 Dec: "it should
+    // delete the whole [] thing. Not just one part of it").
+    override func deleteBackward(_ sender: Any?) {
+        let sel = selectedRange()
+        if sel.length == 0, let start = marker(around: sel.location, atEnd: true) {
+            replace(NSRange(location: start, length: 4), with: "")
+            setSelectedRange(NSRange(location: start, length: 0))
+            return
+        }
+        super.deleteBackward(sender)
+    }
+    // Forward delete at a line's start removes its marker the same way.
+    override func deleteForward(_ sender: Any?) {
+        let sel = selectedRange()
+        if sel.length == 0, checkLines().contains(where: { $0.start == sel.location }) {
+            replace(NSRange(location: sel.location, length: 4), with: "")
+            return
+        }
+        super.deleteForward(sender)
+    }
+    // The caret never stands inside a marker: it goes after the box.
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        var out = ranges
+        if ranges.count == 1, let r = ranges.first?.rangeValue, r.length == 0, let start = marker(around: r.location, atEnd: false) {
+            out = [NSValue(range: NSRange(location: start + 4, length: 0))]
+        }
+        super.setSelectedRanges(out, affinity: affinity, stillSelecting: stillSelecting)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -2458,13 +2602,23 @@ final class NoteSwatchButton: NSButton {
     // note only made it key and the button never heard it (18 Dec).
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func draw(_ dirtyRect: NSRect) {
-        let r = bounds.insetBy(dx: 2, dy: 2)
-        let p = NSBezierPath(ovalIn: r)
+        // A ring of colours round the note's own colour (his note, 18 Dec: a
+        // dot in the paper's own colour did not read as a colour button).
+        let o = bounds.insetBy(dx: 1, dy: 1)
+        let c = NSPoint(x: o.midX, y: o.midY), rad = o.width / 2
+        for i in 0..<12 {
+            let w = NSBezierPath()
+            w.move(to: c)
+            w.appendArc(withCenter: c, radius: rad, startAngle: CGFloat(90 - i * 30) + 0.8, endAngle: CGFloat(90 - (i + 1) * 30) - 0.8, clockwise: true)
+            w.close()
+            NSColor(hue: CGFloat(i) / 12, saturation: 0.7, brightness: 0.95, alpha: 1).setFill()
+            w.fill()
+        }
+        let p = NSBezierPath(ovalIn: o.insetBy(dx: 3.2, dy: 3.2))
         fill.setFill()
         p.fill()
-        // On its own paper the colour needs a clear edge to read as a button.
-        ink.withAlphaComponent(0.55).setStroke()
-        p.lineWidth = 1.2
+        ink.withAlphaComponent(0.45).setStroke()
+        p.lineWidth = 0.8
         p.stroke()
     }
 }
@@ -2856,16 +3010,24 @@ final class NoteGripView: NSView {
 enum Toast {
     private static var panel: NSPanel?
     private static var action: (() -> Void)?
+    private static var extraAction: (() -> Void)?
     private static var timer: Timer?
 
-    static func show(_ message: String, action title: String, _ onAction: @escaping () -> Void) {
+    static func show(_ message: String, action title: String, _ onAction: @escaping () -> Void, extra: (String, () -> Void)? = nil) {
         hide()
         action = onAction
+        extraAction = extra?.1
         let label = NSTextField(labelWithString: message)
         label.font = .systemFont(ofSize: 13, weight: .medium)
         let button = NSButton(title: title, target: ToastTarget.shared, action: #selector(ToastTarget.pressed))
         button.bezelStyle = .rounded
-        let stack = NSStackView(views: [label, button])
+        var views: [NSView] = [label, button]
+        if let extra {
+            let b = NSButton(title: extra.0, target: ToastTarget.shared, action: #selector(ToastTarget.pressedExtra))
+            b.bezelStyle = .rounded
+            views.append(b)
+        }
+        let stack = NSStackView(views: views)
         stack.spacing = 14
         stack.edgeInsets = NSEdgeInsets(top: 10, left: 16, bottom: 10, right: 10)
         let fx = NSVisualEffectView()
@@ -2898,13 +3060,16 @@ enum Toast {
         timer?.invalidate(); timer = nil
         panel?.orderOut(nil); panel = nil
         action = nil
+        extraAction = nil
     }
 
     fileprivate static func run() { let a = action; hide(); a?() }
+    fileprivate static func runExtra() { let a = extraAction; hide(); a?() }
 }
 
 @MainActor
 final class ToastTarget: NSObject {
     static let shared = ToastTarget()
     @objc func pressed() { Toast.run() }
+    @objc func pressedExtra() { Toast.runExtra() }
 }

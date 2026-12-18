@@ -12,7 +12,8 @@ enum Bridge {
     /// 2: the calendar page's buttons and sign-in box take clicks (DeskSpots).
     /// 3: the calendar's Show desktop button.
     /// 4: entries, a date's "+3" and a full date's count take a click (EntryWeb).
-    static let version = 4
+    /// 5: the calendar's All notes button.
+    static let version = 5
     static var source: String {
         """
         (function () {
