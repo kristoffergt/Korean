@@ -57675,8 +57675,11 @@ async function deskNoteSave(n){
   const row = { id: n.id, body: String(n.body || '').slice(0, 20000), color: String(n.color || '#FFF2A8').slice(0, 20), show_web: !!n.show_web, frames: n.frames || {}, updated_at: new Date().toISOString() };
   if(n.style && typeof n.style === 'object' && !stickyNoStyleCol) row.style = n.style;
   let { data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').upsert(row).select());
-  // Before the style column exists (sticky_notes_style_migration): save the rest.
-  if(error && row.style && /style/i.test(String(error.message || ''))){
+  // Before the style column exists (sticky_notes_style_migration): save the
+  // rest. Only a missing column counts: a refused style (it was capped at 500
+  // characters, so a note with a file failed) once switched style saving off
+  // for the whole session, and every look change snapped back (19 Dec).
+  if(error && row.style && (error.code === '42703' || /column[^]*style[^]*(does not exist|not find|schema cache)/i.test(String(error.message || '')))){
     stickyNoStyleCol = true;
     delete row.style;
     ({ data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').upsert(row).select()));
