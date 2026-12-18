@@ -10,7 +10,7 @@ internal static class LoginItem
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string Name = "Desk";
 
-    static string Command => "\"" + Environment.ProcessPath + "\"";
+    static string Command => "\"" + Environment.ProcessPath + "\" --login";
 
     public static bool IsOn
     {

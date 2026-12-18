@@ -114,6 +114,7 @@ internal sealed class DeskApp : ApplicationContext
             NotesStore.SelfTest();
             EntryForm.SelfTest(calendar);
             Toast.SelfTest();
+            OpenCard.SelfTest();
             Updater.SelfTest();
             WidgetStore.SelfTest(calendar);
             SpotStore.SelfTest(calendar);
@@ -143,7 +144,7 @@ internal sealed class DeskApp : ApplicationContext
         t.Tick += (_, _) =>
         {
             t.Dispose();
-            ShowRunning();
+            if (!Program.AtLogin || !Prefs.SetupDone) ShowRunning(opened: !Program.AtLogin);
         };
         t.Start();
     }
@@ -151,12 +152,23 @@ internal sealed class DeskApp : ApplicationContext
     /// Before setup: "Set it up now!" with a Set up button above the tray
     /// (his ask, 17 Dec), staying 30 seconds; the tray menu's Settings... is
     /// there after. Once set up: the old "Desk is running" bubble.
-    public void ShowRunning()
+    /// Opening Desk (his ask, 17 Dec: "most people wont even know wtf it's
+    /// doing"): the other windows step aside so the desktop shows, and a
+    /// card above the tray says what is there. Not set up: "Set it up now!"
+    /// and Set up. Everything hidden: Show everything. Otherwise Settings
+    /// and Done. opened: the person started Desk (not Windows at login).
+    public void ShowRunning(bool opened)
     {
+        bool held = opened && !Prefs.AllHidden;
+        if (held) DesktopReveal.Begin("open");
+        Action? closed = held ? () => DesktopReveal.End("open") : null;
         if (!Prefs.SetupDone && !SetupForm.IsOpen)
-            Toast.Show(L("Set it up now!"), L("Set up"), () => ShowSetup(true), corner: true, ms: 30000);
+            OpenCard.Show(L("Set it up now!"), null, new (string, Action, bool)[] { (L("Set up"), () => ShowSetup(true), true) }, closed);
+        else if (Prefs.AllHidden)
+            OpenCard.Show(L("Everything is hidden"), null, new (string, Action, bool)[] { (L("Show everything"), ToggleAll, true) }, closed);
         else
-            tray.ShowBalloonTip(4000, "Desk", L("Desk is running"), ToolTipIcon.None);
+            OpenCard.Show(L("Desk is open"), L("Your calendar, sticky notes, and widgets are on the desktop."),
+                new (string, Action, bool)[] { (L("Settings"), () => ShowSetup(false), false), (L("OK"), () => { }, true) }, closed);
     }
 
     /// The tray menu, as the Mac's: a line icon per item, the items grouped

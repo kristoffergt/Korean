@@ -43,21 +43,8 @@ final class SetupPanel: NSObject, NSWindowDelegate {
 
     /// The other apps' windows go while setup is open, so the whole desktop
     /// shows behind it (his ask, 17 Dec: "it shows the whole home screen").
-    /// Each app hidden here is shown again when the window closes; an app
-    /// that was already hidden stays hidden.
-    private var hiddenApps: [NSRunningApplication] = []
-    private func clearDesktop() {
-        let me = ProcessInfo.processInfo.processIdentifier
-        hiddenApps = NSWorkspace.shared.runningApplications.filter {
-            $0.activationPolicy == .regular && !$0.isHidden && $0.processIdentifier != me && !$0.isTerminated
-        }
-        for app in hiddenApps { app.hide() }
-        Log.write("setup: hid \(hiddenApps.count) apps to show the desktop")
-    }
-    private func restoreApps() {
-        for app in hiddenApps where !app.isTerminated { app.unhide() }
-        hiddenApps = []
-    }
+    private func clearDesktop() { DesktopReveal.begin("settings") }
+    private func restoreApps() { DesktopReveal.end("settings") }
 
     /// Off to the left of the screen, so the calendar and the icons (which
     /// Finder lines up from the right) stay in view while the switches change.

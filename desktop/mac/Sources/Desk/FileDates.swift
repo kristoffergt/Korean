@@ -100,12 +100,18 @@ final class FileDates {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
+    // One item Finder cannot place (his log, 18 Dec: "Can't get item 3 of
+    // desktop" on every read) used to fail the whole read, so no file was
+    // ever known or snapped; each item is now read on its own and a bad one
+    // is skipped.
     nonisolated private static let readScript = """
     tell application "Finder"
       set out to ""
       repeat with i in (every item of desktop)
-        set p to desktop position of i
-        set out to out & (name of i) & tab & (item 1 of p) & tab & (item 2 of p) & linefeed
+        try
+          set p to desktop position of i
+          set out to out & (name of i) & tab & (item 1 of p) & tab & (item 2 of p) & linefeed
+        end try
       end repeat
       return out
     end tell

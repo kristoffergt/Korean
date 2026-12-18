@@ -2,6 +2,8 @@ namespace Desk;
 
 internal static class Program
 {
+    /// Started by Windows at login (the Run key adds --login): no card then.
+    public static bool AtLogin;
     const string MutexName = @"Local\com.kristoffergt.desk";
     const string ShowEventName = @"Local\com.kristoffergt.desk.running";
 
@@ -9,6 +11,7 @@ internal static class Program
     static int Main(string[] args)
     {
         var selfTest = args.Contains("--selftest");
+        AtLogin = args.Contains("--login");
         ApplicationConfiguration.Initialize();
         if (selfTest)
         {
@@ -49,7 +52,7 @@ internal static class Program
             while (true)
             {
                 shown.WaitOne();
-                ui.Post(_ => ctx.ShowRunning(), null);
+                ui.Post(_ => ctx.ShowRunning(opened: true), null);
             }
         }) { IsBackground = true, Name = "Desk second start" };
         listener.Start();

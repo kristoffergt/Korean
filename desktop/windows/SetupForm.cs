@@ -37,32 +37,9 @@ internal sealed class SetupForm : Form
     public static void SignedInChanged(bool s) => open?.SetSignedIn(s);
 
     /// Other programs' windows are minimized while setup is open, so the
-    /// whole desktop shows behind it (his ask, 17 Dec); each one minimized
-    /// here comes back when the window closes. Desk's own windows stay.
-    readonly List<IntPtr> minimized = new();
-    void ClearDesktop()
-    {
-        uint me = (uint)Environment.ProcessId;
-        Native.EnumWindows((h, _) =>
-        {
-            if (!Native.IsWindowVisible(h) || Native.IsIconic(h)) return true;
-            Native.GetWindowThreadProcessId(h, out var pid);
-            if (pid == me) return true;
-            if ((Native.Style(h, Native.GWL_STYLE) & Native.WS_MINIMIZEBOX) == 0) return true;
-            if ((Native.Style(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOOLWINDOW) != 0) return true;
-            minimized.Add(h);
-            return true;
-        }, IntPtr.Zero);
-        foreach (var h in minimized) Native.ShowWindowAsync(h, Native.SW_MINIMIZE);
-        Log.Write($"setup: minimized {minimized.Count} windows to show the desktop");
-    }
-
-    void RestoreWindows()
-    {
-        foreach (var h in minimized)
-            if (Native.IsWindow(h) && Native.IsIconic(h)) Native.ShowWindowAsync(h, Native.SW_RESTORE);
-        minimized.Clear();
-    }
+    /// whole desktop shows behind it (his ask, 17 Dec).
+    void ClearDesktop() => DesktopReveal.Begin("settings");
+    void RestoreWindows() => DesktopReveal.End("settings");
 
     /// Off to the right of the screen, so the calendar and the icons (which
     /// Windows lines up from the left) stay in view while the boxes change.

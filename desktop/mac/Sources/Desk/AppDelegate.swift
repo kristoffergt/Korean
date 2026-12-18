@@ -3,7 +3,7 @@ import WebKit
 import Carbon.HIToolbox
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, NSPopoverDelegate {
     private var status: NSStatusItem!
     private var calendar: CalendarController!
     private var notes: NotesStore!
@@ -18,7 +18,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var spots: DeskSpots!
     private let updates = Updates()
 
+    /// Started by macOS at login (no bubble then, the desktop is already in
+    /// view), or opened by the person (the desktop is shown with a bubble).
+    private var openedAtLogin = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let ev = NSAppleEventManager.shared().currentAppleEvent
+        let lgit = ev?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        openedAtLogin = lgit || ProcessInfo.processInfo.systemUptime < 180
         NSApp.mainMenu = Self.editMenu()
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let img = NSImage(systemSymbolName: "calendar", accessibilityDescription: "Desk")
@@ -99,9 +106,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         // Desk has no window and no Dock icon, so a start showed nothing
-        // (his first try, 15 Dec: "it should actually display something").
-        // A short bubble under its menu bar icon says it is running.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.showRunning() }
+        // (his first try, 15 Dec: "it should actually display something";
+        // 17 Dec: "most people wont even know wtf it's doing"). Opened by the
+        // person: the other apps step aside so the desktop shows, with a
+        // bubble saying what is there. At login: only the Set up bubble.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self else { return }
+            if !self.openedAtLogin || !Prefs.setupDone { self.showRunning(opened: !self.openedAtLogin) }
+        }
         // Open at login: the move to /Applications is offered first (once).
         // Before setup the bubble says "Set it up now!" with a Set up button
         // (his ask, 17 Dec); setup opens from there, or by itself when the
@@ -150,58 +162,92 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     /// Opening Desk.app again while it runs: the same bubble, not a second copy.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showRunning()
+        showRunning(opened: true)
         return false
     }
 
     private var runningBubble: NSPopover?
+    private var bubbleRevealed = false
     private var bubbleShowing: Bool { runningBubble?.isShown == true }
-    private func showRunning() {
+
+    /// The bubble under the menu bar icon. Not set up yet: "Set it up now!"
+    /// and Set up. Everything hidden: that, and Show everything. Otherwise
+    /// what Desk is doing, with Settings and Done. opened: the person opened
+    /// Desk, so the other apps are hidden until the bubble goes.
+    private func showRunning(opened: Bool) {
         guard let button = status.button, button.window != nil else { return }
         runningBubble?.close()
         let setUp = !Prefs.setupDone && !SetupPanel.isOpen
-        let label = NSTextField(labelWithString: setUp ? L("Set it up now!") : L("Desk is running"))
-        label.font = .systemFont(ofSize: 13, weight: .medium)
-        label.sizeToFit()
-        var width = ceil(label.frame.width) + 28
-        var action: NSButton?
-        if setUp {
-            let b = NSButton(title: L("Set up"), target: self, action: #selector(bubbleSetUp))
+        let title: String, sub: String?
+        var buttons: [NSButton] = []
+        func btn(_ t: String, _ a: Selector, main: Bool) -> NSButton {
+            let b = NSButton(title: t, target: self, action: a)
             b.bezelStyle = .rounded
-            b.bezelColor = .systemGreen
-            b.keyEquivalent = "\r"
-            b.sizeToFit()
-            action = b
-            width += ceil(b.frame.width) + 10
+            if main { b.bezelColor = .systemGreen; b.keyEquivalent = "\r" }
+            return b
         }
-        let h: CGFloat = setUp ? 44 : 36
-        let v = NSView(frame: NSRect(x: 0, y: 0, width: width, height: h))
-        label.setFrameOrigin(NSPoint(x: 14, y: floor((h - label.frame.height) / 2)))
-        v.addSubview(label)
-        if let b = action {
-            b.setFrameOrigin(NSPoint(x: width - 14 - b.frame.width, y: floor((h - b.frame.height) / 2)))
-            v.addSubview(b)
+        if setUp {
+            title = L("Set it up now!"); sub = nil
+            buttons = [btn(L("Set up"), #selector(bubbleSetUp), main: true)]
+        } else if Prefs.allHidden {
+            title = L("Everything is hidden"); sub = nil
+            buttons = [btn(L("Show everything"), #selector(bubbleShowAll), main: true)]
+        } else {
+            title = L("Desk is open"); sub = L("Your calendar, sticky notes, and widgets are on the desktop.")
+            buttons = [btn(L("Settings"), #selector(bubbleSetUp), main: false), btn(L("OK"), #selector(bubbleDone), main: true)]
         }
+        let t = NSTextField(labelWithString: title)
+        t.font = .systemFont(ofSize: 13, weight: .semibold)
+        var rows: [NSView] = [t]
+        if let sub {
+            let s = NSTextField(wrappingLabelWithString: sub)
+            s.font = .systemFont(ofSize: 12)
+            s.textColor = .secondaryLabelColor
+            s.preferredMaxLayoutWidth = 250
+            s.widthAnchor.constraint(lessThanOrEqualToConstant: 250).isActive = true
+            rows.append(s)
+        }
+        let row = NSStackView(views: [NSView()] + buttons)
+        row.spacing = 8
+        rows.append(row)
+        let stack = NSStackView(views: rows)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
+        row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -28).isActive = true
+        stack.layoutSubtreeIfNeeded()
+        stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
         let vc = NSViewController()
-        vc.view = v
+        vc.view = stack
         let bubble = NSPopover()
         bubble.contentViewController = vc
         bubble.behavior = .transient
+        bubble.delegate = self
+        let reveal = opened && !Prefs.allHidden
+        if reveal && !bubbleRevealed { DesktopReveal.begin("open"); bubbleRevealed = true }
         bubble.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         runningBubble = bubble
-        // The Set up bubble stays until it is pressed or clicked away.
-        if setUp { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self, weak bubble] in
-            bubble?.close()
-            if let self, self.runningBubble === bubble { self.runningBubble = nil }
-        }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        guard (notification.object as? NSPopover) === runningBubble else { return }
+        runningBubble = nil
+        if bubbleRevealed { bubbleRevealed = false; DesktopReveal.end("open") }
     }
 
     @objc private func bubbleSetUp() {
-        runningBubble?.close()
-        runningBubble = nil
+        // Settings holds the desktop first, so the apps stay away.
         showSetup(first: !Prefs.setupDone)
+        runningBubble?.close()
     }
+
+    @objc private func bubbleShowAll() {
+        runningBubble?.close()
+        setAllHidden(false, reason: "bubble")
+    }
+
+    @objc private func bubbleDone() { runningBubble?.close() }
 
     private func snapshot(to dir: String) {
         func write(_ rep: NSBitmapImageRep?, _ name: String) {
