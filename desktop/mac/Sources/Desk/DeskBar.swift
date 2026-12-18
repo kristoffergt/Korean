@@ -25,7 +25,6 @@ final class DeskBar {
             ("settings", "gearshape", L("Settings")),
             ("widgets", "square.grid.2x2", L("Widgets")),
             ("note", "note.text.badge.plus", L("New sticky note")),
-            ("desktop", "monitor", L("Show desktop")),
         ]
         let cfg = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
         var views: [NSView] = []
