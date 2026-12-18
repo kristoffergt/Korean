@@ -655,7 +655,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     static let strip: CGFloat = 22
     static let foldedHeight: CGFloat = 26
-    static let minFull = NSSize(width: 160, height: 120)
+    static let minFull = NSSize(width: 180, height: 120)
 
     init(note: StickyNote, frame: NSRect, store: NotesStore) {
         id = note.id
@@ -716,7 +716,9 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         let close = NoteBarButton(symbol: "xmark", size: 9, label: L("Close"), target: self, action: #selector(closeNote))
         fold = NoteBarButton(symbol: "chevron.up", size: 9, label: L("Fold"), target: self, action: #selector(toggleFold))
         let more = NoteBarButton(symbol: "ellipsis", size: 11, label: L("More"), target: self, action: #selector(showMenu(_:)))
-        barButtons = [close, fold, more]
+        let check = NoteBarButton(symbol: "checklist", size: 11, label: L("Checklist"), target: self, action: #selector(toggleChecklist))
+        let attach = NoteBarButton(symbol: "paperclip", size: 11, label: L("Attach files"), target: self, action: #selector(attachFiles))
+        barButtons = [close, fold, more, check, attach]
         let left = NSStackView(views: [close, fold])
         left.orientation = .horizontal
         left.spacing = 1
@@ -735,7 +737,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         holderButton.toolTip = L("Holder")
         holderButton.setAccessibilityLabel(L("Holder"))
         holderButton.seed = NoteLook.seed(note.id)
-        for v in [colorButton!, lookButton!, holderButton!, more] as [NSView] { right.addArrangedSubview(v) }
+        for v in [check, attach, colorButton!, lookButton!, holderButton!, more] as [NSView] { right.addArrangedSubview(v) }
         right.setCustomSpacing(6, after: holderButton)
         controls.addSubview(left)
         controls.addSubview(right)
@@ -757,6 +759,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         filesBox.translatesAutoresizingMaskIntoConstraints = false
         filesBox.setHuggingPriority(.required, for: .vertical)
         text.onFiles = { [weak self] urls in self?.addFiles(urls) }
+        text.onImage = { [weak self] img in self?.pastedImage(img) }
         paper.onFiles = { [weak self] urls in self?.addFiles(urls) }
         paper.addSubview(scroll)
         paper.addSubview(filesBox)
@@ -843,6 +846,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         // Ink that reads on the paper: dark, or light on a dark pick.
         let ink = NoteColor.ink(on: colorHex)
         text.textColor = ink
+        text.ink = ink
         text.insertionPointColor = ink
         text.lightPaper = ink == NoteColor.ink
         titleLabel.textColor = ink.withAlphaComponent(0.85)
@@ -860,7 +864,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             storage.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: storage.length))
         }
         text.typingAttributes[.foregroundColor] = ink
-        text.needsDisplay = true
+        text.styleChecks()
         renderFiles(ink)
         invalidateShadow()
     }
@@ -1077,6 +1081,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             applying = true
             text.string = n.body
             applying = false
+            text.styleChecks()
         }
         let next = n.style ?? NoteStyle()
         if next != style {
@@ -1098,12 +1103,43 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
+        text.styleChecks()
         guard !applying else { return }
         titleLabel.stringValue = Self.firstLine(text.string)
         store?.edited(id, body: text.string)
     }
 
     // MARK: files
+
+    /// The paperclip: the system's file picker (Photos and the rest in its
+    /// sidebar); the picked files become chips like dropped ones.
+    @objc private func attachFiles() {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = true
+        p.canChooseDirectories = true
+        p.canChooseFiles = true
+        p.message = L("Attach files")
+        NSApp.activate()
+        p.begin { [weak self] r in
+            MainActor.assumeIsolated {
+                guard r == .OK, let self else { return }
+                self.addFiles(p.urls)
+            }
+        }
+    }
+
+    /// A pasted picture has no file: it is kept in Desk's own folder
+    /// (Application Support/Desk/Pasted) and attached from there.
+    fileprivate func pastedImage(_ img: NSImage) {
+        guard let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else { return }
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(LoginItem.isTestCopy ? "DeskTest" : "Desk").appendingPathComponent("Pasted")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let url = dir.appendingPathComponent("Image \(f.string(from: Date())).png")
+        guard (try? png.write(to: url)) != nil else { return }
+        addFiles([url])
+    }
 
     /// Files dropped on the note become chips (the file stays where it is).
     private func addFiles(_ urls: [URL]) {
@@ -1209,6 +1245,57 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         forceControls = false
     }
 
+    /// Testing: pastes and copies through private pasteboards (never the
+    /// general one), each result into desk-note-paste.json.
+    func pasteTestForTest(to dir: String) {
+        let cases: [(String, String)] = [
+            ("apple notes", "Groceries\n- [ ] Milk\n- [x] Eggs"),
+            ("site to-dos", "- [ ] Hand in the essay\n- [x] Seminar"),
+            ("box marks", "\u{2610} Call mom\n\u{2611} Pay rent\n\u{2713} Gym"),
+            ("plain text", "Just a line\nAnother"),
+            ("markdown bullets", "Packing\n- Passport\n  - Visa copy\n* Charger\n1. First\n2. Second"),
+        ]
+        var out: [[String: Any]] = []
+        let saved = text.string
+        for (name, value) in cases {
+            let pb = NSPasteboard(name: NSPasteboard.Name("desk-test-\(UUID().uuidString)"))
+            pb.clearContents()
+            pb.setString(value, forType: .string)
+            applying = true
+            text.string = ""
+            let took = text.pasteChecklist(from: pb)
+            if !took { text.insertText(value, replacementRange: text.selectedRange()) }
+            text.styleChecks()
+            let result = text.string
+            text.setSelectedRange(NSRange(location: 0, length: (result as NSString).length))
+            let copyPb = NSPasteboard(name: NSPasteboard.Name("desk-test-\(UUID().uuidString)"))
+            let copied = text.copyChecklist(to: copyPb)
+            out.append(["case": name, "pasted": value, "asChecklist": took, "note": result, "items": text.checkLines().map { $0.on ? "x" : " " },
+                        "copyPlain": copied ? copyPb.string(forType: .string) ?? "" : "", "copyHtml": copied ? copyPb.string(forType: .html) ?? "" : ""])
+            pb.releaseGlobally(); copyPb.releaseGlobally()
+        }
+        text.string = saved
+        applying = false
+        text.styleChecks()
+        // A screenshot pasted: a picture with no file.
+        let before = style.files?.count ?? 0
+        let ipb = NSPasteboard(name: NSPasteboard.Name("desk-test-\(UUID().uuidString)"))
+        ipb.clearContents()
+        let img = NSImage(size: NSSize(width: 120, height: 80), flipped: false) { r in
+            NSColor.systemTeal.setFill(); r.fill()
+            NSColor.white.setFill(); NSBezierPath(ovalIn: r.insetBy(dx: 40, dy: 20)).fill()
+            return true
+        }
+        ipb.writeObjects([img])
+        let tookImage = text.pasteSpecial(from: ipb)
+        ipb.releaseGlobally()
+        out.append(["case": "pasted picture", "asFile": tookImage, "filesBefore": before, "filesAfter": style.files?.count ?? 0,
+                    "lastFile": style.files?.last?.n ?? ""])
+        if let j = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
+            try? j.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-note-paste.json"))
+        }
+    }
+
     /// Testing: the colour and holder fold-outs drawn to one picture (desk-note-foldouts.png).
     func drawFoldOutsForTest(to dir: String) {
         let paperColor = NoteColor.color(colorHex)
@@ -1239,6 +1326,15 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     static let holderWords = ["tape": "Washi tape", "stripes": "Stripes", "dots": "Dots", "check": "Checks", "plain": "Plain",
                               "masking": "Masking tape", "corners": "Corners", "pin": "Pin", "none": "None"]
+
+    @objc private func bulletList() { if style.folded { setFolded(false) }; text.toggleList(numbered: false) }
+    @objc private func numberList() { if style.folded { setFolded(false) }; text.toggleList(numbered: true) }
+
+    @objc private func toggleChecklist() {
+        if style.folded { setFolded(false) }
+        makeKeyAndOrderFront(nil)
+        text.toggleChecklist()
+    }
 
     @objc private func toggleLook() { setStyle { $0.look = $0.handmade ? nil : "paper" } }
 
@@ -1295,6 +1391,9 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             sub("Sticker", Self.stickers, current: style.stickerKind ?? "none", #selector(pickSticker(_:)))
             m.addItem(.separator())
         }
+        add(L("Bulleted list"), #selector(bulletList), to: m)
+        add(L("Numbered list"), #selector(numberList), to: m)
+        m.addItem(.separator())
         sub("Paper", Self.papers, current: style.paperKind, #selector(pickPaper(_:)))
         sub("Font", Self.fonts, current: style.fontKind, #selector(pickFont(_:)))
         sub("Text size", Self.sizes, current: style.sizeKind, #selector(pickSize(_:)))
@@ -1387,6 +1486,313 @@ final class NoteTextView: NSTextView {
     /// Files dropped on the text (Finder's icons): the note keeps them as
     /// chips instead of typing their paths.
     var onFiles: (([URL]) -> Void)?
+    /// A picture pasted with no file behind it (a screenshot).
+    var onImage: ((NSImage) -> Void)?
+    var ink: NSColor = NoteColor.ink
+
+    // MARK: checklists
+    // A line starting "[ ] " (open) or "[x] " (ticked) is a checklist item,
+    // the same text on Windows and the site. Its marker is drawn as a box
+    // (the four characters themselves are clear), a ticked item struck
+    // through; a press on the box ticks it.
+
+    /// The checklist items: where each line starts and whether it is ticked.
+    func checkLines() -> [(start: Int, on: Bool)] {
+        let ns = string as NSString
+        var out: [(Int, Bool)] = []
+        var i = 0
+        while i < ns.length {
+            let r = ns.lineRange(for: NSRange(location: i, length: 0))
+            if r.length >= 4 {
+                let head = ns.substring(with: NSRange(location: r.location, length: 4))
+                if head == "[ ] " { out.append((r.location, false)) } else if head == "[x] " || head == "[X] " { out.append((r.location, true)) }
+            }
+            i = NSMaxRange(r)
+        }
+        return out
+    }
+
+    /// The box of the item whose line starts at `start`, in view coordinates.
+    func boxRect(_ start: Int) -> NSRect? {
+        guard let lm = layoutManager, let tc = textContainer else { return nil }
+        let g = lm.glyphRange(forCharacterRange: NSRange(location: start, length: 3), actualCharacterRange: nil)
+        var r = lm.boundingRect(forGlyphRange: g, in: tc)
+        r.origin.x += textContainerOrigin.x
+        r.origin.y += textContainerOrigin.y
+        let side = min(max(11, (font?.pointSize ?? 14) * 0.85), 15)
+        return NSRect(x: r.minX + 1, y: r.midY - side / 2 + 1, width: side, height: side)
+    }
+
+    /// Colours and strike-through for the checklist lines (no undo, no save).
+    func styleChecks() {
+        guard let storage = textStorage else { return }
+        let ns = string as NSString
+        storage.beginEditing()
+        storage.removeAttribute(.strikethroughStyle, range: NSRange(location: 0, length: storage.length))
+        storage.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: storage.length))
+        for c in checkLines() {
+            storage.addAttribute(.foregroundColor, value: NSColor.clear, range: NSRange(location: c.start, length: 4))
+            if c.on {
+                let line = ns.lineRange(for: NSRange(location: c.start, length: 0))
+                let rest = NSRange(location: c.start + 4, length: max(0, line.length - 4 - (ns.substring(with: line).hasSuffix("\n") ? 1 : 0)))
+                storage.addAttributes([.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: ink.withAlphaComponent(0.5)], range: rest)
+            }
+        }
+        storage.endEditing()
+        typingAttributes[.foregroundColor] = ink
+        typingAttributes[.strikethroughStyle] = nil
+        needsDisplay = true
+    }
+
+    private func replace(_ r: NSRange, with s: String) {
+        guard shouldChangeText(in: r, replacementString: s) else { return }
+        textStorage?.replaceCharacters(in: r, with: s)
+        didChangeText()
+    }
+
+    /// The checklist button: the selected lines become items, or stop being
+    /// ones when every one of them already is.
+    func toggleChecklist() {
+        let ns = string as NSString
+        let para = ns.paragraphRange(for: selectedRange())
+        let text = ns.substring(with: para)
+        var lines = text.components(separatedBy: "\n")
+        let trailing = text.hasSuffix("\n")
+        if trailing { lines.removeLast() }
+        let isItem = { (l: String) in l.hasPrefix("[ ] ") || l.hasPrefix("[x] ") || l.hasPrefix("[X] ") }
+        let all = !lines.isEmpty && lines.allSatisfy(isItem)
+        let out = lines.map { all ? String($0.dropFirst(4)) : (isItem($0) ? $0 : "[ ] " + $0) }
+        let joined = out.joined(separator: "\n") + (trailing ? "\n" : "")
+        replace(para, with: joined)
+        setSelectedRange(NSRange(location: para.location + (joined as NSString).length - (trailing ? 1 : 0), length: 0))
+        window?.makeFirstResponder(self)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        for c in checkLines() {
+            if let r = boxRect(c.start), r.insetBy(dx: -3, dy: -3).contains(p) {
+                replace(NSRange(location: c.start + 1, length: 1), with: c.on ? " " : "x")
+                return
+            }
+        }
+        super.mouseDown(with: event)
+    }
+
+    /// A list line's start: its indent and marker ("[ ] ", "[x] ", "\u{2022} "
+    /// or "3. "), and the marker the next line gets.
+    static func listPrefix(_ line: String) -> (prefix: String, next: String)? {
+        if line.hasPrefix("[ ] ") || line.hasPrefix("[x] ") || line.hasPrefix("[X] ") { return (String(line.prefix(4)), "[ ] ") }
+        let indent = String(line.prefix { $0 == " " })
+        let rest = line.dropFirst(indent.count)
+        if rest.hasPrefix("\u{2022} ") { return (indent + "\u{2022} ", indent + "\u{2022} ") }
+        let digits = rest.prefix { $0.isASCII && $0.isNumber }
+        if !digits.isEmpty, digits.count <= 3, rest.dropFirst(digits.count).hasPrefix(". "), let n = Int(digits) {
+            return (indent + digits + ". ", indent + String(n + 1) + ". ")
+        }
+        return nil
+    }
+
+    private func currentLine() -> (range: NSRange, text: String) {
+        let ns = string as NSString
+        let line = ns.lineRange(for: NSRange(location: selectedRange().location, length: 0))
+        return (line, ns.substring(with: line).trimmingCharacters(in: .newlines))
+    }
+
+    /// Enter on a list item (checklist, bullet or number) starts the next
+    /// one; on an empty item it ends the list.
+    override func insertNewline(_ sender: Any?) {
+        let (line, text) = currentLine()
+        if selectedRange().length == 0, let p = Self.listPrefix(text) {
+            if (text as NSString).length <= (p.prefix as NSString).length {
+                replace(NSRange(location: line.location, length: (text as NSString).length), with: "")
+                return
+            }
+            super.insertNewline(sender)
+            insertText(p.next, replacementRange: selectedRange())
+            return
+        }
+        super.insertNewline(sender)
+    }
+
+    /// Tab and Shift-Tab move a bullet or numbered item a level in or out.
+    override func insertTab(_ sender: Any?) {
+        let (line, text) = currentLine()
+        if let p = Self.listPrefix(text), !p.prefix.hasPrefix("[") {
+            replace(NSRange(location: line.location, length: 0), with: "    ")
+            return
+        }
+        super.insertTab(sender)
+    }
+    override func insertBacktab(_ sender: Any?) {
+        let (line, text) = currentLine()
+        if let p = Self.listPrefix(text), !p.prefix.hasPrefix("[") {
+            let n = min(4, text.prefix { $0 == " " }.count)
+            if n > 0 { replace(NSRange(location: line.location, length: n), with: "") }
+            return
+        }
+        super.insertBacktab(sender)
+    }
+
+    /// More's Bulleted list / Numbered list: the selected lines become items,
+    /// or plain lines again when all of them already are.
+    func toggleList(numbered: Bool) {
+        let ns = string as NSString
+        let para = ns.paragraphRange(for: selectedRange())
+        let text = ns.substring(with: para)
+        var lines = text.components(separatedBy: "\n")
+        let trailing = text.hasSuffix("\n")
+        if trailing { lines.removeLast() }
+        func kind(_ l: String) -> String? {
+            guard let p = Self.listPrefix(l) else { return nil }
+            return p.prefix.hasPrefix("[") ? "check" : p.prefix.contains("\u{2022}") ? "bullet" : "number"
+        }
+        let want = numbered ? "number" : "bullet"
+        let all = !lines.isEmpty && lines.allSatisfy { kind($0) == want }
+        var n = 0
+        let out = lines.map { l -> String in
+            let body = Self.listPrefix(l).map { String(l.dropFirst($0.prefix.count)) } ?? l
+            if all { return body }
+            n += 1
+            return (numbered ? "\(n). " : "\u{2022} ") + body
+        }
+        let joined = out.joined(separator: "\n") + (trailing ? "\n" : "")
+        replace(para, with: joined)
+        window?.makeFirstResponder(self)
+    }
+
+    // MARK: paste and copy
+
+    /// A pasted checklist keeps its items and ticks: Apple Notes and the
+    /// site's to-do list copy "- [ ] " / "- [x] " lines, other apps a box
+    /// mark (the site's parseTodoChecklist reads the same). Lines without a
+    /// mark stay as they are. nil = nothing to change.
+    static func checklist(fromPaste text: String) -> String? {
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n")
+        let bracket = try! NSRegularExpression(pattern: "^\\s*(?:[-*+\u{2022}]\\s*)?\\[([ xX\u{2713}\u{2714}]?)\\]\\s*(.*)$")
+        let mark = try! NSRegularExpression(pattern: "^\\s*([\u{2610}\u{2611}\u{2612}\u{25A1}\u{25FB}\u{2B1C}\u{2705}\u{2713}\u{2714}])\\s*(.*)$")
+        let bullet = try! NSRegularExpression(pattern: "^([ \\t]*)[-*+\u{2022}\u{25E6}\u{25AA}\u{2023}\u{2043}]\\s+(.*)$")
+        let open: Set<String> = ["\u{2610}", "\u{25A1}", "\u{25FB}", "\u{2B1C}"]
+        var any = false
+        let out = lines.map { line -> String in
+            let ns = line as NSString
+            let full = NSRange(location: 0, length: ns.length)
+            if let m = bracket.firstMatch(in: line, range: full) {
+                any = true
+                let done = !ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces).isEmpty
+                return (done ? "[x] " : "[ ] ") + ns.substring(with: m.range(at: 2))
+            }
+            if let m = mark.firstMatch(in: line, range: full) {
+                any = true
+                return (open.contains(ns.substring(with: m.range(at: 1))) ? "[ ] " : "[x] ") + ns.substring(with: m.range(at: 2))
+            }
+            // A bullet from Markdown, Notes or the site stays a bullet; each
+            // two spaces (or a tab) of indent is one level of four.
+            if let m = bullet.firstMatch(in: line, range: full) {
+                any = true
+                let lead = ns.substring(with: m.range(at: 1)).replacingOccurrences(of: "\t", with: "  ")
+                return String(repeating: "    ", count: min(4, lead.count / 2)) + "\u{2022} " + ns.substring(with: m.range(at: 2))
+            }
+            return line
+        }
+        return any ? out.joined(separator: "\n") : nil
+    }
+
+    /// Pastes from a pasteboard, a checklist as items (also used by the test).
+    func pasteChecklist(from pb: NSPasteboard) -> Bool {
+        guard let s = pb.string(forType: .string), let list = Self.checklist(fromPaste: s) else { return false }
+        insertText(list, replacementRange: selectedRange())
+        return true
+    }
+
+    override func paste(_ sender: Any?) {
+        if !pasteSpecial(from: .general) { super.paste(sender) }
+    }
+
+    /// Files copied in Finder become chips, as when dropped; a picture with
+    /// no text (a screenshot) is kept by Desk and attached; a checklist or
+    /// list keeps its items. false = an ordinary paste.
+    func pasteSpecial(from pb: NSPasteboard) -> Bool {
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty, let onFiles {
+            onFiles(urls); return true
+        }
+        if pb.string(forType: .string) == nil, let onImage, let img = NSImage(pasteboard: pb) { onImage(img); return true }
+        return pasteChecklist(from: pb)
+    }
+
+    /// The copy of a selection with checklist items, as other apps read a
+    /// checklist: "- [ ] " lines (Apple Notes, the site's to-do list) and an
+    /// HTML list with checkboxes.
+    static func checklistCopy(_ text: String) -> (plain: String, html: String)? {
+        let lines = text.components(separatedBy: "\n")
+        guard lines.contains(where: { l in listPrefix(l) != nil }) else { return nil }
+        func esc(_ s: String) -> String { s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;") }
+        var plain: [String] = [], html = ""
+        var inList = false
+        for l in lines {
+            let item = l.hasPrefix("[ ] ") || l.hasPrefix("[x] ") || l.hasPrefix("[X] ")
+            if item {
+                let on = !l.hasPrefix("[ ] ")
+                let rest = String(l.dropFirst(4))
+                plain.append((on ? "- [x] " : "- [ ] ") + rest)
+                if !inList { html += "<ul style=\"list-style:none;padding-left:0\">"; inList = true }
+                html += "<li><input type=\"checkbox\"\(on ? " checked" : "") disabled> \(esc(rest))</li>"
+            } else if let p = listPrefix(l), p.prefix.contains("\u{2022}") {
+                // A bullet: "- " for Markdown and Notes, two spaces a level.
+                let indent = String(l.prefix { $0 == " " })
+                let rest = String(l.dropFirst(p.prefix.count))
+                plain.append(String(repeating: "  ", count: indent.count / 4) + "- " + rest)
+                if !inList { html += "<ul>"; inList = true }
+                html += "<li style=\"margin-left:\(indent.count / 4 * 20)px\">\(esc(rest))</li>"
+            } else {
+                plain.append(l)
+                if inList { html += "</ul>"; inList = false }
+                html += "<p>\(esc(l))</p>"
+            }
+        }
+        if inList { html += "</ul>" }
+        return (plain.joined(separator: "\n"), html)
+    }
+
+    func copyChecklist(to pb: NSPasteboard) -> Bool {
+        let r = selectedRange()
+        guard r.length > 0, let c = Self.checklistCopy((string as NSString).substring(with: r)) else { return false }
+        pb.clearContents()
+        pb.setString(c.plain, forType: .string)
+        pb.setString(c.html, forType: .html)
+        return true
+    }
+
+    override func copy(_ sender: Any?) {
+        if !copyChecklist(to: .general) { super.copy(sender) }
+    }
+
+    override func cut(_ sender: Any?) {
+        if copyChecklist(to: .general) { insertText("", replacementRange: selectedRange()) } else { super.cut(sender) }
+    }
+
+    /// "[] " or "- [ ] " typed at a line's start begins an item.
+    override func didChangeText() {
+        let ns = string as NSString
+        let sel = selectedRange()
+        if sel.length == 0, sel.location > 0 {
+            let line = ns.lineRange(for: NSRange(location: sel.location - 1, length: 0))
+            let upTo = ns.substring(with: NSRange(location: line.location, length: sel.location - line.location))
+            for start in ["[] ", "- [ ] ", "- [] ", "* [ ] "] where upTo == start {
+                super.didChangeText()
+                replace(NSRange(location: line.location, length: (start as NSString).length), with: "[ ] ")
+                return
+            }
+            // "- " or "* " (after any indent) starts a bullet.
+            let indent = String(upTo.prefix { $0 == " " })
+            if upTo == indent + "- " || upTo == indent + "* " {
+                super.didChangeText()
+                replace(NSRange(location: line.location + indent.count, length: 2), with: "\u{2022} ")
+                return
+            }
+        }
+        super.didChangeText()
+    }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         if let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
@@ -1398,6 +1804,7 @@ final class NoteTextView: NSTextView {
     }
 
     override func drawBackground(in rect: NSRect) {
+        drawChecks(in: rect)
         guard paperKind != "plain" else { return }
         // Inside a tilted note the dirty rect can reach past what shows.
         let vis = visibleRect
@@ -1418,6 +1825,30 @@ final class NoteTextView: NSTextView {
             while x < bounds.maxX {
                 if x + 1 > rect.minX && x < rect.maxX { NSRect(x: x, y: max(rect.minY, top), width: 1, height: rect.maxY - max(rect.minY, top)).fill() }
                 x += lineHeight
+            }
+        }
+    }
+}
+
+extension NoteTextView {
+    /// The boxes of the checklist items, under their (clear) markers.
+    func drawChecks(in rect: NSRect) {
+        for c in checkLines() {
+            guard let r = boxRect(c.start), r.intersects(rect) else { continue }
+            let box = NSBezierPath(roundedRect: r, xRadius: 2.5, yRadius: 2.5)
+            box.lineWidth = 1.3
+            ink.withAlphaComponent(c.on ? 0.5 : 0.7).setStroke()
+            box.stroke()
+            if c.on {
+                let t = NSBezierPath()
+                // Flipped view: y grows downward.
+                t.move(to: NSPoint(x: r.minX + r.width * 0.22, y: r.minY + r.height * 0.52))
+                t.line(to: NSPoint(x: r.minX + r.width * 0.43, y: r.minY + r.height * 0.74))
+                t.line(to: NSPoint(x: r.minX + r.width * 0.8, y: r.minY + r.height * 0.28))
+                t.lineWidth = 1.6
+                t.lineCapStyle = .round
+                t.lineJoinStyle = .round
+                t.stroke()
             }
         }
     }
@@ -2242,12 +2673,17 @@ final class NoteFileChip: NSView {
     private let name = NSTextField(labelWithString: "")
     private let icon = NSImageView()
 
+    static let pictureTypes: Set<String> = ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tiff", "tif", "bmp"]
+    private let thumb = NSImageView()
+
     init(file: NoteFile, url: URL?, ink: NSColor, onOpen: @escaping () -> Void, onRemove: @escaping () -> Void) {
         self.file = file
         self.here = url
         self.onOpen = onOpen
         self.onRemove = onRemove
         super.init(frame: .zero)
+        // A picture on this Mac shows small above its name.
+        let picture = url.flatMap { Self.pictureTypes.contains($0.pathExtension.lowercased()) ? NSImage(contentsOf: $0) : nil }
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
         layer?.cornerRadius = 4
@@ -2267,16 +2703,33 @@ final class NoteFileChip: NSView {
         setAccessibilityRole(.button)
         setAccessibilityLabel(file.n)
         addSubview(icon); addSubview(name); addSubview(x)
+        let thumbH: CGFloat = picture == nil ? 0 : 64
+        if let picture {
+            thumb.image = picture
+            thumb.imageScaling = .scaleProportionallyUpOrDown
+            thumb.imageAlignment = .alignLeft
+            thumb.wantsLayer = true
+            thumb.layer?.cornerRadius = 3
+            thumb.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(thumb)
+            NSLayoutConstraint.activate([
+                thumb.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+                thumb.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+                thumb.heightAnchor.constraint(equalToConstant: thumbH - 4),
+                thumb.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -20),
+                thumb.widthAnchor.constraint(lessThanOrEqualToConstant: 160),
+            ])
+        }
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 20),
+            heightAnchor.constraint(equalToConstant: 20 + thumbH),
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -10),
             icon.widthAnchor.constraint(equalToConstant: 16), icon.heightAnchor.constraint(equalToConstant: 16),
             name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5),
-            name.centerYAnchor.constraint(equalTo: centerYAnchor),
+            name.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
             x.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 2),
             x.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
-            x.centerYAnchor.constraint(equalTo: centerYAnchor),
+            x.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
         ])
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }

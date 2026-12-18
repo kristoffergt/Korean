@@ -577,6 +577,8 @@ internal sealed class NoteForm : Form
     readonly BarButton fold = new(BarButton.Kind.FoldUp);
     readonly Swatch colorButton = new(Color.Yellow) { Margin = new Padding(1, 1, 2, 0) };
     readonly BarButton lookButton = new(BarButton.Kind.Look) { Margin = new Padding(1, 0, 1, 0) };
+    readonly BarButton checkButton = new(BarButton.Kind.Check) { Margin = new Padding(1, 0, 1, 0) };
+    readonly BarButton attachButton = new(BarButton.Kind.Clip) { Margin = new Padding(1, 0, 1, 0) };
     readonly HolderButton holderButton = new() { Margin = new Padding(1, 0, 1, 0) };
     readonly List<BarButton> marks = new();
     /// Files dropped on the note, as chips under the text.
@@ -606,7 +608,7 @@ internal sealed class NoteForm : Form
         StartPosition = FormStartPosition.Manual;
         Bounds = frame;
         fullHeight = Math.Max(frame.Height, 120);
-        MinimumSize = new Size(160, 120);
+        MinimumSize = new Size(180, 120);
         Font = new Font("Segoe UI", 10.5f);
         // The window's own edge, where the resize arrows are (WndProc).
         Padding = new Padding(3);
@@ -666,6 +668,32 @@ internal sealed class NoteForm : Form
         new ToolTip().SetToolTip(holderButton, L("Holder"));
         holderButton.Seed = Handmade.Seed(id);
         holderButton.Click += (_, _) => ShowHolders(holderButton);
+        checkButton.AccessibleName = L("Checklist");
+        new ToolTip().SetToolTip(checkButton, L("Checklist"));
+        checkButton.Click += (_, _) => { if (style.Folded) SetFolded(false); text.ToggleChecklist(); };
+        tools.Controls.Add(checkButton);
+        attachButton.AccessibleName = L("Attach files");
+        new ToolTip().SetToolTip(attachButton, L("Attach files"));
+        attachButton.Click += (_, _) =>
+        {
+            using var d = new OpenFileDialog { Multiselect = true, Title = L("Attach files") };
+            if (d.ShowDialog(this) == DialogResult.OK) AddFiles(d.FileNames);
+        };
+        tools.Controls.Add(attachButton);
+        text.FilesPasted += AddFiles;
+        text.ImagePasted += img =>
+        {
+            // A pasted picture has no file: Desk keeps it in its own folder.
+            try
+            {
+                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Desk", "Pasted");
+                Directory.CreateDirectory(dir);
+                var path = Path.Combine(dir, $"Image {DateTime.Now:yyyy-MM-dd HH.mm.ss}.png");
+                img.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                AddFiles(new[] { path });
+            }
+            catch (Exception ex) { Log.Write("note: a pasted picture was not kept, " + ex.Message); }
+        };
         tools.Controls.Add(colorButton);
         tools.Controls.Add(lookButton);
         tools.Controls.Add(holderButton);
@@ -674,7 +702,7 @@ internal sealed class NoteForm : Form
         new ToolTip().SetToolTip(more, L("More"));
         more.Click += (_, _) => ShowMenu(more);
         tools.Controls.Add(more);
-        marks.AddRange(new[] { close, fold, lookButton, more });
+        marks.AddRange(new[] { close, fold, lookButton, more, checkButton, attachButton });
 
         // Files dropped on the note become chips (the file stays where it is).
         filesBox.Padding = new Padding(0, LogicalToDeviceUnits(2), 0, 0);
@@ -765,6 +793,7 @@ internal sealed class NoteForm : Form
         var ink = NoteColor.InkOn(colorHex);
         var dark = ink == NoteColor.LightInk;
         text.ForeColor = ink;
+        text.Ink = ink;
         title.ForeColor = Color.FromArgb(0xD9, ink);
         text.Ruling = dark ? NoteColor.Lighter(c, style.Paper == "lined" ? 0.16 : 0.12) : NoteColor.Darker(c, style.Paper == "lined" ? 0.13 : 0.09);
         grip.Ink = dark ? NoteColor.Lighter(c, 0.4) : NoteColor.Darker(c, 0.35);
@@ -818,7 +847,7 @@ internal sealed class NoteForm : Form
     void ApplyFold()
     {
         textHolder.Visible = !style.Folded;
-        MinimumSize = style.Folded ? new Size(160, FoldedH) : new Size(160, 120);
+        MinimumSize = style.Folded ? new Size(180, FoldedH) : new Size(180, 120);
         MaximumSize = style.Folded ? new Size(10000, FoldedH) : Size.Empty;
         fold.Mark = style.Folded ? BarButton.Kind.FoldDown : BarButton.Kind.FoldUp;
         fold.AccessibleName = style.Folded ? L("Unfold") : L("Fold");
@@ -1007,6 +1036,13 @@ internal sealed class NoteForm : Form
             m.Items.Add(Sub("Sticker", Stickers, style.Sticker ?? "none", "none", (st, v) => st.sticker = v));
             m.Items.Add(new ToolStripSeparator());
         }
+        var bul = new ToolStripMenuItem(L("Bulleted list"));
+        bul.Click += (_, _) => { if (style.Folded) SetFolded(false); text.ToggleList(false); };
+        var num = new ToolStripMenuItem(L("Numbered list"));
+        num.Click += (_, _) => { if (style.Folded) SetFolded(false); text.ToggleList(true); };
+        m.Items.Add(bul);
+        m.Items.Add(num);
+        m.Items.Add(new ToolStripSeparator());
         m.Items.Add(Sub("Paper", Papers, style.Paper, "plain", (st, v) => st.paper = v));
         // A picked font is stored as picked: Handmade's own default is Handwriting.
         m.Items.Add(Sub("Font", Fonts, style.Font, "", (st, v) => st.font = v));
@@ -1063,36 +1099,281 @@ internal sealed class NoteForm : Form
 
 /// The note's text box. On lined or grid paper it draws the ruling over its
 /// own paint, one line under every line of text, in a darker shade of the paper.
+/// A line starting "[ ] " or "[x] " is a checklist item (the Mac's and the
+/// site's text): its marker is painted over as a box, a ticked one has a line
+/// through it; a press on the box ticks it; Enter on an item starts the next,
+/// on an empty item ends the list; "[] " or "- [ ] " typed at a line's start
+/// begins one.
 internal sealed class NoteTextBox : TextBox
 {
     public string Paper = "plain";
     public Color Ruling = Color.Gray;
+    public Color Ink = NoteColor.Ink;
+    bool fixing;
 
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
 
     public NoteTextBox()
     {
-        // Typing repaints only its own line: the ruling is drawn again after.
-        TextChanged += (_, _) => { if (Paper != "plain") Invalidate(); };
+        // Typing repaints only its own line: the ruling and boxes are drawn again after.
+        TextChanged += (_, _) => { Shortcut(); Invalidate(); };
     }
+
+    static bool IsItem(string t, int at, out bool on)
+    {
+        on = false;
+        if (at + 4 > t.Length || t[at] != '[' || t[at + 2] != ']' || t[at + 3] != ' ') return false;
+        if (at > 0 && t[at - 1] != '\n') return false;
+        if (t[at + 1] == ' ') return true;
+        if (t[at + 1] is 'x' or 'X') { on = true; return true; }
+        return false;
+    }
+
+    int LineStart(int i) => i <= 0 ? 0 : Text.LastIndexOf('\n', Math.Min(i, TextLength) - 1) + 1;
+    string LineAt(int ls) { var e = Text.IndexOf('\r', ls); if (e < 0) e = Text.IndexOf('\n', ls); if (e < 0) e = TextLength; return Text[ls..e]; }
+
+    /// A list line's start (the Mac's listPrefix): "[ ] ", "[x] ", an
+    /// indent and "\u2022 ", or an indent and "3. "; and the next line's marker.
+    public static (string Prefix, string Next)? ListPrefix(string line)
+    {
+        if (line.StartsWith("[ ] ") || line.StartsWith("[x] ") || line.StartsWith("[X] ")) return (line[..4], "[ ] ");
+        var ind = line.Length - line.TrimStart(' ').Length;
+        var indent = new string(' ', ind);
+        var rest = line[ind..];
+        if (rest.StartsWith("\u2022 ")) return (indent + "\u2022 ", indent + "\u2022 ");
+        var dl = 0; while (dl < rest.Length && dl < 4 && char.IsAsciiDigit(rest[dl])) dl++;
+        if (dl is > 0 and <= 3 && rest[dl..].StartsWith(". ") && int.TryParse(rest[..dl], out var n)) return (indent + rest[..dl] + ". ", indent + (n + 1) + ". ");
+        return null;
+    }
+
+    /// A pasted checklist or list keeps its items (the Mac's checklist(fromPaste:)).
+    public static string? FromPaste(string text)
+    {
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var any = false;
+        var bracket = new System.Text.RegularExpressions.Regex(@"^\s*(?:[-*+\u2022]\s*)?\[([ xX\u2713\u2714]?)\]\s*(.*)$");
+        var mark = new System.Text.RegularExpressions.Regex(@"^\s*([\u2610\u2611\u2612\u25A1\u25FB\u2B1C\u2705\u2713\u2714])\s*(.*)$");
+        var bullet = new System.Text.RegularExpressions.Regex(@"^([ \t]*)[-*+\u2022\u25E6\u25AA\u2023\u2043]\s+(.*)$");
+        var outLines = lines.Select(line =>
+        {
+            var m = bracket.Match(line);
+            if (m.Success) { any = true; return (m.Groups[1].Value.Trim().Length > 0 ? "[x] " : "[ ] ") + m.Groups[2].Value; }
+            m = mark.Match(line);
+            if (m.Success) { any = true; return ("\u2610\u25A1\u25FB\u2B1C".Contains(m.Groups[1].Value) ? "[ ] " : "[x] ") + m.Groups[2].Value; }
+            m = bullet.Match(line);
+            if (m.Success) { any = true; var lead = m.Groups[1].Value.Replace("\t", "  "); return new string(' ', Math.Min(4, lead.Length / 2) * 4) + "\u2022 " + m.Groups[2].Value; }
+            return line;
+        }).ToList();
+        return any ? string.Join("\r\n", outLines) : null;
+    }
+
+    /// A copy with list items, as other apps read one: "- [ ] " and "- " lines.
+    public static string? ToCopy(string text)
+    {
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        if (!lines.Any(l => ListPrefix(l) != null)) return null;
+        return string.Join("\r\n", lines.Select(l =>
+        {
+            if (l.StartsWith("[ ] ")) return "- [ ] " + l[4..];
+            if (l.StartsWith("[x] ") || l.StartsWith("[X] ")) return "- [x] " + l[4..];
+            if (ListPrefix(l) is { } p && p.Prefix.Contains('\u2022')) return new string(' ', (p.Prefix.Length - 2) / 4 * 2) + "- " + l[p.Prefix.Length..];
+            return l;
+        }));
+    }
+
+    /// A pasted picture with no file (a screenshot) or files copied in Explorer.
+    public event Action<System.Drawing.Image>? ImagePasted;
+    public event Action<string[]>? FilesPasted;
+
+    public void ToggleList(bool numbered)
+    {
+        var a = LineStart(SelectionStart);
+        var endSel = SelectionStart + SelectionLength;
+        var b = Text.IndexOf('\n', Math.Max(a, endSel - (SelectionLength > 0 ? 1 : 0)));
+        if (b < 0) b = TextLength; else if (b > 0 && Text[b - 1] == '\r') b--;
+        var lines = Text.Substring(a, b - a).Split("\r\n");
+        string? Kind(string l) => ListPrefix(l) is { } p ? p.Prefix.StartsWith('[') ? "check" : p.Prefix.Contains('\u2022') ? "bullet" : "number" : null;
+        var want = numbered ? "number" : "bullet";
+        var all = lines.All(l => Kind(l) == want);
+        var n = 0;
+        var joined = string.Join("\r\n", lines.Select(l =>
+        {
+            var body = ListPrefix(l) is { } p ? l[p.Prefix.Length..] : l;
+            if (all) return body;
+            n++;
+            return (numbered ? n + ". " : "\u2022 ") + body;
+        }));
+        Select(a, b - a);
+        SelectedText = joined;
+        Focus();
+    }
+
+    protected override bool IsInputKey(Keys keyData)
+    {
+        // Tab moves a bullet or numbered item a level in or out.
+        if ((keyData & Keys.KeyCode) == Keys.Tab && ListPrefix(LineAt(LineStart(SelectionStart))) is { } p && !p.Prefix.StartsWith('[')) return true;
+        return base.IsInputKey(keyData);
+    }
+
+    void Shortcut()
+    {
+        if (fixing || SelectionLength != 0) return;
+        var c = SelectionStart;
+        var ls = LineStart(c);
+        var upTo = Text.Substring(ls, c - ls);
+        foreach (var start in new[] { "[] ", "- [ ] ", "- [] ", "* [ ] " })
+        {
+            if (upTo != start) continue;
+            fixing = true;
+            Select(ls, start.Length);
+            SelectedText = "[ ] ";
+            fixing = false;
+            return;
+        }
+        // "- " or "* " (after any indent) starts a bullet.
+        var ind = upTo.Length - upTo.TrimStart(' ').Length;
+        if (upTo[ind..] is "- " or "* ")
+        {
+            fixing = true;
+            Select(ls + ind, 2);
+            SelectedText = "\u2022 ";
+            fixing = false;
+        }
+    }
+
+    /// The checklist button: the selected lines become items, or stop being ones.
+    public void ToggleChecklist()
+    {
+        var a = LineStart(SelectionStart);
+        var endSel = SelectionStart + SelectionLength;
+        var b = Text.IndexOf('\n', Math.Max(a, endSel - (SelectionLength > 0 ? 1 : 0)));
+        if (b < 0) b = TextLength; else if (b > 0 && Text[b - 1] == '\r') b--;
+        var lines = Text.Substring(a, b - a).Split("\r\n");
+        static bool Item(string l) => l.StartsWith("[ ] ") || l.StartsWith("[x] ") || l.StartsWith("[X] ");
+        var all = lines.All(Item);
+        var joined = string.Join("\r\n", lines.Select(l => all ? l[4..] : Item(l) ? l : "[ ] " + l));
+        Select(a, b - a);
+        SelectedText = joined;
+        Focus();
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left)
+        {
+            var idx = GetCharIndexFromPosition(e.Location);
+            var ls = LineStart(idx);
+            if (IsItem(Text, ls, out var on))
+            {
+                var p = GetPositionFromCharIndex(ls);
+                var box = BoxSize();
+                if (e.X >= p.X - 2 && e.X <= p.X + box + 4)
+                {
+                    var keep = SelectionStart;
+                    Select(ls + 1, 1);
+                    SelectedText = on ? " " : "x";
+                    Select(keep, 0);
+                    return;
+                }
+            }
+        }
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Enter && !e.Shift && SelectionLength == 0)
+        {
+            var ls = LineStart(SelectionStart);
+            var line = LineAt(ls);
+            if (ListPrefix(line) is { } p)
+            {
+                e.SuppressKeyPress = true; e.Handled = true;
+                if (line.Length <= p.Prefix.Length) { Select(ls, line.Length); SelectedText = ""; }
+                else SelectedText = "\r\n" + p.Next;
+                return;
+            }
+        }
+        if (e.KeyCode == Keys.Tab && ListPrefix(LineAt(LineStart(SelectionStart))) is { } q && !q.Prefix.StartsWith('['))
+        {
+            e.SuppressKeyPress = true; e.Handled = true;
+            var ls = LineStart(SelectionStart);
+            var keep = SelectionStart;
+            if (e.Shift)
+            {
+                var n = Math.Min(4, q.Prefix.Length - q.Prefix.TrimStart(' ').Length);
+                if (n > 0) { Select(ls, n); SelectedText = ""; Select(Math.Max(ls, keep - n), 0); }
+            }
+            else { Select(ls, 0); SelectedText = "    "; Select(keep + 4, 0); }
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+
+    int BoxSize() => Math.Max(10, (int)(Font.Height * 0.62));
 
     protected override void WndProc(ref Message m)
     {
+        const int WM_PASTE = 0x302, WM_COPY = 0x301, WM_CUT = 0x300;
+        if (m.Msg == WM_PASTE)
+        {
+            try
+            {
+                if (Clipboard.ContainsFileDropList() && FilesPasted != null) { FilesPasted(Clipboard.GetFileDropList().Cast<string>().ToArray()); return; }
+                if (!Clipboard.ContainsText() && Clipboard.ContainsImage() && ImagePasted != null && Clipboard.GetImage() is { } img) { ImagePasted(img); return; }
+                if (Clipboard.ContainsText() && FromPaste(Clipboard.GetText()) is { } list) { SelectedText = list; return; }
+            }
+            catch { }
+        }
+        if ((m.Msg == WM_COPY || m.Msg == WM_CUT) && SelectionLength > 0 && ToCopy(SelectedText) is { } copy)
+        {
+            try { Clipboard.SetText(copy); if (m.Msg == WM_CUT) SelectedText = ""; return; } catch { }
+        }
         base.WndProc(ref m);
         const int WM_PAINT = 0x0F, WM_VSCROLL = 0x115, WM_MOUSEWHEEL = 0x20A, WM_KEYUP = 0x101;
-        if (m.Msg is WM_VSCROLL or WM_MOUSEWHEEL or WM_KEYUP && Paper != "plain") Invalidate();
-        if (m.Msg != WM_PAINT || Paper == "plain" || !IsHandleCreated) return;
+        if (m.Msg is WM_VSCROLL or WM_MOUSEWHEEL or WM_KEYUP) Invalidate();
+        if (m.Msg != WM_PAINT || !IsHandleCreated) return;
         using var g = CreateGraphics();
-        using var pen = new Pen(Ruling);
         var lh = Math.Max(8, TextRenderer.MeasureText(g, "Ag", Font, new Size(1000, 1000), TextFormatFlags.NoPadding).Height);
-        // The first line's top (EM_POSFROMCHAR of the first visible line).
-        var first = (int)SendMessage(Handle, 0xCE /* EM_GETFIRSTVISIBLELINE */, IntPtr.Zero, IntPtr.Zero);
-        var ch = (int)SendMessage(Handle, 0xBB /* EM_LINEINDEX */, new IntPtr(first), IntPtr.Zero);
-        var pos = ch >= 0 && TextLength > 0 ? (int)SendMessage(Handle, 0xD6 /* EM_POSFROMCHAR */, new IntPtr(ch), IntPtr.Zero) : 0;
-        var top = pos == -1 ? 0 : (short)((pos >> 16) & 0xFFFF);
-        for (var y = top + lh - 1; y < ClientSize.Height; y += lh) g.DrawLine(pen, 0, y, ClientSize.Width, y);
-        if (Paper == "grid")
-            for (var x = 0; x < ClientSize.Width; x += lh) g.DrawLine(pen, x, 0, x, ClientSize.Height);
+        if (Paper != "plain")
+        {
+            using var pen = new Pen(Ruling);
+            // The first line's top (EM_POSFROMCHAR of the first visible line).
+            var first = (int)SendMessage(Handle, 0xCE /* EM_GETFIRSTVISIBLELINE */, IntPtr.Zero, IntPtr.Zero);
+            var ch = (int)SendMessage(Handle, 0xBB /* EM_LINEINDEX */, new IntPtr(first), IntPtr.Zero);
+            var pos = ch >= 0 && TextLength > 0 ? (int)SendMessage(Handle, 0xD6 /* EM_POSFROMCHAR */, new IntPtr(ch), IntPtr.Zero) : 0;
+            var top = pos == -1 ? 0 : (short)((pos >> 16) & 0xFFFF);
+            for (var y = top + lh - 1; y < ClientSize.Height; y += lh) g.DrawLine(pen, 0, y, ClientSize.Width, y);
+            if (Paper == "grid")
+                for (var x = 0; x < ClientSize.Width; x += lh) g.DrawLine(pen, x, 0, x, ClientSize.Height);
+        }
+        // The checklist boxes over their markers.
+        var t = Text;
+        if (t.IndexOf('[') < 0) return;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var markW = TextRenderer.MeasureText(g, "[x] ", Font, new Size(1000, 1000), TextFormatFlags.NoPadding).Width;
+        var box = BoxSize();
+        using var bg = new SolidBrush(BackColor);
+        for (var ls = 0; ls < t.Length; ls = t.IndexOf('\n', ls) is var n && n < 0 ? t.Length : n + 1)
+        {
+            if (!IsItem(t, ls, out var on)) continue;
+            var p = GetPositionFromCharIndex(ls);
+            if (p.Y > ClientSize.Height || p.Y + lh < 0) continue;
+            g.FillRectangle(bg, p.X, p.Y, markW, lh);
+            var r = new RectangleF(p.X + 1, p.Y + (lh - box) / 2f, box, box);
+            using var pen = new Pen(Color.FromArgb(on ? 130 : 180, Ink), 1.3f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+            g.DrawRectangle(pen, r.X, r.Y, r.Width, r.Height);
+            if (!on) continue;
+            g.DrawLines(pen, new[] { new PointF(r.X + r.Width * 0.22f, r.Y + r.Height * 0.52f), new PointF(r.X + r.Width * 0.43f, r.Y + r.Height * 0.74f), new PointF(r.X + r.Width * 0.8f, r.Y + r.Height * 0.28f) });
+            // A ticked item: a line through its words.
+            var end = t.IndexOf('\r', ls); if (end < 0) end = t.IndexOf('\n', ls); if (end < 0) end = t.Length;
+            if (end - ls > 4)
+            {
+                var a = GetPositionFromCharIndex(ls + 4);
+                var bEnd = end < t.Length ? GetPositionFromCharIndex(end) : new Point(a.X + TextRenderer.MeasureText(g, t.Substring(ls + 4, end - ls - 4), Font, new Size(10000, 1000), TextFormatFlags.NoPadding).Width, a.Y);
+                if (bEnd.Y == a.Y) g.DrawLine(pen, a.X, a.Y + lh / 2f, bEnd.X, a.Y + lh / 2f);
+            }
+        }
     }
 }
 
@@ -1184,7 +1465,7 @@ internal sealed class Swatch : Control
 /// chevron and the Handmade switch (a sheet, tilted with tape when on).
 internal sealed class BarButton : Control
 {
-    public enum Kind { More, Close, FoldUp, FoldDown, Look }
+    public enum Kind { More, Close, FoldUp, FoldDown, Look, Check, Clip }
     Kind kind;
     bool on;
     Color ink = NoteColor.Ink;
@@ -1222,6 +1503,31 @@ internal sealed class BarButton : Control
                 break;
             case Kind.FoldDown:
                 g.DrawLines(p, new[] { new PointF(cx - 4, cy - 2), new PointF(cx, cy + 2), new PointF(cx + 4, cy - 2) });
+                break;
+            case Kind.Clip:
+                // A paperclip: two nested rounded loops.
+                using (var thin = new Pen(c, 1.3f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
+                {
+                    var st2 = g.Save();
+                    g.TranslateTransform(cx, cy);
+                    g.RotateTransform(40);
+                    g.DrawLines(thin, new[] { new PointF(1.5f, -3), new PointF(1.5f, 4) });
+                    g.DrawArc(thin, -2, 2.5f, 3.5f, 3.5f, 0, 180);
+                    g.DrawLines(thin, new[] { new PointF(-2, 4.2f), new PointF(-2, -4) });
+                    g.DrawArc(thin, -2, -6.5f, 5.5f, 5.5f, 180, 180);
+                    g.DrawLines(thin, new[] { new PointF(3.5f, -3.8f), new PointF(3.5f, 4) });
+                    g.Restore(st2);
+                }
+                break;
+            case Kind.Check:
+                // A ticked box and two lines beside it.
+                using (var thin = new Pen(c, 1.2f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round })
+                {
+                    g.DrawRectangle(thin, cx - 6, cy - 4.5f, 5, 5);
+                    g.DrawLines(thin, new[] { new PointF(cx - 5, cy - 2), new PointF(cx - 3.8f, cy - 0.8f), new PointF(cx - 1.6f, cy - 3.6f) });
+                    g.DrawLine(thin, cx + 1.5f, cy - 2, cx + 6, cy - 2);
+                    g.DrawLine(thin, cx - 6, cy + 3.5f, cx + 6, cy + 3.5f);
+                }
                 break;
             case Kind.Look:
                 var st = g.Save();
@@ -1305,9 +1611,10 @@ internal sealed class FileChip : Control
     readonly string? path;
     readonly Color ink;
     readonly Icon? icon;
+    readonly Image? picture;
     bool hover;
     public event Action? Remove;
-    Rectangle XRect => new(Width - 16, (Height - 12) / 2, 12, 12);
+    Rectangle XRect => new(Width - 16, Height - 22 + 5, 12, 12);
 
     public FileChip(NoteFile f, Color ink, int width)
     {
@@ -1315,7 +1622,17 @@ internal sealed class FileChip : Control
         path = f.Here;
         this.ink = ink;
         try { if (path != null && File.Exists(path)) icon = Icon.ExtractAssociatedIcon(path); } catch { }
-        Size = new Size(Math.Max(80, width), 22);
+        // A picture on this PC shows small above its name.
+        var ext = Path.GetExtension(f.n).TrimStart('.').ToLowerInvariant();
+        if (path != null && ext is "jpg" or "jpeg" or "png" or "gif" or "bmp" or "tif" or "tiff")
+            try
+            {
+                using var full = Image.FromFile(path);
+                var k = Math.Min(160.0 / full.Width, 60.0 / full.Height);
+                picture = new Bitmap(full, Math.Max(1, (int)(full.Width * k)), Math.Max(1, (int)(full.Height * k)));
+            }
+            catch { }
+        Size = new Size(Math.Max(80, width), 22 + (picture != null ? 64 : 0));
         Margin = new Padding(0);
         Cursor = path != null ? Cursors.Hand : Cursors.Default;
         AccessibleName = f.n;
@@ -1342,14 +1659,16 @@ internal sealed class FileChip : Control
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         if (hover && path != null) using (var b = new SolidBrush(Color.FromArgb(18, 0, 0, 0))) g.FillRectangle(b, ClientRectangle);
         var faded = path == null;
-        if (icon != null) g.DrawIcon(icon, new Rectangle(3, (Height - 16) / 2, 16, 16));
+        if (picture != null) g.DrawImage(picture, 3, 2, picture.Width, picture.Height);
+        var top = Height - 22;
+        if (icon != null) g.DrawIcon(icon, new Rectangle(3, top + 3, 16, 16));
         else
         {
             // A plain page: the file is not on this PC.
             using var p = new Pen(Color.FromArgb(faded ? 90 : 150, ink), 1.2f);
-            g.DrawPolygon(p, new[] { new PointF(6, 4), new PointF(13, 4), new PointF(16, 7), new PointF(16, 18), new PointF(6, 18) });
+            g.DrawPolygon(p, new[] { new PointF(6, top + 4), new PointF(13, top + 4), new PointF(16, top + 7), new PointF(16, top + 18), new PointF(6, top + 18) });
         }
-        var tr = new Rectangle(23, 0, Width - 23 - (hover ? 18 : 2), Height);
+        var tr = new Rectangle(23, top, Width - 23 - (hover ? 18 : 2), 22);
         TextRenderer.DrawText(g, file.n, Font, tr, Color.FromArgb(faded ? 110 : 230, ink), TextFormatFlags.VerticalCenter | TextFormatFlags.PathEllipsis | TextFormatFlags.NoPrefix);
         if (hover)
         {

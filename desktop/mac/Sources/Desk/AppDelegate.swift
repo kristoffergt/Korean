@@ -404,6 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         if hover { for w in wins { w.forceControls = false } }
         if hover { wins.first?.drawFoldOutsForTest(to: dir) }
+        if hover { wins.first?.pasteTestForTest(to: dir) }
         // -snapshotClose YES: ✕ pressed on the last note by a sent click; the result in desk-note-close.json.
         if hover && Prefs.d.bool(forKey: "snapshotClose"), let w = wins.last {
             w.clickCloseForTest()

@@ -168,6 +168,10 @@ internal static class Strings
             ["On another computer"] = "다른 컴퓨터에 있어요",
             ["Remove"] = "빼기",
             ["Open"] = "열기",
+            ["Checklist"] = "체크리스트",
+            ["Attach files"] = "파일 첨부",
+            ["Bulleted list"] = "글머리 기호 목록",
+            ["Numbered list"] = "번호 목록",
         },
         ["ja"] = new()
         {
@@ -297,6 +301,10 @@ internal static class Strings
             ["On another computer"] = "別のコンピュータにあります",
             ["Remove"] = "外す",
             ["Open"] = "開く",
+            ["Checklist"] = "チェックリスト",
+            ["Attach files"] = "ファイルを添付",
+            ["Bulleted list"] = "箇条書き",
+            ["Numbered list"] = "番号付きリスト",
         },
         ["vi"] = new()
         {
@@ -426,6 +434,10 @@ internal static class Strings
             ["On another computer"] = "Ở máy tính khác",
             ["Remove"] = "Gỡ",
             ["Open"] = "Mở",
+            ["Checklist"] = "Danh sách kiểm",
+            ["Attach files"] = "Đính kèm tệp",
+            ["Bulleted list"] = "Danh sách dấu đầu dòng",
+            ["Numbered list"] = "Danh sách đánh số",
         },
         ["zh-Hans"] = new()
         {
@@ -555,6 +567,10 @@ internal static class Strings
             ["On another computer"] = "在另一台电脑上",
             ["Remove"] = "移除",
             ["Open"] = "打开",
+            ["Checklist"] = "清单",
+            ["Attach files"] = "添加附件",
+            ["Bulleted list"] = "项目符号列表",
+            ["Numbered list"] = "编号列表",
         },
         ["zh-Hant"] = new()
         {
@@ -684,6 +700,10 @@ internal static class Strings
             ["On another computer"] = "在另一台電腦上",
             ["Remove"] = "移除",
             ["Open"] = "打開",
+            ["Checklist"] = "核對清單",
+            ["Attach files"] = "加入附件",
+            ["Bulleted list"] = "項目符號清單",
+            ["Numbered list"] = "編號清單",
         },
         ["fr"] = new()
         {
@@ -813,6 +833,10 @@ internal static class Strings
             ["On another computer"] = "Sur un autre ordinateur",
             ["Remove"] = "Retirer",
             ["Open"] = "Ouvrir",
+            ["Checklist"] = "Liste à cocher",
+            ["Attach files"] = "Joindre des fichiers",
+            ["Bulleted list"] = "Liste à puces",
+            ["Numbered list"] = "Liste numérotée",
         },
         ["de"] = new()
         {
@@ -942,6 +966,10 @@ internal static class Strings
             ["On another computer"] = "Auf einem anderen Computer",
             ["Remove"] = "Entfernen",
             ["Open"] = "Öffnen",
+            ["Checklist"] = "Checkliste",
+            ["Attach files"] = "Dateien anhängen",
+            ["Bulleted list"] = "Aufzählung",
+            ["Numbered list"] = "Nummerierte Liste",
         },
         ["es"] = new()
         {
@@ -1071,6 +1099,10 @@ internal static class Strings
             ["On another computer"] = "En otro ordenador",
             ["Remove"] = "Quitar",
             ["Open"] = "Abrir",
+            ["Checklist"] = "Lista de tareas",
+            ["Attach files"] = "Adjuntar archivos",
+            ["Bulleted list"] = "Lista con viñetas",
+            ["Numbered list"] = "Lista numerada",
         },
         ["id"] = new()
         {
@@ -1200,6 +1232,10 @@ internal static class Strings
             ["On another computer"] = "Di komputer lain",
             ["Remove"] = "Lepaskan",
             ["Open"] = "Buka",
+            ["Checklist"] = "Daftar centang",
+            ["Attach files"] = "Lampirkan file",
+            ["Bulleted list"] = "Daftar berbutir",
+            ["Numbered list"] = "Daftar bernomor",
         },
         ["ms"] = new()
         {
@@ -1329,6 +1365,10 @@ internal static class Strings
             ["On another computer"] = "Di komputer lain",
             ["Remove"] = "Alih keluar",
             ["Open"] = "Buka",
+            ["Checklist"] = "Senarai semak",
+            ["Attach files"] = "Lampirkan fail",
+            ["Bulleted list"] = "Senarai berbutir",
+            ["Numbered list"] = "Senarai bernombor",
         },
     };
 
