@@ -18,37 +18,78 @@ internal sealed class NoteFrame
     public static NoteFrame From(Rectangle r, bool? hidden = null) => new() { x = r.X, y = r.Y, w = r.Width, h = r.Height, hidden = hidden };
 }
 
+/// A file dropped on a note, kept where it is (the Mac's NoteFile): its
+/// name, its path on the computer it was dropped on (d = that computer's
+/// Prefs.DeviceId) and, from a Mac, a bookmark (b) this PC cannot read.
+internal sealed class NoteFile
+{
+    public string n { get; set; } = "";
+    public string? p { get; set; }
+    public string? b { get; set; }
+    public string? d { get; set; }
+    /// The path when the file was dropped on this PC and is still there.
+    public string? Here => d == Prefs.DeviceId && p != null && (File.Exists(p) || Directory.Exists(p)) ? p : null;
+    public JsonObject Json()
+    {
+        var x = new JsonObject { ["n"] = n };
+        if (p != null) x["p"] = p;
+        if (b != null) x["b"] = b;
+        if (d != null) x["d"] = d;
+        return x;
+    }
+}
+
 /// A note's look, the sticky_notes.style column (the Mac's NoteStyle): paper
-/// plain|lined|grid, font rounded|hand|serif|mono, size s|m|l, see
-/// (see-through), min (folded to its strip). A missing key is the default.
+/// plain|lined|grid, font rounded|hand|serif|mono, size s|m|l, clear (how
+/// see-through, 0 to MaxClear; older notes have see: true = 0.15, still
+/// written beside clear for older copies of Desk), min (folded to its strip),
+/// look, holder, tape (the tape's colour), sticker, files. A missing key is
+/// the default.
 internal sealed class NoteStyle
 {
     public string? paper { get; set; }
     public string? font { get; set; }
     public string? size { get; set; }
     public bool? see { get; set; }
+    public double? clear { get; set; }
     public bool? min { get; set; }
     /// "paper" = the Handmade look (warm paper, a holder, a sticker); null = Clean.
     public string? look { get; set; }
-    /// Handmade only: "tape" (the default), "pin" or "none".
+    /// Handmade only: "tape" (washi, its pattern from the note's id), "stripes",
+    /// "dots", "check", "plain", "masking", "corners", "pin" or "none".
     public string? holder { get; set; }
+    /// Handmade tape's colour (#RRGGBB); null = the one that suits the paper.
+    public string? tape { get; set; }
+    public List<NoteFile>? files { get; set; }
     /// Handmade only: "heart", "star", "flower", "smile"; null = none.
     public string? sticker { get; set; }
 
     public bool Handmade => look == "paper";
-    public string Holder => holder is "pin" or "none" ? holder : "tape";
+    public static readonly string[] HolderKinds = { "tape", "stripes", "dots", "check", "plain", "masking", "corners", "pin", "none" };
+    public string Holder => holder != null && HolderKinds.Contains(holder) ? holder : "tape";
+    public bool IsTape => Holder is not ("pin" or "none");
     public string? Sticker => sticker is "heart" or "star" or "flower" or "smile" ? sticker : null;
 
     public string Paper => paper is "lined" or "grid" ? paper : "plain";
     /// A Handmade note writes by hand unless another font was picked.
     public string Font => font is "rounded" or "hand" or "serif" or "mono" ? font : Handmade ? "hand" : "rounded";
     public string Size => size is "s" or "l" ? size : "m";
-    public bool See => see == true;
+    public const double MaxClear = 0.75;
+    /// How see-through, 0 (solid) to MaxClear.
+    public double Clearness => clear is double c ? Math.Clamp(c, 0, MaxClear) : see == true ? 0.15 : 0;
+    public void SetClear(double v)
+    {
+        var c = Math.Round(Math.Clamp(v, 0, MaxClear) * 100) / 100;
+        clear = c > 0 ? c : null;
+        see = c > 0 ? true : null;
+    }
     public bool Folded => min == true;
 
-    public NoteStyle Copy() => new() { paper = paper, font = font, size = size, see = see, min = min, look = look, holder = holder, sticker = sticker };
-    public bool Same(NoteStyle? o) => o != null && o.paper == paper && o.font == font && o.size == size && o.see == see && o.min == min
-        && o.look == look && o.holder == holder && o.sticker == sticker;
+    public NoteStyle Copy() => new() { paper = paper, font = font, size = size, see = see, clear = clear, min = min, look = look, holder = holder, tape = tape,
+        sticker = sticker, files = files?.Select(f => new NoteFile { n = f.n, p = f.p, b = f.b, d = f.d }).ToList() };
+    static string FilesKey(List<NoteFile>? l) => l == null ? "" : string.Join("|", l.Select(f => f.n + "\u0001" + f.p + "\u0001" + f.d));
+    public bool Same(NoteStyle? o) => o != null && o.paper == paper && o.font == font && o.size == size && o.see == see && o.clear == clear && o.min == min
+        && o.look == look && o.holder == holder && o.tape == tape && o.sticker == sticker && FilesKey(o.files) == FilesKey(files);
 
     public JsonObject Json()
     {
@@ -57,10 +98,13 @@ internal sealed class NoteStyle
         if (font != null) d["font"] = font;
         if (size != null) d["size"] = size;
         if (see != null) d["see"] = see;
+        if (clear != null) d["clear"] = clear;
         if (min != null) d["min"] = min;
         if (look != null) d["look"] = look;
         if (holder != null) d["holder"] = holder;
+        if (tape != null) d["tape"] = tape;
         if (sticker != null) d["sticker"] = sticker;
+        if (files is { Count: > 0 }) d["files"] = new JsonArray(files.Select(f => (JsonNode)f.Json()).ToArray());
         return d;
     }
 
@@ -68,8 +112,13 @@ internal sealed class NoteStyle
     {
         static string? S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
         static bool? B(JsonNode? n) => n is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
-        return new NoteStyle { paper = S(d?["paper"]), font = S(d?["font"]), size = S(d?["size"]), see = B(d?["see"]), min = B(d?["min"]),
-            look = S(d?["look"]), holder = S(d?["holder"]), sticker = S(d?["sticker"]) };
+        static double? D(JsonNode? n) => n is JsonValue v && v.TryGetValue<double>(out var x) ? x : null;
+        var files = (d?["files"] as JsonArray)?.OfType<JsonObject>().Select(f => new NoteFile { n = S(f["n"]) ?? "", p = S(f["p"]), b = S(f["b"]), d = S(f["d"]) })
+            .Where(f => f.n.Length > 0).ToList();
+        var tape = S(d?["tape"]);
+        return new NoteStyle { paper = S(d?["paper"]), font = S(d?["font"]), size = S(d?["size"]), see = B(d?["see"]), clear = D(d?["clear"]), min = B(d?["min"]),
+            look = S(d?["look"]), holder = S(d?["holder"]), tape = tape != null && NoteColor.IsHex(tape) ? NoteColor.Paper(tape) : null, sticker = S(d?["sticker"]),
+            files = files is { Count: > 0 } ? files : null };
     }
 }
 
@@ -126,6 +175,20 @@ internal static class NoteColor
             ? Color.FromArgb((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF)
             : Color.FromArgb(0xFF, 0xE8, 0x73);
     }
+
+    /// The ink on a dark paper (one picked from the colour dialog): warm white.
+    public static readonly Color LightInk = Color.FromArgb(0xFF, 0xF8, 0xEB);
+    /// Dark or light ink, whichever reads better (the Mac's rule: relative luminance under 0.36 = light).
+    public static Color InkOn(string hex) => Luminance(Of(hex)) < 0.36 ? LightInk : Ink;
+    public static double Luminance(Color c)
+    {
+        static double Lin(int v) { var x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); }
+        return 0.2126 * Lin(c.R) + 0.7152 * Lin(c.G) + 0.0722 * Lin(c.B);
+    }
+    public static bool IsHex(string v) { var s = v.Trim().TrimStart('#'); return s.Length == 6 && int.TryParse(s, System.Globalization.NumberStyles.HexNumber, null, out _); }
+    public static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+    /// A few percent lighter (lines on a dark paper).
+    public static Color Lighter(Color c, double k) => Color.FromArgb((int)(c.R + (255 - c.R) * k), (int)(c.G + (255 - c.G) * k), (int)(c.B + (255 - c.B) * k));
 
     /// A few percent darker (the strip) or more (the ruling).
     public static Color Darker(Color c, double k) => Color.FromArgb((int)(c.R * (1 - k)), (int)(c.G * (1 - k)), (int)(c.B * (1 - k)));
@@ -244,6 +307,58 @@ internal sealed class NotesStore
         ScheduleSave(id);
     }
 
+    /// ✕: the note goes away on this PC, with Undo; its name in Desk's menu brings it back.
+    public void Close(string id)
+    {
+        if (!notes.ContainsKey(id)) return;
+        if (windows.TryGetValue(id, out var w)) w.Hide();
+        Edited(id, hidden: true);
+        Toast.Show(L("Note closed"), L("Undo"), () => BringForward(id));
+    }
+
+    /// One note to the front, ready to type in (a hidden one shows again).
+    public void BringForward(string id)
+    {
+        if (!notes.TryGetValue(id, out var n)) return;
+        if (n.frames.GetValueOrDefault(Device)?.hidden == true) Edited(id, hidden: false);
+        var w = WindowFor(id);
+        w.Show();
+        w.Activate();
+        w.FocusText();
+    }
+
+    /// The tray menu's "Sticky notes": every note by its first line, its colour
+    /// beside it, ticked while open on this PC; each has Open (or Close) and
+    /// Delete note (at once, with Undo). Closing keeps the note.
+    public ToolStripMenuItem? MenuItem()
+    {
+        if (notes.Count == 0) return null;
+        var m = new ToolStripMenuItem(L("Sticky notes"));
+        foreach (var n in notes.Values.OrderByDescending(n => n.updatedAt, StringComparer.Ordinal))
+        {
+            var first = n.body.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? L("Empty note");
+            var bmp = new Bitmap(12, 12);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                using var b = new SolidBrush(NoteColor.Of(n.color));
+                g.FillRectangle(b, 1, 1, 10, 10);
+                using var e = new Pen(Color.FromArgb(50, 0, 0, 0));
+                g.DrawRectangle(e, 1, 1, 9, 9);
+            }
+            var id = n.id;
+            var open = windows.TryGetValue(id, out var w) && !w.IsDisposed && w.Visible;
+            var i = new ToolStripMenuItem(first.Length > 40 ? first[..40] : first) { Image = bmp, Checked = open };
+            var o = new ToolStripMenuItem(open ? L("Close") : L("Open"));
+            o.Click += (_, _) => { if (open) Close(id); else BringForward(id); };
+            var d = new ToolStripMenuItem(L("Delete note"));
+            d.Click += (_, _) => Delete(id);
+            i.DropDownItems.Add(o);
+            i.DropDownItems.Add(d);
+            m.DropDownItems.Add(i);
+        }
+        return m;
+    }
+
     /// One note goes at once, with Undo for five seconds; then it is deleted
     /// for good (and from the account). A second delete finishes the first.
     public void Delete(string id)
@@ -290,6 +405,8 @@ internal sealed class NotesStore
         {
             var d = Prefs.NoteDefaultLook;
             var st = NoteStyle.From(d?["style"] as JsonObject);
+            // With none chosen, a new note starts Handmade (his ask, 18 Dec).
+            if (d == null) st.look = "paper";
             st.min = null;
             var c = d?["color"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : NoteColor.All[0].Hex;
             return (c, st);
@@ -458,7 +575,12 @@ internal sealed class NoteForm : Form
     readonly Label title = new() { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.Transparent };
     readonly GripBox grip = new();
     readonly BarButton fold = new(BarButton.Kind.FoldUp);
-    readonly List<Swatch> swatches = new();
+    readonly Swatch colorButton = new(Color.Yellow) { Margin = new Padding(1, 1, 2, 0) };
+    readonly BarButton lookButton = new(BarButton.Kind.Look) { Margin = new Padding(1, 0, 1, 0) };
+    readonly HolderButton holderButton = new() { Margin = new Padding(1, 0, 1, 0) };
+    readonly List<BarButton> marks = new();
+    /// Files dropped on the note, as chips under the text.
+    readonly FlowLayoutPanel filesBox = new() { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.Transparent };
     readonly System.Windows.Forms.Timer hover = new() { Interval = 150 };
     bool showWeb;
     string colorHex;
@@ -512,36 +634,59 @@ internal sealed class NoteForm : Form
         };
         textHolder.Controls.Add(grip);
         grip.BringToFront();
-        textHolder.Resize += (_, _) => grip.Location = new Point(textHolder.Width - grip.Width, textHolder.Height - grip.Height);
+        textHolder.Resize += (_, _) =>
+        {
+            grip.Location = new Point(textHolder.Width - grip.Width, textHolder.Height - grip.Height);
+            foreach (Control c in filesBox.Controls) c.Width = Math.Max(80, textHolder.ClientSize.Width - textHolder.Padding.Horizontal - LogicalToDeviceUnits(8));
+        };
 
         // The strip: ✕ and the fold at the left, the colours and More at the right.
         left.Padding = new Padding(LogicalToDeviceUnits(2), LogicalToDeviceUnits(2), 0, 0);
         var close = new BarButton(BarButton.Kind.Close) { Margin = new Padding(0) };
         close.AccessibleName = L("Close");
         new ToolTip().SetToolTip(close, L("Close"));
-        close.Click += (_, _) => { Hide(); store?.Edited(id, hidden: true); };
+        close.Click += (_, _) => store?.Close(id);
         fold.Margin = new Padding(0);
         fold.Click += (_, _) => SetFolded(!style.Folded);
         left.Controls.Add(close);
         left.Controls.Add(fold);
 
         tools.Padding = new Padding(0, LogicalToDeviceUnits(4), LogicalToDeviceUnits(3), 0);
-        for (var i = 0; i < NoteColor.All.Length; i++)
-        {
-            var c = NoteColor.All[i];
-            var b = new Swatch(NoteColor.Of(c.Hex)) { Margin = new Padding(1, 1, 1, 0) };
-            new ToolTip().SetToolTip(b, L(c.Name));
-            b.AccessibleName = L(c.Name);
-            var hex = c.Hex;
-            b.Click += (_, _) => { colorHex = hex; Paint2(); store?.Edited(id, color: hex); };
-            tools.Controls.Add(b);
-            swatches.Add(b);
-        }
+        // The most used choices as buttons, each showing what it is now (his
+        // ask, 18 Dec): the colour, the Handmade switch, the holder (Handmade
+        // only); the rest stays in More.
+        colorButton.AccessibleName = L("Colour");
+        new ToolTip().SetToolTip(colorButton, L("Colour"));
+        colorButton.Click += (_, _) => ShowColors(colorButton);
+        lookButton.AccessibleName = L("Handmade");
+        lookButton.AccessibleRole = AccessibleRole.CheckButton;
+        new ToolTip().SetToolTip(lookButton, L("Handmade"));
+        lookButton.Click += (_, _) => SetStyle(st => st.look = st.Handmade ? null : "paper");
+        holderButton.AccessibleName = L("Holder");
+        new ToolTip().SetToolTip(holderButton, L("Holder"));
+        holderButton.Seed = Handmade.Seed(id);
+        holderButton.Click += (_, _) => ShowHolders(holderButton);
+        tools.Controls.Add(colorButton);
+        tools.Controls.Add(lookButton);
+        tools.Controls.Add(holderButton);
         var more = new BarButton(BarButton.Kind.More) { Margin = new Padding(4, 0, 0, 0) };
         more.AccessibleName = L("More");
         new ToolTip().SetToolTip(more, L("More"));
         more.Click += (_, _) => ShowMenu(more);
         tools.Controls.Add(more);
+        marks.AddRange(new[] { close, fold, lookButton, more });
+
+        // Files dropped on the note become chips (the file stays where it is).
+        filesBox.Padding = new Padding(0, LogicalToDeviceUnits(2), 0, 0);
+        textHolder.Controls.Add(filesBox);
+        AllowDrop = true;
+        text.AllowDrop = true;
+        foreach (Control c in new Control[] { this, text, textHolder, bar })
+        {
+            c.AllowDrop = true;
+            c.DragEnter += (_, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Link; };
+            c.DragDrop += (_, e) => { if (e.Data?.GetData(DataFormats.FileDrop) is string[] paths) AddFiles(paths); };
+        }
 
         title.ForeColor = Color.FromArgb(0xD9, NoteColor.Ink);
         title.Padding = new Padding(LogicalToDeviceUnits(6), LogicalToDeviceUnits(1), 0, 0);
@@ -617,12 +762,25 @@ internal sealed class NoteForm : Form
         bar.BackColor = style.Handmade ? c : NoteColor.Darker(c, 0.045);
         textHolder.BackColor = c;
         text.BackColor = c;
-        text.Ruling = NoteColor.Darker(c, style.Paper == "lined" ? 0.13 : 0.09);
-        grip.Ink = NoteColor.Darker(c, 0.35);
-        var cur = NoteColor.IndexOf(colorHex);
-        for (var i = 0; i < swatches.Count; i++) swatches[i].Picked = i == cur;
-        // See-through: the whole note at about 85%.
-        Opacity = style.See ? 0.85 : 1;
+        var ink = NoteColor.InkOn(colorHex);
+        var dark = ink == NoteColor.LightInk;
+        text.ForeColor = ink;
+        title.ForeColor = Color.FromArgb(0xD9, ink);
+        text.Ruling = dark ? NoteColor.Lighter(c, style.Paper == "lined" ? 0.16 : 0.12) : NoteColor.Darker(c, style.Paper == "lined" ? 0.13 : 0.09);
+        grip.Ink = dark ? NoteColor.Lighter(c, 0.4) : NoteColor.Darker(c, 0.35);
+        foreach (var m in marks) m.Ink = ink;
+        colorButton.Dot = NoteColor.Of(colorHex);
+        colorButton.Ink = ink;
+        colorButton.Edge = true;
+        lookButton.On = style.Handmade;
+        holderButton.Style = style;
+        holderButton.Tape = Handmade.TapeColor(style, NoteColor.Of(colorHex));
+        holderButton.Ink = ink;
+        holderButton.Visible = style.Handmade;
+        // See-through: a Windows window fades as a whole, text and all, so the
+        // slider's far end stops at 44% to keep the words readable.
+        Opacity = 1 - style.Clearness * 0.75;
+        RenderFiles(ink);
         bar.Invalidate();
         text.Invalidate();
     }
@@ -709,8 +867,122 @@ internal sealed class NoteForm : Form
         }
     }
 
-    static readonly (string Key, string Word)[] Looks = { ("clean", "Clean"), ("paper", "Handmade") };
-    static readonly (string Key, string Word)[] Holders = { ("tape", "Washi tape"), ("pin", "Pin"), ("none", "None") };
+    static readonly Dictionary<string, string> HolderWords = new()
+    {
+        ["tape"] = "Washi tape", ["stripes"] = "Stripes", ["dots"] = "Dots", ["check"] = "Checks", ["plain"] = "Plain",
+        ["masking"] = "Masking tape", ["corners"] = "Corners", ["pin"] = "Pin", ["none"] = "None",
+    };
+
+    // Files
+
+    void AddFiles(string[] paths)
+    {
+        var list = style.files?.ToList() ?? new List<NoteFile>();
+        foreach (var p in paths)
+        {
+            if (list.Any(f => f.p == p && f.d == Prefs.DeviceId)) continue;
+            list.Add(new NoteFile { n = Path.GetFileName(p.TrimEnd('\\')), p = p, d = Prefs.DeviceId });
+        }
+        SetStyle(st => st.files = list.TakeLast(20).ToList());
+        Log.Write($"note: files dropped {paths.Length}, on the note now {list.Count}");
+    }
+
+    void RenderFiles(Color ink)
+    {
+        filesBox.SuspendLayout();
+        foreach (Control c in filesBox.Controls.Cast<Control>().ToList()) { filesBox.Controls.Remove(c); c.Dispose(); }
+        var files = style.files ?? new List<NoteFile>();
+        for (var i = 0; i < files.Count; i++)
+        {
+            var f = files[i];
+            var idx = i;
+            var chip = new FileChip(f, ink, textHolder.ClientSize.Width - textHolder.Padding.Horizontal - LogicalToDeviceUnits(8));
+            chip.Remove += () => SetStyle(st =>
+            {
+                var l = st.files ?? new List<NoteFile>();
+                if (idx < l.Count) l.RemoveAt(idx);
+                st.files = l.Count > 0 ? l : null;
+            });
+            filesBox.Controls.Add(chip);
+        }
+        filesBox.Visible = files.Count > 0;
+        filesBox.ResumeLayout();
+    }
+
+    // Fold-outs: a menu under the button (closes on a pick, Escape or a click outside).
+
+    static Bitmap SwatchImage(Color? c)
+    {
+        var bmp = new Bitmap(16, 16);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Swatch.DrawDot(g, new RectangleF(1, 1, 14, 14), c);
+        return bmp;
+    }
+
+    /// The colour button's fold-out: the papers and the colour picker.
+    void ShowColors(Control at)
+    {
+        var m = new ContextMenuStrip();
+        var cur = NoteColor.IndexOf(colorHex);
+        foreach (var (hex, name) in NoteColor.All)
+        {
+            var h = hex;
+            var i = new ToolStripMenuItem(L(name)) { Image = SwatchImage(NoteColor.Of(hex)), Checked = NoteColor.IndexOf(h) == cur };
+            i.Click += (_, _) => SetColor(h);
+            m.Items.Add(i);
+        }
+        var wheel = new ToolStripMenuItem(L("Colour wheel")) { Image = SwatchImage(null), Checked = cur < 0 };
+        wheel.Click += (_, _) => { if (PickColor(NoteColor.Of(colorHex)) is Color c) SetColor(NoteColor.Hex(c)); };
+        m.Items.Add(wheel);
+        MenuLook.Style(m);
+        m.Show(at, new Point(0, at.Height + 2));
+    }
+
+    /// The holder button's fold-out: each holder drawn, then the tape's colours.
+    void ShowHolders(Control at)
+    {
+        var m = new ContextMenuStrip { ImageScalingSize = new Size(46, 22) };
+        var paper = Handmade.Warm(NoteColor.Of(colorHex));
+        foreach (var kind in NoteStyle.HolderKinds)
+        {
+            var k = kind;
+            var st = style.Copy(); st.holder = kind;
+            var i = new ToolStripMenuItem(L(HolderWords[kind])) { Image = HolderButton.Picture(st, Handmade.TapeColor(st, NoteColor.Of(colorHex)), paper, Handmade.Seed(id)), Checked = style.Holder == kind };
+            i.Click += (_, _) => SetStyle(s2 => s2.holder = k == "tape" ? null : k);
+            m.Items.Add(i);
+        }
+        if (style.IsTape)
+        {
+            m.Items.Add(MenuLook.Header(L("Tape colour")));
+            foreach (var (hex, name) in Handmade.TapeChoices)
+            {
+                var h = hex;
+                var i = new ToolStripMenuItem(L(name)) { Image = SwatchImage(NoteColor.Of(hex)), Checked = style.tape == h };
+                i.Click += (_, _) => SetStyle(s2 => s2.tape = h);
+                m.Items.Add(i);
+            }
+            var wheel = new ToolStripMenuItem(L("Colour wheel")) { Image = SwatchImage(null), Checked = style.tape != null && !Handmade.TapeChoices.Any(t => t.Hex == style.tape) };
+            wheel.Click += (_, _) => { if (PickColor(Handmade.TapeColor(style, NoteColor.Of(colorHex))) is Color c) SetStyle(s2 => s2.tape = NoteColor.Hex(c)); };
+            m.Items.Add(wheel);
+        }
+        MenuLook.Style(m);
+        m.Show(at, new Point(0, at.Height + 2));
+    }
+
+    /// Windows' own colour dialog, opened at its full picker.
+    Color? PickColor(Color current)
+    {
+        using var d = new ColorDialog { Color = current, FullOpen = true, AnyColor = true };
+        return d.ShowDialog(this) == DialogResult.OK ? d.Color : null;
+    }
+
+    void SetColor(string hex)
+    {
+        colorHex = hex;
+        Paint2();
+        store?.Edited(id, color: hex);
+    }
     static readonly (string Key, string Word)[] Stickers = { ("none", "None"), ("heart", "Heart"), ("star", "Star"), ("flower", "Flower"), ("smile", "Smiley") };
     static readonly (string Key, string Word)[] Papers = { ("plain", "Plain"), ("lined", "Lined"), ("grid", "Grid") };
     static readonly (string Key, string Word)[] Fonts = { ("rounded", "Rounded"), ("hand", "Handwriting"), ("serif", "Serif"), ("mono", "Mono") };
@@ -730,20 +1002,22 @@ internal sealed class NoteForm : Form
             }
             return s;
         }
-        m.Items.Add(Sub("Look", Looks, style.Handmade ? "paper" : "clean", "clean", (st, v) => st.look = v));
         if (style.Handmade)
         {
-            m.Items.Add(Sub("Holder", Holders, style.Holder, "tape", (st, v) => st.holder = v));
             m.Items.Add(Sub("Sticker", Stickers, style.Sticker ?? "none", "none", (st, v) => st.sticker = v));
+            m.Items.Add(new ToolStripSeparator());
         }
-        m.Items.Add(new ToolStripSeparator());
         m.Items.Add(Sub("Paper", Papers, style.Paper, "plain", (st, v) => st.paper = v));
         // A picked font is stored as picked: Handmade's own default is Handwriting.
         m.Items.Add(Sub("Font", Fonts, style.Font, "", (st, v) => st.font = v));
         m.Items.Add(Sub("Text size", Sizes, style.Size, "m", (st, v) => st.size = v));
-        var see = new ToolStripMenuItem(L("See-through")) { Checked = style.See };
-        see.Click += (_, _) => SetStyle(st => st.see = st.See ? null : true);
-        m.Items.Add(see);
+        // See-through: a slider, solid at the left, clear at the right.
+        m.Items.Add(new ToolStripLabel(L("See-through")));
+        var bar2 = new TrackBar { Minimum = 0, Maximum = 100, TickStyle = TickStyle.None, Width = LogicalToDeviceUnits(180), Value = (int)Math.Round(style.Clearness / NoteStyle.MaxClear * 100), AccessibleName = L("See-through") };
+        bar2.ValueChanged += (_, _) => { style.SetClear(bar2.Value / 100.0 * NoteStyle.MaxClear); Opacity = 1 - style.Clearness * 0.75; };
+        bar2.MouseUp += (_, _) => store?.Edited(id, style: style);
+        bar2.KeyUp += (_, _) => store?.Edited(id, style: style);
+        m.Items.Add(new ToolStripControlHost(bar2) { AutoSize = false, Size = new Size(LogicalToDeviceUnits(190), LogicalToDeviceUnits(30)) });
         m.Items.Add(new ToolStripSeparator());
         var def = new ToolStripMenuItem(L("Use as default for new notes"));
         def.Click += (_, _) => store?.MakeDefault(id);
@@ -844,44 +1118,79 @@ internal sealed class GripBox : Control
     }
 }
 
-/// One colour in a note's strip: a small round dot, ringed when it is the note's.
+/// The colour button on a note's strip: a round dot of the note's colour
+/// with a clear edge; it folds out the other colours. DrawDot also draws the
+/// fold-out's marks (null = the colour wheel: hue wedges, white in the middle).
 internal sealed class Swatch : Control
 {
-    readonly Color dot;
-    bool picked;
-    public bool Picked { get => picked; set { picked = value; Invalidate(); } }
+    Color dot;
+    public Color Dot { get => dot; set { dot = value; Invalidate(); } }
+    public Color Ink = NoteColor.Ink;
+    public bool Edge;
 
     public Swatch(Color c)
     {
         dot = c;
-        Size = new Size(14, 14);
+        Size = new Size(16, 16);
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
         BackColor = Color.Transparent;
+    }
+
+    public static void DrawDot(Graphics g, RectangleF r, Color? c)
+    {
+        if (c is Color fill)
+        {
+            using var b = new SolidBrush(fill);
+            g.FillEllipse(b, r);
+        }
+        else
+        {
+            for (var i = 0; i < 12; i++)
+            {
+                using var b = new SolidBrush(FromHsv(i * 30, 0.75, 1));
+                g.FillPie(b, r.X, r.Y, r.Width, r.Height, i * 30 - 1, 31.5f);
+            }
+            using var path = new System.Drawing.Drawing2D.GraphicsPath();
+            path.AddEllipse(r);
+            using var pb = new System.Drawing.Drawing2D.PathGradientBrush(path) { CenterColor = Color.FromArgb(230, 255, 255, 255), SurroundColors = new[] { Color.FromArgb(0, 255, 255, 255) } };
+            g.FillEllipse(pb, r);
+        }
+        using var edge = new Pen(Color.FromArgb(72, 0, 0, 0), 0.8f);
+        g.DrawEllipse(edge, r);
+    }
+
+    static Color FromHsv(double h, double s, double v)
+    {
+        var c = v * s; var x = c * (1 - Math.Abs(h / 60 % 2 - 1)); var m = v - c;
+        var (r, g, b) = h < 60 ? (c, x, 0.0) : h < 120 ? (x, c, 0.0) : h < 180 ? (0.0, c, x) : h < 240 ? (0.0, x, c) : h < 300 ? (x, 0.0, c) : (c, 0.0, x);
+        return Color.FromArgb((int)((r + m) * 255), (int)((g + m) * 255), (int)((b + m) * 255));
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var r = new RectangleF(2.5f, 2.5f, Width - 5, Height - 5);
         using var b = new SolidBrush(dot);
-        g.FillEllipse(b, 2.5f, 2.5f, Width - 5, Height - 5);
-        using var edge = new Pen(Color.FromArgb(72, 0, 0, 0), 0.8f);
-        g.DrawEllipse(edge, 2.5f, 2.5f, Width - 5, Height - 5);
-        if (picked)
-        {
-            using var ring = new Pen(Color.FromArgb(180, NoteColor.Ink), 1f);
-            g.DrawEllipse(ring, 0.5f, 0.5f, Width - 2, Height - 2);
-        }
+        g.FillEllipse(b, r);
+        // On its own paper the colour needs a clear edge to read as a button.
+        using var edge = new Pen(Color.FromArgb(140, Ink), 1.2f);
+        g.DrawEllipse(edge, r);
     }
 }
 
-/// The strip's marks, drawn: three dots (More), the close cross and the fold chevron.
+/// The strip's marks, drawn: three dots (More), the close cross, the fold
+/// chevron and the Handmade switch (a sheet, tilted with tape when on).
 internal sealed class BarButton : Control
 {
-    public enum Kind { More, Close, FoldUp, FoldDown }
+    public enum Kind { More, Close, FoldUp, FoldDown, Look }
     Kind kind;
+    bool on;
+    Color ink = NoteColor.Ink;
     public Kind Mark { get => kind; set { kind = value; Invalidate(); } }
+    public bool On { get => on; set { on = value; Invalidate(); } }
+    public Color Ink { get => ink; set { ink = value; Invalidate(); } }
 
     public BarButton(Kind kind)
     {
@@ -896,13 +1205,13 @@ internal sealed class BarButton : Control
     {
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        var ink = Color.FromArgb(150, NoteColor.Ink);
-        using var p = new Pen(ink, 1.5f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+        var c = Color.FromArgb(150, ink);
+        using var p = new Pen(c, 1.5f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
         float cx = Width / 2f, cy = Height / 2f;
         switch (kind)
         {
             case Kind.More:
-                using (var b = new SolidBrush(ink)) for (var i = -1; i <= 1; i++) g.FillEllipse(b, cx + i * 4.5f - 1.4f, cy - 1.4f, 2.8f, 2.8f);
+                using (var b = new SolidBrush(c)) for (var i = -1; i <= 1; i++) g.FillEllipse(b, cx + i * 4.5f - 1.4f, cy - 1.4f, 2.8f, 2.8f);
                 break;
             case Kind.Close:
                 g.DrawLine(p, cx - 3.5f, cy - 3.5f, cx + 3.5f, cy + 3.5f);
@@ -914,6 +1223,140 @@ internal sealed class BarButton : Control
             case Kind.FoldDown:
                 g.DrawLines(p, new[] { new PointF(cx - 4, cy - 2), new PointF(cx, cy + 2), new PointF(cx + 4, cy - 2) });
                 break;
+            case Kind.Look:
+                var st = g.Save();
+                g.TranslateTransform(cx, cy + 0.5f);
+                if (on) g.RotateTransform(9);
+                using (var thin = new Pen(c, 1.2f)) g.DrawRectangle(thin, -5, -5, 10, 10.5f);
+                if (on) using (var b = new SolidBrush(c)) { g.RotateTransform(-14); g.FillRectangle(b, -3.2f, -6.6f, 6.4f, 3.2f); }
+                g.Restore(st);
+                break;
+        }
+    }
+}
+
+/// The holder button (Handmade only): the note's holder drawn small; it
+/// folds out the other holders and the tape's colours.
+internal sealed class HolderButton : Control
+{
+    NoteStyle style = new();
+    public NoteStyle Style { get => style; set { style = value; Invalidate(); } }
+    public Color Tape = Color.HotPink;
+    public Color Ink = NoteColor.Ink;
+    public uint Seed;
+
+    public HolderButton()
+    {
+        Size = new Size(24, 18);
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
+        BackColor = Color.Transparent;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        if (style.Holder == "none")
+        {
+            using var p = new Pen(Color.FromArgb(150, Ink), 1.2f);
+            float cx = Width / 2f, cy = Height / 2f;
+            g.DrawEllipse(p, cx - 5, cy - 5, 10, 10);
+            g.DrawLine(p, cx - 3.5f, cy - 3.5f, cx + 3.5f, cy + 3.5f);
+            return;
+        }
+        DrawSmall(g, new RectangleF(0, 0, Width, Height), style, Tape, Seed, null);
+    }
+
+    /// The holder at a small scale on a paper whose top edge crosses `b`.
+    public static void DrawSmall(Graphics g, RectangleF b, NoteStyle st, Color tape, uint seed, Color? paper)
+    {
+        var k = st.Holder == "pin" ? 0.75f : 0.4f;
+        var state = g.Save();
+        g.TranslateTransform(b.X + b.Width / 2, b.Y + b.Height / 2 + (st.Holder == "pin" ? 0 : 3));
+        g.ScaleTransform(k, k);
+        var w = b.Width / k;
+        var top = st.Holder == "pin" ? -9f : -6f;
+        if (paper is Color pc) using (var pb = new SolidBrush(pc)) g.FillRectangle(pb, -w / 2, top, w, 60);
+        Handmade.DrawHolder(g, new RectangleF(-w / 2, top, w, 60), st, tape, seed);
+        g.Restore(state);
+    }
+
+    public static Bitmap Picture(NoteStyle st, Color tape, Color paper, uint seed)
+    {
+        var bmp = new Bitmap(46, 22);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.SetClip(new Rectangle(1, 1, 44, 20));
+        DrawSmall(g, new RectangleF(0, 0, 46, 22), st, tape, seed, paper);
+        g.ResetClip();
+        using var e = new Pen(Color.FromArgb(40, 0, 0, 0));
+        g.DrawRectangle(e, 1, 1, 43, 19);
+        return bmp;
+    }
+}
+
+/// A file dropped on a note: its icon and name. A click opens it (on the PC
+/// it was dropped on; elsewhere the name shows greyed and does nothing); ✕
+/// on hover takes it off the note (the file stays where it is).
+internal sealed class FileChip : Control
+{
+    readonly NoteFile file;
+    readonly string? path;
+    readonly Color ink;
+    readonly Icon? icon;
+    bool hover;
+    public event Action? Remove;
+    Rectangle XRect => new(Width - 16, (Height - 12) / 2, 12, 12);
+
+    public FileChip(NoteFile f, Color ink, int width)
+    {
+        file = f;
+        path = f.Here;
+        this.ink = ink;
+        try { if (path != null && File.Exists(path)) icon = Icon.ExtractAssociatedIcon(path); } catch { }
+        Size = new Size(Math.Max(80, width), 22);
+        Margin = new Padding(0);
+        Cursor = path != null ? Cursors.Hand : Cursors.Default;
+        AccessibleName = f.n;
+        AccessibleRole = AccessibleRole.PushButton;
+        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
+        BackColor = Color.Transparent;
+        new ToolTip().SetToolTip(this, path ?? L("On another computer"));
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (e.Button != MouseButtons.Left) return;
+        if (hover && XRect.Contains(e.Location)) { Remove?.Invoke(); return; }
+        if (file.Here is string p)
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(p) { UseShellExecute = true }); } catch (Exception ex) { Log.Write("note: could not open a file, " + ex.Message); }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        if (hover && path != null) using (var b = new SolidBrush(Color.FromArgb(18, 0, 0, 0))) g.FillRectangle(b, ClientRectangle);
+        var faded = path == null;
+        if (icon != null) g.DrawIcon(icon, new Rectangle(3, (Height - 16) / 2, 16, 16));
+        else
+        {
+            // A plain page: the file is not on this PC.
+            using var p = new Pen(Color.FromArgb(faded ? 90 : 150, ink), 1.2f);
+            g.DrawPolygon(p, new[] { new PointF(6, 4), new PointF(13, 4), new PointF(16, 7), new PointF(16, 18), new PointF(6, 18) });
+        }
+        var tr = new Rectangle(23, 0, Width - 23 - (hover ? 18 : 2), Height);
+        TextRenderer.DrawText(g, file.n, Font, tr, Color.FromArgb(faded ? 110 : 230, ink), TextFormatFlags.VerticalCenter | TextFormatFlags.PathEllipsis | TextFormatFlags.NoPrefix);
+        if (hover)
+        {
+            using var p = new Pen(Color.FromArgb(150, ink), 1.3f);
+            var r = XRect;
+            g.DrawLine(p, r.Left + 3, r.Top + 3, r.Right - 3, r.Bottom - 3);
+            g.DrawLine(p, r.Right - 3, r.Top + 3, r.Left + 3, r.Bottom - 3);
         }
     }
 }
@@ -935,50 +1378,92 @@ internal static class Handmade
 
     public static Color Warm(Color c) => Color.FromArgb((int)(c.R * 0.93 + 237 * 0.07), (int)(c.G * 0.93 + 209 * 0.07), (int)(c.B * 0.93 + 158 * 0.07));
 
+    /// The tape colours offered in the holder's fold-out (named as the papers are).
+    public static readonly (string Hex, string Name)[] TapeChoices =
+    {
+        ("#F59AB5", "Pink"), ("#8FD3C1", "Green"), ("#F6CF5F", "Yellow"), ("#8FB5EE", "Blue"), ("#C3A6EE", "Purple"), ("#B9B2A5", "Grey"),
+    };
+    const string Masking = "#E6D8B5";
+
+    /// The holder's colour: the picked one, else masking's own, else the one that suits the paper.
+    public static Color TapeColor(NoteStyle st, Color paper)
+    {
+        if (st.tape != null) return NoteColor.Of(st.tape);
+        if (st.Holder == "masking") return NoteColor.Of(Masking);
+        var idx = Math.Max(0, Array.FindIndex(NoteColor.All, c => NoteColor.Of(c.Hex).ToArgb() == paper.ToArgb()));
+        return NoteColor.Of(tapes[idx]);
+    }
+
     public static void DrawStrip(Graphics g, Rectangle r, string id, Color paper, NoteStyle st, bool controls)
     {
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         var s = Seed(id);
-        if (st.Holder == "tape")
-        {
-            var idx = Math.Max(0, Array.FindIndex(NoteColor.All, c => NoteColor.Of(c.Hex).ToArgb() == paper.ToArgb()));
-            var tape = Color.FromArgb(170, NoteColor.Of(tapes[idx]));
-            float w = Math.Min(78, r.Width * 0.42f), h = r.Height - 3;
-            var state = g.Save();
-            g.TranslateTransform(r.Width / 2f, r.Height / 2f);
-            var tilt = (float)((s >> 13) % 5 + 2) * ((s % 1001) / 1000.0 * 5 - 2.5 > 0 ? -1 : 1);
-            g.RotateTransform(tilt);
-            using (var b = new SolidBrush(tape)) g.FillRectangle(b, -w / 2, -h / 2, w, h);
-            using (var white = new SolidBrush(Color.FromArgb(120, 255, 255, 255)))
-            {
-                switch ((s >> 10) % 3)
-                {
-                    case 0:
-                        for (var x = -w / 2; x < w / 2 - 3; x += 9) g.FillRectangle(white, x, -h / 2, 3.5f, h);
-                        break;
-                    case 1:
-                        for (var y = -h / 2 + 3; y < h / 2; y += 6)
-                            for (var x = -w / 2 + 3; x < w / 2 - 2; x += 9) g.FillEllipse(white, x - 1.6f, y - 1.6f, 3.2f, 3.2f);
-                        break;
-                    default:
-                        using (var soft = new SolidBrush(Color.FromArgb(80, 255, 255, 255)))
-                        {
-                            for (var x = -w / 2; x < w / 2; x += 7) g.FillRectangle(soft, x, -h / 2, 3.5f, h);
-                            for (var y = -h / 2; y < h / 2; y += 7) g.FillRectangle(soft, -w / 2, y, w, 3.5f);
-                        }
-                        break;
-                }
-            }
-            g.Restore(state);
-        }
-        else if (st.Holder == "pin")
-        {
-            float cx = r.Width / 2f, cy = r.Height / 2f;
-            using (var sh = new SolidBrush(Color.FromArgb(70, 0, 0, 0))) g.FillEllipse(sh, cx - 5, cy - 4, 13, 13);
-            using (var red = new SolidBrush(Color.FromArgb(0xE0, 0x4E, 0x54))) g.FillEllipse(red, cx - 6.5f, cy - 6.5f, 13, 13);
-            using (var hi = new SolidBrush(Color.FromArgb(200, 255, 255, 255))) g.FillEllipse(hi, cx - 3.6f, cy - 3.6f, 3.2f, 2.4f);
-        }
+        // The strip stands for the paper's top edge: the holder sits across its middle.
+        DrawHolder(g, new RectangleF(0, r.Height / 2f, r.Width, r.Height * 4), st, TapeColor(st, paper), s, controls ? 80 : 255);
         if (st.Sticker is string k && !controls) DrawSticker(g, k, new PointF(14, r.Height / 2f), 16, ((s >> 17) % 31) - 15f);
+    }
+
+    /// The holder for a paper whose rectangle is `r` (top edge at r.Top): the
+    /// same kinds as the Mac (NoteHolderArt) and the site.
+    public static void DrawHolder(Graphics g, RectangleF r, NoteStyle st, Color tape, uint s, int alpha = 255)
+    {
+        var tilt = (float)((s >> 13) % 5 + 2) * ((s % 1001) / 1000.0 * 5 - 2.5 > 0 ? -1 : 1);
+        int pattern = st.Holder switch { "stripes" => 0, "dots" => 1, "check" => 2, "plain" => -1, _ => (int)((s >> 10) % 3) };
+        float cx = r.X + r.Width / 2f, top = r.Y;
+        switch (st.Holder)
+        {
+            case "pin":
+                using (var sh = new SolidBrush(Color.FromArgb(alpha * 70 / 255, 0, 0, 0))) g.FillEllipse(sh, cx - 5, top - 4 + 9 - 9, 13, 13);
+                var head = st.tape != null ? tape : Color.FromArgb(0xE0, 0x4E, 0x54);
+                using (var red = new SolidBrush(Color.FromArgb(alpha, head))) g.FillEllipse(red, cx - 6.5f, top - 6.5f, 13, 13);
+                using (var hi = new SolidBrush(Color.FromArgb(alpha * 200 / 255, 255, 255, 255))) g.FillEllipse(hi, cx - 3.6f, top - 3.6f, 3.2f, 2.4f);
+                break;
+            case "none": break;
+            case "masking":
+                Strip(g, cx, top, Math.Min(56, r.Width * 0.32f), 15, tilt, Color.FromArgb(alpha * 220 / 255, tape), 9, alpha);
+                break;
+            case "corners":
+                var w = Math.Min(54, r.Width * 0.3f);
+                Strip(g, r.X + 9, top + 9, w, 15, -42, Color.FromArgb(alpha * 160 / 255, tape), pattern, alpha);
+                Strip(g, r.Right - 9, top + 9, w, 15, 42, Color.FromArgb(alpha * 160 / 255, tape), pattern, alpha);
+                break;
+            default:
+                Strip(g, cx, top, Math.Min(78, r.Width * 0.42f), 17, tilt, Color.FromArgb(alpha * 170 / 255, tape), pattern, alpha);
+                break;
+        }
+    }
+
+    static void Strip(Graphics g, float x, float y, float w, float h, float angle, Color fill, int pattern, int alpha)
+    {
+        var state = g.Save();
+        g.TranslateTransform(x, y);
+        g.RotateTransform(angle);
+        using (var b = new SolidBrush(fill)) g.FillRectangle(b, -w / 2, -h / 2, w, h);
+        g.SetClip(new RectangleF(-w / 2, -h / 2, w, h), System.Drawing.Drawing2D.CombineMode.Intersect);
+        using (var white = new SolidBrush(Color.FromArgb(alpha * 120 / 255, 255, 255, 255)))
+        using (var soft = new SolidBrush(Color.FromArgb(alpha * 80 / 255, 255, 255, 255)))
+        using (var fibre = new SolidBrush(Color.FromArgb(alpha * 18 / 255, 0, 0, 0)))
+        {
+            switch (pattern)
+            {
+                case 0:
+                    for (var px = -w / 2 - h; px < w / 2 + h; px += 9)
+                        g.FillPolygon(white, new[] { new PointF(px, h / 2), new PointF(px + 3.5f, h / 2), new PointF(px + 3.5f + h, -h / 2), new PointF(px + h, -h / 2) });
+                    break;
+                case 1:
+                    for (var py = -h / 2 + 3; py < h / 2; py += 6)
+                        for (var px = -w / 2 + 3; px < w / 2 - 2; px += 9) g.FillEllipse(white, px - 1.6f, py - 1.6f, 3.2f, 3.2f);
+                    break;
+                case 2:
+                    for (var px = -w / 2; px < w / 2; px += 7) g.FillRectangle(soft, px, -h / 2, 3.5f, h);
+                    for (var py = -h / 2; py < h / 2; py += 7) g.FillRectangle(soft, -w / 2, py, w, 3.5f);
+                    break;
+                case 9:
+                    for (var py = -h / 2 + 2.5f; py < h / 2; py += 3.2f) g.FillRectangle(fibre, -w / 2 + 4, py, w * 0.7f, 0.6f);
+                    break;
+            }
+        }
+        g.Restore(state);
     }
 
     /// Our own small drawings (no emoji): a white edge, then the colour.

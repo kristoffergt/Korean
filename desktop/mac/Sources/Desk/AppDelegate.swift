@@ -78,6 +78,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let self else { return }
             EntryPanel.show(date: date, entry: entry, at: p, calendar: self.calendar) { [weak self] in self?.openSite() }
         }
+        // Sticky notes behind the icons: a double-click on one (not on an icon) brings it forward.
+        notes.iconAt = { [weak self] p in
+            guard let self else { return false }
+            let pp = self.calendar.pagePoint(p)
+            return self.files.iconRects.contains { $0.contains(pp) }
+        }
         calendar.start()
         widgets.start()
         updates.start()
@@ -108,6 +114,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let dir = Prefs.d.string(forKey: "snapshotDir") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in self?.snapshot(to: dir) }
             // The notes once more with their controls showing, as under the pointer.
+            // -snapshotPeek YES: notes behind the icons brought forward first, as a double-click on one does.
+            if Prefs.d.bool(forKey: "snapshotPeek") { DispatchQueue.main.asyncAfter(deadline: .now() + 13) { [weak self] in self?.notes.peekAll() } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in self?.snapshotNotes(to: dir, hover: true) }
             // -snapshotHide YES: the menu, the icon and a widget's ✕, then
             // Hide everything and Show everything, each drawn and counted.
@@ -387,6 +395,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         if hover { for w in wins { w.forceControls = false } }
+        if hover { wins.first?.drawFoldOutsForTest(to: dir) }
+        // -snapshotClose YES: ✕ pressed on the last note by a sent click; the result in desk-note-close.json.
+        if hover && Prefs.d.bool(forKey: "snapshotClose"), let w = wins.last {
+            w.clickCloseForTest()
+            // The button acts once its release has come through the event queue.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self else { return }
+                let hidden = self.notes.notes[w.noteId]?.frames[Prefs.deviceId]?.hidden == true
+                let kept = self.notes.notes[w.noteId] != nil
+                try? JSONSerialization.data(withJSONObject: ["windowGone": !w.isVisible, "savedHidden": hidden, "noteKept": kept])
+                    .write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-note-close.json"))
+            }
+        }
     }
 
     /// Testing (-snapshotHide YES): the menu and the menu bar icon drawn
@@ -570,6 +591,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         _ = item(L("Show sticky notes"), #selector(toggleNotes), icon: ["note.text"], on: Prefs.notesOn, key: "n", shows: true)
         _ = item(L("New sticky note"), #selector(newNote), icon: ["plus.square", "plus"])
         if Prefs.notesShown && notes.anyBehind { _ = item(L("Bring notes to front"), #selector(bringNotesFront), icon: ["square.stack", "square.on.square"]) }
+        if let list = notes.menuItem() { list.image = Self.menuIcon(["list.bullet.rectangle", "list.bullet"]); menu.addItem(list) }
         let w = widgets.menuItem()
         w.image = Self.menuIcon(["square.grid.2x2"])
         menu.addItem(w)

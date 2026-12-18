@@ -10,29 +10,49 @@ struct NoteFrame: Codable, Equatable {
 }
 
 /// A note's look, the sticky_notes.style column: paper plain|lined|grid,
-/// font rounded|hand|serif|mono, size s|m|l, see (see-through), min (folded
-/// to its strip). A missing key is the default. Synced like the colour.
+/// font rounded|hand|serif|mono, size s|m|l, clear (how see-through, 0 to
+/// maxClear; older notes have see: true = 0.15, which is still written next
+/// to clear for older copies of Desk), min (folded to its strip), look,
+/// holder, tape (the tape's colour as #rrggbb; none = matched to the paper)
+/// and sticker. A missing key is the default. Synced like the colour.
 struct NoteStyle: Codable, Equatable {
     var paper: String?
     var font: String?
     var size: String?
     var see: Bool?
+    var clear: Double?
     var min: Bool?
     /// "paper" = the Handmade look (tilted, grain, a holder, a sticker); nil = Clean.
     var look: String?
-    /// Handmade only: "tape" (the default), "pin" or "none".
+    /// Handmade only: "tape" (the default washi, its pattern from the note's
+    /// id), "stripes", "dots", "check", "plain", "masking", "corners", "pin"
+    /// or "none".
     var holder: String?
+    /// Handmade tape's colour (#rrggbb); nil = the one that suits the paper.
+    var tape: String?
     /// Handmade only: "heart", "star", "flower", "smile"; nil = none.
     var sticker: String?
+    /// Files dropped on the note.
+    var files: [NoteFile]?
 
     var handmade: Bool { look == "paper" }
-    var holderKind: String { holder == "pin" || holder == "none" ? holder! : "tape" }
+    static let holderKinds = ["tape", "stripes", "dots", "check", "plain", "masking", "corners", "pin", "none"]
+    var holderKind: String { Self.holderKinds.contains(holder ?? "") ? holder! : "tape" }
+    var isTape: Bool { !["pin", "none"].contains(holderKind) }
     var stickerKind: String? { ["heart", "star", "flower", "smile"].contains(sticker ?? "") ? sticker : nil }
     var paperKind: String { paper == "lined" || paper == "grid" ? paper! : "plain" }
     /// A Handmade note writes by hand unless another font was picked.
     var fontKind: String { ["rounded", "hand", "serif", "mono"].contains(font ?? "") ? font! : (handmade ? "hand" : "rounded") }
     var sizeKind: String { size == "s" || size == "l" ? size! : "m" }
-    var seeThrough: Bool { see == true }
+    /// The most see-through a note goes: its paper at 25%.
+    static let maxClear = 0.75
+    /// How see-through, 0 (solid) to maxClear.
+    var clearness: Double { clear.map { Swift.min(Swift.max($0, 0), Self.maxClear) } ?? (see == true ? 0.15 : 0) }
+    mutating func setClear(_ v: Double) {
+        let c = (Swift.min(Swift.max(v, 0), Self.maxClear) * 100).rounded() / 100
+        clear = c > 0 ? c : nil
+        see = c > 0 ? true : nil
+    }
     var folded: Bool { min == true }
 
     var dict: [String: Any] {
@@ -41,10 +61,13 @@ struct NoteStyle: Codable, Equatable {
         if let font { d["font"] = font }
         if let size { d["size"] = size }
         if let see { d["see"] = see }
+        if let clear { d["clear"] = clear }
         if let min { d["min"] = min }
         if let look { d["look"] = look }
         if let holder { d["holder"] = holder }
+        if let tape { d["tape"] = tape }
         if let sticker { d["sticker"] = sticker }
+        if let files, !files.isEmpty { d["files"] = files.map(\.dict) }
         return d
     }
     init() {}
@@ -53,10 +76,48 @@ struct NoteStyle: Codable, Equatable {
         font = d?["font"] as? String
         size = d?["size"] as? String
         see = d?["see"] as? Bool
+        clear = (d?["clear"] as? NSNumber)?.doubleValue
         min = d?["min"] as? Bool
         look = d?["look"] as? String
         holder = d?["holder"] as? String
+        tape = (d?["tape"] as? String).flatMap { NoteColor.cleanHex($0) }
         sticker = d?["sticker"] as? String
+        let f = (d?["files"] as? [Any])?.compactMap { NoteFile($0) } ?? []
+        files = f.isEmpty ? nil : f
+    }
+}
+
+/// A file dropped on a note, kept where it is: its name, its path and a
+/// bookmark (so it still opens after a move or rename) on the computer it
+/// was dropped on (d = that computer's Prefs.deviceId). Elsewhere only the
+/// name shows. Stored in the note's style as files: [{n, p, b, d}].
+struct NoteFile: Codable, Equatable {
+    var n: String
+    var p: String?
+    var b: String?
+    var d: String?
+    var dict: [String: Any] {
+        var x: [String: Any] = ["n": n]
+        if let p { x["p"] = p }
+        if let b { x["b"] = b }
+        if let d { x["d"] = d }
+        return x
+    }
+    init(n: String, p: String?, b: String?, d: String?) { self.n = n; self.p = p; self.b = b; self.d = d }
+    init?(_ x: Any) {
+        guard let x = x as? [String: Any], let n = x["n"] as? String, !n.isEmpty else { return nil }
+        self.n = n; p = x["p"] as? String; b = x["b"] as? String; d = x["d"] as? String
+    }
+    /// Where the file is now, when it was dropped on this Mac and is still there.
+    var url: URL? {
+        guard d == Prefs.deviceId else { return nil }
+        if let b, let data = Data(base64Encoded: b) {
+            var stale = false
+            if let u = try? URL(resolvingBookmarkData: data, options: [.withoutUI], relativeTo: nil, bookmarkDataIsStale: &stale),
+               FileManager.default.fileExists(atPath: u.path) { return u }
+        }
+        if let p, FileManager.default.fileExists(atPath: p) { return URL(fileURLWithPath: p) }
+        return nil
     }
 }
 
@@ -106,6 +167,28 @@ enum NoteColor {
     }
     /// The ink on every paper: dark and warm.
     static let ink = NSColor(srgbRed: 0.17, green: 0.15, blue: 0.10, alpha: 1)
+    /// The ink on a dark paper (one picked from the colour wheel): warm white.
+    static let lightInk = NSColor(srgbRed: 1, green: 0.97, blue: 0.92, alpha: 1)
+    /// Dark or light ink, whichever reads better on the paper (the same rule
+    /// on Windows and the site: relative luminance under 0.36 = light ink).
+    static func ink(on hex: String) -> NSColor { luminance(color(hex)) < 0.36 ? lightInk : ink }
+    static func luminance(_ c: NSColor) -> CGFloat {
+        let s = c.usingColorSpace(.sRGB) ?? c
+        func lin(_ v: CGFloat) -> CGFloat { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(s.redComponent) + 0.7152 * lin(s.greenComponent) + 0.0722 * lin(s.blueComponent)
+    }
+    /// "#RRGGBB" of a colour (the colour wheel's pick).
+    static func hex(_ c: NSColor) -> String {
+        let s = c.usingColorSpace(.sRGB) ?? c
+        func h(_ v: CGFloat) -> String { String(format: "%02X", Int((Swift.min(Swift.max(v, 0), 1) * 255).rounded())) }
+        return "#" + h(s.redComponent) + h(s.greenComponent) + h(s.blueComponent)
+    }
+    /// A stored hex as "#RRGGBB", or nil when it is not one.
+    static func cleanHex(_ v: String) -> String? {
+        var s = v.trimmingCharacters(in: .whitespaces).uppercased()
+        if s.hasPrefix("#") { s.removeFirst() }
+        return s.count == 6 && UInt32(s, radix: 16) != nil ? "#" + s : nil
+    }
 }
 
 /// The notes on this Mac and their windows. Kept on the Mac (so they show
@@ -125,6 +208,94 @@ final class NotesStore {
     init(calendar: CalendarController) {
         self.calendar = calendar
         loadLocal()
+        NotesStore.current = self
+        watchBehind()
+    }
+
+    static weak var current: NotesStore?
+    /// Whether a Finder icon is at a screen point (set by the app from the
+    /// icons Snap files reads; without it every point counts as free).
+    var iconAt: ((NSPoint) -> Bool)?
+    private var clickMonitor: Any?
+
+    // MARK: notes behind the icons
+
+    /// A note behind the icons that is showing at a screen point.
+    func behindNote(at p: NSPoint) -> NoteWindow? {
+        windows.values.first { $0.isVisible && behind($0.noteId) && !$0.peeking && $0.paperFrame.contains(p) }
+    }
+
+    /// A double-click on a note behind the icons (on its paper, not on an
+    /// icon, and nothing opened by it) brings that note to the front until
+    /// the next click elsewhere (his 18 Dec: "if you put it behind icons,
+    /// you literally cant access it anymore"). Heard the same way as the
+    /// calendar's double-clicks: a global monitor, no permission needed.
+    private func watchBehind() {
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in
+            guard e.clickCount == 2 else { return }
+            let p = NSEvent.mouseLocation
+            MainActor.assumeIsolated {
+                guard let self, let w = self.behindNote(at: p) else { return }
+                if self.iconAt?(p) == true { Log.write("note: double-click on an icon over a note behind the icons, left to Finder"); return }
+                if let c = DoubleClickWatcher.coveringWindow(at: p) { Log.write("note: double-click under \(c), not on the note"); return }
+                let before = DoubleClickWatcher.finderWindowCount()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    guard DoubleClickWatcher.finderInFront(), DoubleClickWatcher.finderWindowCount() == before else {
+                        Log.write("note: double-click opened something, the note stays behind"); return
+                    }
+                    Log.write("note: brought a note from behind the icons to the front")
+                    w.peek()
+                }
+            }
+        }
+    }
+
+    /// ✕: the note goes away on this Mac, with Undo; its name in Desk's menu brings it back.
+    func close(_ id: String) {
+        guard notes[id] != nil else { return }
+        windows[id]?.orderOut(nil)
+        edited(id, hidden: true)
+        Toast.show(L("Note closed"), action: L("Undo")) { [weak self] in self?.bringForward(id) }
+    }
+
+    /// One note to the front, ready to type in (a hidden one shows again; a
+    /// note behind the icons comes forward until the next click elsewhere).
+    func bringForward(_ id: String) {
+        guard notes[id] != nil else { return }
+        if notes[id]?.frames[device]?.hidden == true { edited(id, hidden: false) }
+        window(for: id).peek()
+    }
+
+    /// Desk's menu: "Sticky notes" with every note by its first line, its
+    /// colour beside it, ticked while it is open on this Mac. Each has Open
+    /// (or Close) and Delete note (at once, with Undo). Closing keeps the
+    /// note (his 18 Dec: "When you close a note, it should still save and
+    /// there should just be a place where you can delete your notes").
+    func menuItem(target: AnyObject? = nil) -> NSMenuItem? {
+        guard !notes.isEmpty else { return nil }
+        let m = NSMenu()
+        for n in notes.values.sorted(by: { $0.updatedAt > $1.updatedAt }) {
+            let first = n.body.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+            let i = NSMenuItem(title: String((first ?? L("Empty note")).prefix(40)), action: nil, keyEquivalent: "")
+            let open = windows[n.id]?.isVisible == true
+            i.state = open ? .on : .off
+            let sub = NSMenu()
+            let o = NSMenuItem(title: open ? L("Close") : L("Open"), action: open ? #selector(NoteMenuTarget.close(_:)) : #selector(NoteMenuTarget.pick(_:)), keyEquivalent: "")
+            let d = NSMenuItem(title: L("Delete note"), action: #selector(NoteMenuTarget.delete(_:)), keyEquivalent: "")
+            for x in [o, d] { x.target = NoteMenuTarget.shared; x.representedObject = n.id; sub.addItem(x) }
+            i.submenu = sub
+            i.image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in
+                NoteColor.color(n.color).setFill()
+                NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 2, yRadius: 2).fill()
+                NSColor.black.withAlphaComponent(0.2).setStroke()
+                NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 2, yRadius: 2).stroke()
+                return true
+            }
+            m.addItem(i)
+        }
+        let item = NSMenuItem(title: L("Sticky notes"), action: nil, keyEquivalent: "")
+        item.submenu = m
+        return item
     }
 
     // MARK: local copy
@@ -370,9 +541,11 @@ final class NotesStore {
     // MARK: looks and places
 
     /// The look a new note starts with on this Mac ("Use as default for new notes").
+    /// With none chosen, a new note starts Handmade (his ask, 18 Dec).
     static var defaultLook: (color: String, style: NoteStyle) {
         let d = Prefs.d.dictionary(forKey: "noteDefaultLook")
         var st = NoteStyle(d?["style"] as? [String: Any])
+        if d == nil { st.look = "paper" }
         st.min = nil
         return (d?["color"] as? String ?? NoteColor.all[0].hex, st)
     }
@@ -395,6 +568,9 @@ final class NotesStore {
         }
     }
 
+    /// Testing: brings every note behind the icons forward as a double-click on it would.
+    func peekAll() { for (id, w) in windows where behind(id) { w.peek() } }
+
     /// Testing: every note window, for the snapshot.
     var allWindows: [NoteWindow] { Array(windows.values) }
 
@@ -402,6 +578,24 @@ final class NotesStore {
         windows[id]?.orderOut(nil)
         windows[id] = nil
         notes[id] = nil
+    }
+}
+
+/// The target of the notes listed in Desk's menu.
+@MainActor
+final class NoteMenuTarget: NSObject {
+    static let shared = NoteMenuTarget()
+    @objc func pick(_ i: NSMenuItem) {
+        guard let id = i.representedObject as? String else { return }
+        NotesStore.current?.bringForward(id)
+    }
+    @objc func close(_ i: NSMenuItem) {
+        guard let id = i.representedObject as? String else { return }
+        NotesStore.current?.close(id)
+    }
+    @objc func delete(_ i: NSMenuItem) {
+        guard let id = i.representedObject as? String else { return }
+        NotesStore.current?.delete(id)
     }
 }
 
@@ -415,7 +609,9 @@ final class NotesStore {
 @MainActor
 final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     private let id: String
+    var noteId: String { id }
     private weak var store: NotesStore?
+    private let filesBox = NSStackView()
     private let text = NoteTextView()
     private let scroll = NSScrollView()
     private let paper = NotePaperView()
@@ -426,11 +622,20 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     private let titleLabel = NSTextField(labelWithString: "")
     private let grip = NoteGripView()
     private var fold: NoteBarButton!
-    private var dots: [NoteDotButton] = []
+    private var colorButton: NoteSwatchButton!
+    private var lookButton: NoteLookButton!
+    private var holderButton: NoteHolderButton!
+    private var barButtons: [NoteBarButton] = []
+    /// What the colour wheel is picking for while it is open.
+    private var wheelFor: String?
     private var showWeb: Bool
     private var colorHex: String
     private var style: NoteStyle
     private var behindIcons = false
+    /// A note behind the icons brought to the front for a while (a
+    /// double-click on it, or its name in Desk's menu): it goes back when
+    /// another window is clicked.
+    private(set) var peeking = false
     private var applying = false
     private var hovering = false
     /// The height to come back to when unfolded (the saved frame keeps it).
@@ -503,11 +708,15 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         text.delegate = self
         scroll.documentView = text
 
-        // The strip's controls: ✕ and the fold at the left, the colours and More at the right.
+        // The strip's controls: ✕ and the fold at the left; at the right the
+        // most used ones, each showing what it is now (his ask, 18 Dec: "all,
+        // most important menu buttons, are right there"): the colour, the
+        // Handmade switch, the holder (Handmade only), then More.
         controls.translatesAutoresizingMaskIntoConstraints = false
         let close = NoteBarButton(symbol: "xmark", size: 9, label: L("Close"), target: self, action: #selector(closeNote))
         fold = NoteBarButton(symbol: "chevron.up", size: 9, label: L("Fold"), target: self, action: #selector(toggleFold))
         let more = NoteBarButton(symbol: "ellipsis", size: 11, label: L("More"), target: self, action: #selector(showMenu(_:)))
+        barButtons = [close, fold, more]
         let left = NSStackView(views: [close, fold])
         left.orientation = .horizontal
         left.spacing = 1
@@ -516,16 +725,18 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         right.orientation = .horizontal
         right.spacing = 4
         right.translatesAutoresizingMaskIntoConstraints = false
-        for (i, c) in NoteColor.all.enumerated() {
-            let b = NoteDotButton(color: NoteColor.color(c.hex), target: self, action: #selector(pickColor(_:)))
-            b.tag = i
-            b.toolTip = L(c.name)
-            b.setAccessibilityLabel(L(c.name))
-            right.addArrangedSubview(b)
-            dots.append(b)
-        }
-        right.setCustomSpacing(6, after: dots.last!)
-        right.addArrangedSubview(more)
+        colorButton = NoteSwatchButton(target: self, action: #selector(showColors(_:)))
+        colorButton.toolTip = L("Colour")
+        colorButton.setAccessibilityLabel(L("Colour"))
+        lookButton = NoteLookButton(target: self, action: #selector(toggleLook))
+        lookButton.toolTip = L("Handmade")
+        lookButton.setAccessibilityLabel(L("Handmade"))
+        holderButton = NoteHolderButton(target: self, action: #selector(showHolders(_:)))
+        holderButton.toolTip = L("Holder")
+        holderButton.setAccessibilityLabel(L("Holder"))
+        holderButton.seed = NoteLook.seed(note.id)
+        for v in [colorButton!, lookButton!, holderButton!, more] as [NSView] { right.addArrangedSubview(v) }
+        right.setCustomSpacing(6, after: holderButton)
         controls.addSubview(left)
         controls.addSubview(right)
 
@@ -540,7 +751,15 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         paper.translatesAutoresizingMaskIntoConstraints = false
         grip.translatesAutoresizingMaskIntoConstraints = false
         grip.window2 = self
+        filesBox.orientation = .vertical
+        filesBox.alignment = .leading
+        filesBox.spacing = 1
+        filesBox.translatesAutoresizingMaskIntoConstraints = false
+        filesBox.setHuggingPriority(.required, for: .vertical)
+        text.onFiles = { [weak self] urls in self?.addFiles(urls) }
+        paper.onFiles = { [weak self] urls in self?.addFiles(urls) }
         paper.addSubview(scroll)
+        paper.addSubview(filesBox)
         paper.addSubview(strip)
         paper.addSubview(titleLabel)
         paper.addSubview(controls)
@@ -567,7 +786,10 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             scroll.topAnchor.constraint(equalTo: paper.topAnchor, constant: Self.strip + 2),
             scroll.leadingAnchor.constraint(equalTo: paper.leadingAnchor, constant: 5),
             scroll.trailingAnchor.constraint(equalTo: paper.trailingAnchor, constant: -3),
-            scroll.bottomAnchor.constraint(equalTo: paper.bottomAnchor, constant: -8),
+            scroll.bottomAnchor.constraint(equalTo: filesBox.topAnchor, constant: -2),
+            filesBox.leadingAnchor.constraint(equalTo: paper.leadingAnchor, constant: 8),
+            filesBox.trailingAnchor.constraint(equalTo: paper.trailingAnchor, constant: -14),
+            filesBox.bottomAnchor.constraint(equalTo: paper.bottomAnchor, constant: -6),
             grip.trailingAnchor.constraint(equalTo: paper.trailingAnchor),
             grip.bottomAnchor.constraint(equalTo: paper.bottomAnchor),
             grip.widthAnchor.constraint(equalToConstant: 14),
@@ -594,7 +816,9 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         fitText()
     }
 
-    override var canBecomeKey: Bool { !behindIcons }
+    override var canBecomeKey: Bool { !behindIcons || peeking }
+    /// The paper on screen (the window less Handmade's room).
+    var paperFrame: NSRect { noteFrame }
 
     func focusText() { if style.folded { setFolded(false) }; makeFirstResponder(text) }
 
@@ -603,7 +827,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     private func paint() {
         let c = NoteColor.color(colorHex)
         let base = style.handmade ? NoteLook.warm(c) : c
-        paper.paper = style.seeThrough ? base.withAlphaComponent(0.85) : base
+        paper.paper = base.withAlphaComponent(1 - style.clearness)
         paper.handmade = style.handmade
         root.handmade = style.handmade
         root.pad = pad
@@ -616,8 +840,28 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         deco.needsDisplay = true
         // Handmade draws its own lifted-corner shadow.
         hasShadow = !style.handmade
-        let cur = NoteColor.index(of: colorHex)
-        for (i, d) in dots.enumerated() { d.picked = i == cur }
+        // Ink that reads on the paper: dark, or light on a dark pick.
+        let ink = NoteColor.ink(on: colorHex)
+        text.textColor = ink
+        text.insertionPointColor = ink
+        text.lightPaper = ink == NoteColor.ink
+        titleLabel.textColor = ink.withAlphaComponent(0.85)
+        for b in barButtons { b.contentTintColor = ink.withAlphaComponent(0.6) }
+        grip.ink = ink
+        colorButton.fill = c
+        colorButton.ink = ink
+        lookButton.on = style.handmade
+        lookButton.ink = ink
+        holderButton.style = style
+        holderButton.tape = NoteLook.tape(for: style, paper: c)
+        holderButton.ink = ink
+        holderButton.isHidden = !style.handmade
+        if let storage = text.textStorage, storage.length > 0 {
+            storage.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: storage.length))
+        }
+        text.typingAttributes[.foregroundColor] = ink
+        text.needsDisplay = true
+        renderFiles(ink)
         invalidateShadow()
     }
 
@@ -641,9 +885,10 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         para.maximumLineHeight = lh
         text.font = font
         text.defaultParagraphStyle = para
-        text.typingAttributes = [.font: font, .foregroundColor: NoteColor.ink, .paragraphStyle: para]
+        let ink = NoteColor.ink(on: colorHex)
+        text.typingAttributes = [.font: font, .foregroundColor: ink, .paragraphStyle: para]
         if let storage = text.textStorage {
-            storage.setAttributes([.font: font, .foregroundColor: NoteColor.ink, .paragraphStyle: para],
+            storage.setAttributes([.font: font, .foregroundColor: ink, .paragraphStyle: para],
                                   range: NSRange(location: 0, length: storage.length))
         }
         // Text sits a little lower in its line so it rests on the ruling.
@@ -748,6 +993,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     /// (CalendarWindow is desktop + 1), under Finder's icons, no clicks.
     func applyBehind(_ on: Bool) {
         behindIcons = on
+        peeking = false
         if on {
             if isKeyWindow { resignKey() }
             hovering = false
@@ -769,12 +1015,36 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         store?.edited(id, behind: on)
     }
 
+    /// Brings a note that sits behind the icons to the front, ready to type
+    /// in, move or switch out of Behind icons; it goes back when the person
+    /// clicks somewhere else. A note in front just comes forward.
+    func peek() {
+        if behindIcons && !peeking {
+            peeking = true
+            level = .floating
+            ignoresMouseEvents = false
+            collectionBehavior = Self.frontBehaviour
+        }
+        if style.folded { setFolded(false) }
+        NSApp.activate()
+        makeKeyAndOrderFront(nil)
+        makeFirstResponder(text)
+        syncControls(animated: true)
+    }
+
+    private func endPeek() {
+        guard peeking, behindIcons else { return }
+        // The colour wheel is the note's own: picking in it is not leaving.
+        if wheelFor != nil && NSColorPanel.shared.isVisible { return }
+        applyBehind(true)
+    }
+
     // MARK: controls
 
     /// At rest the note is just paper (a folded one shows its first line).
     private func syncControls(animated: Bool) {
         let typing = isKeyWindow && firstResponder === text
-        let on = !behindIcons && (forceControls || hovering || typing)
+        let on = (!behindIcons || peeking) && (forceControls || hovering || typing)
         grip.shown = on && !style.folded && (forceControls || hovering)
         deco.quiet = on
         titleLabel.isHidden = !style.folded
@@ -833,10 +1103,172 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         store?.edited(id, body: text.string)
     }
 
-    @objc private func pickColor(_ sender: NSButton) {
-        colorHex = NoteColor.all[sender.tag].hex
+    // MARK: files
+
+    /// Files dropped on the note become chips (the file stays where it is).
+    private func addFiles(_ urls: [URL]) {
+        var list = style.files ?? []
+        for u in urls where u.isFileURL {
+            if list.contains(where: { $0.p == u.path && $0.d == Prefs.deviceId }) { continue }
+            let bm = try? u.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+            list.append(NoteFile(n: u.lastPathComponent, p: u.path, b: bm?.base64EncodedString(), d: Prefs.deviceId))
+        }
+        setStyle { $0.files = Array(list.suffix(20)) }
+        Log.write("note: files dropped \(urls.count), on the note now \(list.count)")
+    }
+
+    private func renderFiles(_ ink: NSColor) {
+        for v in filesBox.arrangedSubviews { filesBox.removeArrangedSubview(v); v.removeFromSuperview() }
+        for (i, f) in (style.files ?? []).enumerated() {
+            let url = f.url
+            let chip = NoteFileChip(file: f, url: url, ink: ink, onOpen: {
+                if let u = f.url { NSWorkspace.shared.open(u) }
+            }, onRemove: { [weak self] in
+                self?.setStyle { st in
+                    var l = st.files ?? []
+                    if i < l.count { l.remove(at: i) }
+                    st.files = l.isEmpty ? nil : l
+                }
+            })
+            filesBox.addArrangedSubview(chip)
+            chip.widthAnchor.constraint(equalTo: filesBox.widthAnchor).isActive = true
+        }
+    }
+
+    private func setColor(_ hex: String) {
+        colorHex = hex
         paint()
         store?.edited(id, color: colorHex)
+    }
+
+    // MARK: fold-outs (a menu under the button: closes on a pick, Escape or a click outside)
+
+    /// The colour button's fold-out: the papers and the colour wheel.
+    @objc private func showColors(_ sender: NSButton) {
+        let cur = NoteColor.index(of: colorHex)
+        let row = NoteSwatchRow(colors: NoteColor.all.map { (NoteColor.color($0.hex), L($0.name)) }, picked: cur,
+                                wheelPicked: cur == nil) { [weak self] i in
+            guard let self else { return }
+            if let i { self.setColor(NoteColor.all[i].hex) } else { self.openWheel("paper", NoteColor.color(self.colorHex)) }
+        }
+        let m = NSMenu()
+        let item = NSMenuItem()
+        item.view = row
+        m.addItem(item)
+        row.menu2 = m
+        m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// The holder button's fold-out: each holder drawn, then the tape's colours.
+    @objc private func showHolders(_ sender: NSButton) {
+        let m = NSMenu()
+        let paperColor = NoteColor.color(colorHex)
+        for (k, kind) in NoteStyle.holderKinds.enumerated() {
+            let i = NSMenuItem(title: L(Self.holderWords[kind] ?? kind), action: #selector(pickHolder(_:)), keyEquivalent: "")
+            i.target = self
+            i.tag = k
+            var st = style
+            st.holder = kind
+            i.image = NoteHolderButton.picture(st, tape: NoteLook.tape(for: st, paper: paperColor), paper: NoteLook.warm(paperColor), seed: NoteLook.seed(id))
+            i.state = kind == style.holderKind ? .on : .off
+            m.addItem(i)
+        }
+        if style.isTape {
+            m.addItem(.sectionHeader(title: L("Tape colour")))
+            let cur = style.tape.flatMap { t in NoteLook.tapeChoices.firstIndex { $0.hex == t } }
+            let row = NoteSwatchRow(colors: NoteLook.tapeChoices.map { (NoteColor.color($0.hex), L($0.name)) }, picked: cur,
+                                    wheelPicked: style.tape != nil && cur == nil) { [weak self] i in
+                guard let self else { return }
+                if let i { self.setStyle { $0.tape = NoteLook.tapeChoices[i].hex } }
+                else { self.openWheel("tape", NoteLook.tape(for: self.style, paper: paperColor)) }
+            }
+            let item = NSMenuItem()
+            item.view = row
+            m.addItem(item)
+            row.menu2 = m
+        }
+        m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// Testing: a press and release on ✕ sent through the window's own event
+    /// handling (hit-testing, the button's tracking), as a real click goes.
+    func clickCloseForTest() {
+        forceControls = true
+        contentView?.layoutSubtreeIfNeeded()
+        guard let close = barButtons.first, let cv = contentView else { return }
+        let p = close.convert(NSPoint(x: close.bounds.midX, y: close.bounds.midY), to: nil)
+        func ev(_ t: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: t == .leftMouseDown ? 1 : 0)
+        }
+        let hit = cv.hitTest(cv.superview?.convert(p, from: nil) ?? p)
+        Log.write("note test: ✕ at \(Int(p.x)),\(Int(p.y)) hits \(hit.map { String(describing: type(of: $0)) } ?? "nothing")")
+        guard let down = ev(.leftMouseDown), let up = ev(.leftMouseUp) else { return }
+        NSApp.postEvent(up, atStart: false)
+        sendEvent(down)
+        forceControls = false
+    }
+
+    /// Testing: the colour and holder fold-outs drawn to one picture (desk-note-foldouts.png).
+    func drawFoldOutsForTest(to dir: String) {
+        let paperColor = NoteColor.color(colorHex)
+        let colours = NoteSwatchRow(colors: NoteColor.all.map { (NoteColor.color($0.hex), L($0.name)) }, picked: NoteColor.index(of: colorHex), wheelPicked: false) { _ in }
+        let tapes = NoteSwatchRow(colors: NoteLook.tapeChoices.map { (NoteColor.color($0.hex), L($0.name)) }, picked: nil, wheelPicked: style.tape != nil) { _ in }
+        let rowH: CGFloat = 26
+        let size = NSSize(width: max(colours.frame.width, 220), height: colours.frame.height + tapes.frame.height + CGFloat(NoteStyle.holderKinds.count) * rowH + 30)
+        let img = NSImage(size: size, flipped: false) { b in
+            NSColor.windowBackgroundColor.setFill(); b.fill()
+            var y = b.maxY - colours.frame.height
+            for v in [colours] { if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: rep); rep.draw(in: NSRect(x: 0, y: y, width: v.frame.width, height: v.frame.height)) } }
+            y -= 12
+            for kind in NoteStyle.holderKinds {
+                y -= rowH
+                var st = self.style; st.holder = kind
+                NoteHolderButton.picture(st, tape: NoteLook.tape(for: st, paper: paperColor), paper: NoteLook.warm(paperColor), seed: NoteLook.seed(self.id))
+                    .draw(in: NSRect(x: 12, y: y + 2, width: 46, height: 22))
+                (L(Self.holderWords[kind] ?? kind) as NSString).draw(at: NSPoint(x: 66, y: y + 6), withAttributes: [.font: NSFont.menuFont(ofSize: 13), .foregroundColor: NSColor.labelColor])
+            }
+            y -= tapes.frame.height + 6
+            if let rep = tapes.bitmapImageRepForCachingDisplay(in: tapes.bounds) { tapes.cacheDisplay(in: tapes.bounds, to: rep); rep.draw(in: NSRect(x: 0, y: y, width: tapes.frame.width, height: tapes.frame.height)) }
+            return true
+        }
+        if let t = img.tiffRepresentation, let r = NSBitmapImageRep(data: t), let png = r.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-note-foldouts.png"))
+        }
+    }
+
+    static let holderWords = ["tape": "Washi tape", "stripes": "Stripes", "dots": "Dots", "check": "Checks", "plain": "Plain",
+                              "masking": "Masking tape", "corners": "Corners", "pin": "Pin", "none": "None"]
+
+    @objc private func toggleLook() { setStyle { $0.look = $0.handmade ? nil : "paper" } }
+
+    /// The system colour panel, on its wheel, picking the paper or the tape.
+    private func openWheel(_ what: String, _ current: NSColor) {
+        wheelFor = what
+        let p = NSColorPanel.shared
+        p.mode = .wheel
+        p.showsAlpha = false
+        p.setTarget(nil); p.setAction(nil)
+        p.color = current
+        p.setTarget(self)
+        p.setAction(#selector(wheelChanged(_:)))
+        p.level = .floating
+        NSApp.activate()
+        p.makeKeyAndOrderFront(nil)
+        if let o = wheelClose { NotificationCenter.default.removeObserver(o) }
+        wheelClose = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: p, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.wheelFor = nil
+                if !self.isKeyWindow { self.endPeek() }
+            }
+        }
+    }
+    private var wheelClose: NSObjectProtocol?
+
+    @objc private func wheelChanged(_ sender: NSColorPanel) {
+        let hex = NoteColor.hex(sender.color)
+        if wheelFor == "tape" { setStyle { $0.tape = hex } } else if wheelFor == "paper" { setColor(hex) }
     }
 
     // MARK: More
@@ -859,16 +1291,22 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             i.submenu = s
             m.addItem(i)
         }
-        sub("Look", Self.looks, current: style.handmade ? "paper" : "clean", #selector(pickLook(_:)))
         if style.handmade {
-            sub("Holder", Self.holders, current: style.holderKind, #selector(pickHolder(_:)))
             sub("Sticker", Self.stickers, current: style.stickerKind ?? "none", #selector(pickSticker(_:)))
+            m.addItem(.separator())
         }
-        m.addItem(.separator())
         sub("Paper", Self.papers, current: style.paperKind, #selector(pickPaper(_:)))
         sub("Font", Self.fonts, current: style.fontKind, #selector(pickFont(_:)))
         sub("Text size", Self.sizes, current: style.sizeKind, #selector(pickSize(_:)))
-        add(L("See-through"), #selector(toggleSee), on: style.seeThrough, to: m)
+        // See-through: a slider, solid at the left, quite clear at the right.
+        let see = NSMenuItem()
+        see.view = NoteSliderRow(title: L("See-through"), value: style.clearness / NoteStyle.maxClear) { [weak self] v, done in
+            guard let self else { return }
+            self.style.setClear(v * NoteStyle.maxClear)
+            self.paint()
+            if done { self.store?.edited(self.id, style: self.style) }
+        }
+        m.addItem(see)
         add(L("Behind icons"), #selector(toggleBehind), on: behindIcons, to: m)
         m.addItem(.separator())
         add(L("Use as default for new notes"), #selector(useAsDefault), to: m)
@@ -878,8 +1316,6 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
-    static let looks = [("clean", "Clean"), ("paper", "Handmade")]
-    static let holders = [("tape", "Washi tape"), ("pin", "Pin"), ("none", "None")]
     static let stickers = [("none", "None"), ("heart", "Heart"), ("star", "Star"), ("flower", "Flower"), ("smile", "Smiley")]
     static let papers = [("plain", "Plain"), ("lined", "Lined"), ("grid", "Grid")]
     static let fonts = [("rounded", "Rounded"), ("hand", "Handwriting"), ("serif", "Serif"), ("mono", "Mono")]
@@ -888,11 +1324,9 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     @objc private func pickPaper(_ i: NSMenuItem) { setStyle { $0.paper = i.tag == 0 ? nil : Self.papers[i.tag].0 } }
     // A picked font is stored as picked: Handmade's own default is Handwriting.
     @objc private func pickFont(_ i: NSMenuItem) { setStyle { $0.font = Self.fonts[i.tag].0 } }
-    @objc private func pickLook(_ i: NSMenuItem) { setStyle { $0.look = i.tag == 1 ? "paper" : nil } }
-    @objc private func pickHolder(_ i: NSMenuItem) { setStyle { $0.holder = i.tag == 0 ? nil : Self.holders[i.tag].0 } }
+    @objc private func pickHolder(_ i: NSMenuItem) { setStyle { $0.holder = i.tag == 0 ? nil : NoteStyle.holderKinds[i.tag] } }
     @objc private func pickSticker(_ i: NSMenuItem) { setStyle { $0.sticker = i.tag == 0 ? nil : Self.stickers[i.tag].0 } }
     @objc private func pickSize(_ i: NSMenuItem) { setStyle { $0.size = i.tag == 1 ? nil : Self.sizes[i.tag].0 } }
-    @objc private func toggleSee() { setStyle { $0.see = $0.seeThrough ? nil : true } }
     @objc private func useAsDefault() { store?.makeDefault(id) }
 
     @objc private func toggleWeb() {
@@ -902,12 +1336,17 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     @objc private func deleteNote() { store?.delete(id) }
 
-    @objc private func closeNote() { performClose(nil) }
+    /// ✕ puts the note away on this Mac (Delete is in More). Called
+    /// directly: performClose on a window with no title bar has no close
+    /// button to press and only beeps, which is why ✕ did nothing (18 Dec).
+    /// The toast's Undo, or the note's name in Desk's menu, brings it back.
+    @objc private func closeNote() {
+        Log.write("note: ✕ pressed")
+        store?.close(id)
+    }
 
-    // Close = hide on this Mac.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        orderOut(nil)
-        store?.edited(id, hidden: true)
+        store?.close(id)
         return false
     }
     func windowDidMove(_ notification: Notification) { store?.edited(id, frame: savedFrame) }
@@ -917,7 +1356,16 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         store?.edited(id, frame: savedFrame)
     }
     func windowDidBecomeKey(_ notification: Notification) { syncControls(animated: true) }
-    func windowDidResignKey(_ notification: Notification) { syncControls(animated: true) }
+    func windowDidResignKey(_ notification: Notification) {
+        syncControls(animated: true)
+        // Clicked away from a note brought forward from behind the icons.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.isKeyWindow else { return }
+                self.endPeek()
+            }
+        }
+    }
     func textDidBeginEditing(_ notification: Notification) { syncControls(animated: true) }
 
     /// The corner grip's drag (a borderless window has no corner of its own).
@@ -934,6 +1382,20 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 final class NoteTextView: NSTextView {
     var lineHeight: CGFloat = 22
     var paperKind = "plain"
+    /// Dark ink on light paper (black ruling); false = white ruling on dark paper.
+    var lightPaper = true
+    /// Files dropped on the text (Finder's icons): the note keeps them as
+    /// chips instead of typing their paths.
+    var onFiles: (([URL]) -> Void)?
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !urls.isEmpty, let onFiles {
+            onFiles(urls)
+            return true
+        }
+        return super.performDragOperation(sender)
+    }
 
     override func drawBackground(in rect: NSRect) {
         guard paperKind != "plain" else { return }
@@ -942,7 +1404,7 @@ final class NoteTextView: NSTextView {
         guard vis.width > 0 else { return }
         NSBezierPath(rect: vis).addClip()
         let top = textContainerInset.height
-        let ink = NSColor.black.withAlphaComponent(paperKind == "lined" ? 0.11 : 0.08)
+        let ink = (lightPaper ? NSColor.black : NSColor.white).withAlphaComponent(paperKind == "lined" ? 0.11 : 0.08)
         ink.setFill()
         // Flipped: y grows downward. A line under every line of text.
         var y = top + lineHeight
@@ -984,6 +1446,18 @@ enum NoteLook {
     /// A slightly warmer paper.
     static func warm(_ c: NSColor) -> NSColor {
         c.blended(withFraction: 0.07, of: NSColor(srgbRed: 0.93, green: 0.82, blue: 0.62, alpha: 1)) ?? c
+    }
+    /// The tape colours offered in the holder's fold-out (names are the papers').
+    static let tapeChoices: [(hex: String, name: String)] = [
+        ("#F59AB5", "Pink"), ("#8FD3C1", "Green"), ("#F6CF5F", "Yellow"),
+        ("#8FB5EE", "Blue"), ("#C3A6EE", "Purple"), ("#B9B2A5", "Grey"),
+    ]
+    /// Masking tape's own colour when none was picked.
+    static let maskingHex = "#E6D8B5"
+    /// The holder's colour: the picked one, else masking's own, else the one that suits the paper.
+    static func tape(for st: NoteStyle, paper: NSColor) -> NSColor {
+        if let t = st.tape { return NoteColor.color(t) }
+        return st.holderKind == "masking" ? NoteColor.color(maskingHex) : tapeColor(paper)
     }
     /// The tape that suits each paper (by the paper's place in NoteColor.all).
     static func tapeColor(_ paper: NSColor) -> NSColor {
@@ -1102,8 +1576,8 @@ final class NoteRootView: NSView {
     }
 }
 
-/// Handmade's holder (washi tape or a push pin) and sticker, drawn over the
-/// paper in its tilt. Takes no clicks.
+/// Handmade's holder (a kind of tape or a push pin) and sticker, drawn over
+/// the paper in its tilt. Takes no clicks.
 @MainActor
 final class NoteDecoView: NSView {
     var style = NoteStyle()
@@ -1129,11 +1603,7 @@ final class NoteDecoView: NSView {
         let cg = NSGraphicsContext.current?.cgContext
         cg?.setAlpha(quiet ? 0.22 : 1)
         cg?.beginTransparencyLayer(auxiliaryInfo: nil)
-        switch style.folded ? "none" : style.holderKind {
-        case "tape": drawTape(r)
-        case "pin": drawPin(NSPoint(x: r.midX, y: r.maxY - 9))
-        default: break
-        }
+        if !style.folded { NoteHolderArt.draw(style, in: r, tape: NoteLook.tape(for: style, paper: paper), seed: seed) }
         cg?.endTransparencyLayer()
         cg?.setAlpha(1)
         if let s = style.stickerKind, !style.folded {
@@ -1148,15 +1618,48 @@ final class NoteDecoView: NSView {
         }
         NSGraphicsContext.restoreGraphicsState()
     }
+}
 
-    /// A strip of translucent patterned tape across the top, a little askew,
-    /// its two ends torn.
-    private func drawTape(_ r: NSRect) {
-        let w = min(78, r.width * 0.42), h: CGFloat = 19
+/// The holders, our own vectors (the same kinds on Windows and the site):
+/// washi tape with its pattern from the note's id, striped, dotted, checked
+/// or plain washi, a short masking strip, two corner pieces, a push pin.
+@MainActor
+enum NoteHolderArt {
+    /// Draws the holder for a paper whose rectangle is `r` (not flipped).
+    static func draw(_ style: NoteStyle, in r: NSRect, tape: NSColor, seed: UInt32) {
+        let angle = NoteLook.tapeTilt(seed)
+        switch style.holderKind {
+        case "pin": drawPin(NSPoint(x: r.midX, y: r.maxY - 9), color: style.tape == nil ? nil : tape)
+        case "none": break
+        case "masking":
+            strip(center: NSPoint(x: r.midX, y: r.maxY - 1), w: min(56, r.width * 0.32), h: 17, angle: angle, color: tape, alpha: 0.86, pattern: 9)
+        case "corners":
+            let w = min(54, r.width * 0.3)
+            strip(center: NSPoint(x: r.minX + 9, y: r.maxY - 9), w: w, h: 16, angle: 42, color: tape, alpha: 0.62, pattern: pattern(style, seed))
+            strip(center: NSPoint(x: r.maxX - 9, y: r.maxY - 9), w: w, h: 16, angle: -42, color: tape, alpha: 0.62, pattern: pattern(style, seed))
+        default:
+            strip(center: NSPoint(x: r.midX, y: r.maxY - 1), w: min(78, r.width * 0.42), h: 19, angle: angle, color: tape, alpha: 0.62, pattern: pattern(style, seed))
+        }
+    }
+
+    /// 0 stripes, 1 dots, 2 checks, -1 none (plain).
+    static func pattern(_ st: NoteStyle, _ seed: UInt32) -> Int {
+        switch st.holderKind {
+        case "stripes": return 0
+        case "dots": return 1
+        case "check": return 2
+        case "plain": return -1
+        default: return NoteLook.tapePattern(seed)
+        }
+    }
+
+    /// A strip of translucent tape, its two ends torn. Pattern 9: masking
+    /// paper (a few faint fibres instead of a print).
+    static func strip(center: NSPoint, w: CGFloat, h: CGFloat, angle: CGFloat, color: NSColor, alpha: CGFloat, pattern: Int) {
         NSGraphicsContext.saveGraphicsState()
         let t = NSAffineTransform()
-        t.translateX(by: r.midX, yBy: r.maxY - 1)
-        t.rotate(byDegrees: NoteLook.tapeTilt(seed))
+        t.translateX(by: center.x, yBy: center.y)
+        t.rotate(byDegrees: angle)
         t.concat()
         let body = NSBezierPath()
         let teeth = 5
@@ -1172,20 +1675,19 @@ final class NoteDecoView: NSView {
             body.line(to: NSPoint(x: -w / 2 - (i % 2 == 0 ? 0 : 1.6), y: y))
         }
         body.close()
-        let tape = NoteLook.tapeColor(paper)
         NSGraphicsContext.saveGraphicsState()
         let sh = NSShadow()
         sh.shadowColor = NSColor.black.withAlphaComponent(0.12)
         sh.shadowBlurRadius = 1.5
         sh.shadowOffset = NSSize(width: 0, height: -0.5)
         sh.set()
-        tape.withAlphaComponent(0.62).setFill()
+        color.withAlphaComponent(alpha).setFill()
         body.fill()
         NSGraphicsContext.restoreGraphicsState()
         NSGraphicsContext.saveGraphicsState()
         body.addClip()
         let ink = NSColor.white.withAlphaComponent(0.55)
-        switch NoteLook.tapePattern(seed) {
+        switch pattern {
         case 0: // diagonal stripes
             ink.setFill()
             var x = -w / 2 - h
@@ -1205,20 +1707,29 @@ final class NoteDecoView: NSView {
                 while x < w / 2 { NSBezierPath(ovalIn: NSRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2)).fill(); x += 9 }
                 y += 6; row += 1
             }
-        default: // gingham
+        case 2: // gingham checks
             NSColor.white.withAlphaComponent(0.32).setFill()
             var x = -w / 2
             while x < w / 2 { NSRect(x: x, y: -h / 2, width: 3.5, height: h).fill(); x += 7 }
             var y = -h / 2
             while y < h / 2 { NSRect(x: -w / 2, y: y, width: w, height: 3.5).fill(); y += 7 }
+        case 9: // masking paper: faint fibres along the strip
+            NSColor.black.withAlphaComponent(0.06).setFill()
+            var y = -h / 2 + 2.5
+            var k = 0
+            while y < h / 2 {
+                NSRect(x: -w / 2 + CGFloat(k % 3) * 4, y: y, width: w * 0.7, height: 0.6).fill()
+                y += 3.2; k += 1
+            }
+        default: break
         }
         NSGraphicsContext.restoreGraphicsState()
         NSGraphicsContext.restoreGraphicsState()
     }
 
     /// A small drawn push pin: a round glossy head with its shadow.
-    private func drawPin(_ c: NSPoint) {
-        let red = NSColor(srgbRed: 0.88, green: 0.30, blue: 0.33, alpha: 1)
+    static func drawPin(_ c: NSPoint, color: NSColor? = nil) {
+        let red = color ?? NSColor(srgbRed: 0.88, green: 0.30, blue: 0.33, alpha: 1)
         NSGraphicsContext.saveGraphicsState()
         let sh = NSShadow()
         sh.shadowColor = NSColor.black.withAlphaComponent(0.35)
@@ -1344,7 +1855,16 @@ final class NotePaperView: NSView {
     var paper: NSColor = NoteColor.color(NoteColor.all[0].hex) { didSet { needsDisplay = true } }
     var handmade = false { didSet { needsDisplay = true } }
     var onHover: ((Bool) -> Void)?
+    var onFiles: (([URL]) -> Void)? { didSet { registerForDraggedTypes([.fileURL]) } }
     private var area: NSTrackingArea?
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { onFiles == nil ? [] : .link }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+              !urls.isEmpty, let onFiles else { return false }
+        onFiles(urls)
+        return true
+    }
 
     override var isOpaque: Bool { false }
     override var mouseDownCanMoveWindow: Bool { true }
@@ -1413,6 +1933,9 @@ extension NotePaperView {
 final class NoteStripView: NSView {
     var onDoubleClick: (() -> Void)?
     override var mouseDownCanMoveWindow: Bool { false }
+    // Desk is never the active app: without this the first click on a
+    // note only made it key and the button never heard it (18 Dec).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 { onDoubleClick?(); return }
         window?.performDrag(with: event)
@@ -1428,41 +1951,353 @@ final class NotePassView: NSView {
     }
 }
 
-/// One colour on the strip: a small round dot, ringed when it is the note's.
+/// A round colour mark: one colour, or (wheel) the hue wheel that opens the
+/// system colour panel. Ringed when it is the one picked.
 @MainActor
-final class NoteDotButton: NSButton {
-    private let dot: NSColor
-    var picked = false { didSet { needsDisplay = true } }
+enum NoteSwatchArt {
+    static func draw(in b: NSRect, fill: NSColor?, picked: Bool, ink: NSColor) {
+        let r = b.insetBy(dx: 2.5, dy: 2.5)
+        let p = NSBezierPath(ovalIn: r)
+        if let fill {
+            fill.setFill()
+            p.fill()
+        } else {
+            // The colour wheel: twelve hue wedges, white toward the middle.
+            let c = NSPoint(x: r.midX, y: r.midY), rad = r.width / 2
+            for i in 0..<12 {
+                let w = NSBezierPath()
+                w.move(to: c)
+                w.appendArc(withCenter: c, radius: rad, startAngle: CGFloat(i) * 30 - 1, endAngle: CGFloat(i + 1) * 30 + 0.5)
+                w.close()
+                NSColor(calibratedHue: CGFloat(i) / 12, saturation: 0.75, brightness: 1, alpha: 1).setFill()
+                w.fill()
+            }
+            let g = NSGradient(colors: [NSColor.white.withAlphaComponent(0.9), NSColor.white.withAlphaComponent(0)])
+            g?.draw(in: p, relativeCenterPosition: .zero)
+        }
+        NSColor.black.withAlphaComponent(0.28).setStroke()
+        p.lineWidth = 0.75
+        p.stroke()
+        if picked {
+            let ring = NSBezierPath(ovalIn: b.insetBy(dx: 0.5, dy: 0.5))
+            ink.withAlphaComponent(0.7).setStroke()
+            ring.lineWidth = 1
+            ring.stroke()
+        }
+    }
+}
 
-    init(color: NSColor, target: AnyObject, action: Selector) {
-        dot = color
-        super.init(frame: NSRect(x: 0, y: 0, width: 13, height: 13))
+/// The colour button on the strip: the note's own colour; it folds out the others.
+@MainActor
+final class NoteSwatchButton: NSButton {
+    var fill: NSColor = .yellow { didSet { needsDisplay = true } }
+    var ink: NSColor = NoteColor.ink { didSet { needsDisplay = true } }
+
+    init(target: AnyObject, action: Selector) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
         self.target = target
         self.action = action
         isBordered = false
         title = ""
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: 13).isActive = true
-        heightAnchor.constraint(equalToConstant: 13).isActive = true
+        widthAnchor.constraint(equalToConstant: 16).isActive = true
+        heightAnchor.constraint(equalToConstant: 16).isActive = true
     }
     required init?(coder: NSCoder) { fatalError() }
     override var mouseDownCanMoveWindow: Bool { false }
-
+    // Desk is never the active app: without this the first click on a
+    // note only made it key and the button never heard it (18 Dec).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds.insetBy(dx: 2, dy: 2)
         let p = NSBezierPath(ovalIn: r)
-        dot.setFill()
+        fill.setFill()
         p.fill()
-        NSColor.black.withAlphaComponent(0.28).setStroke()
-        p.lineWidth = 0.75
+        // On its own paper the colour needs a clear edge to read as a button.
+        ink.withAlphaComponent(0.55).setStroke()
+        p.lineWidth = 1.2
         p.stroke()
-        if picked {
-            let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5))
-            NoteColor.ink.withAlphaComponent(0.7).setStroke()
-            ring.lineWidth = 1
-            ring.stroke()
+    }
+}
+
+/// The Handmade switch: a small sheet of paper, tilted with a strip of tape
+/// across its top when the note is Handmade, square and flat when it is the
+/// standard look. A press switches between the two.
+@MainActor
+final class NoteLookButton: NSButton {
+    var on = false { didSet { needsDisplay = true; setAccessibilityValue(on ? "1" : "0") } }
+    var ink: NSColor = NoteColor.ink { didSet { needsDisplay = true } }
+
+    init(target: AnyObject, action: Selector) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 18, height: 16))
+        self.target = target
+        self.action = action
+        isBordered = false
+        title = ""
+        setAccessibilityRole(.checkBox)
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 18).isActive = true
+        heightAnchor.constraint(equalToConstant: 16).isActive = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var mouseDownCanMoveWindow: Bool { false }
+    // Desk is never the active app: without this the first click on a
+    // note only made it key and the button never heard it (18 Dec).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        NSGraphicsContext.saveGraphicsState()
+        let t = NSAffineTransform()
+        t.translateX(by: bounds.midX, yBy: bounds.midY - 0.5)
+        if on { t.rotate(byDegrees: -9) }
+        t.concat()
+        let sheet = NSBezierPath(roundedRect: NSRect(x: -5, y: -5.5, width: 10, height: 10.5), xRadius: on ? 0.3 : 2, yRadius: on ? 0.3 : 2)
+        sheet.lineWidth = 1.2
+        sheet.lineJoinStyle = .round
+        ink.withAlphaComponent(0.6).setStroke()
+        sheet.stroke()
+        if on {
+            // The tape: a short band over the top edge, a little askew.
+            let tape = NSBezierPath(rect: NSRect(x: -3.2, y: 3.4, width: 6.4, height: 3.2))
+            let tt = NSAffineTransform(); tt.rotate(byDegrees: 14)
+            tape.transform(using: tt as AffineTransform)
+            ink.withAlphaComponent(0.6).setFill()
+            tape.fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
+/// The holder button (Handmade only): a drawing of the note's holder; it
+/// folds out the other holders and the tape's colours.
+@MainActor
+final class NoteHolderButton: NSButton {
+    var style = NoteStyle() { didSet { needsDisplay = true } }
+    var tape: NSColor = .systemPink { didSet { needsDisplay = true } }
+    var ink: NSColor = NoteColor.ink { didSet { needsDisplay = true } }
+    var seed: UInt32 = 0
+
+    init(target: AnyObject, action: Selector) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 22, height: 16))
+        self.target = target
+        self.action = action
+        isBordered = false
+        title = ""
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 22).isActive = true
+        heightAnchor.constraint(equalToConstant: 16).isActive = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var mouseDownCanMoveWindow: Bool { false }
+    // Desk is never the active app: without this the first click on a
+    // note only made it key and the button never heard it (18 Dec).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        if style.holderKind == "none" {
+            // No holder: a small crossed-out circle in the ink.
+            let r = NSRect(x: bounds.midX - 5, y: bounds.midY - 5, width: 10, height: 10)
+            let p = NSBezierPath(ovalIn: r)
+            p.move(to: NSPoint(x: r.minX + 1.5, y: r.minY + 1.5)); p.line(to: NSPoint(x: r.maxX - 1.5, y: r.maxY - 1.5))
+            p.lineWidth = 1.2
+            ink.withAlphaComponent(0.6).setStroke()
+            p.stroke()
+            return
+        }
+        Self.drawSmall(style, tape: tape, seed: seed, in: bounds, paper: nil)
+    }
+
+    /// The holder at a small scale, its paper's top edge across `b`.
+    static func drawSmall(_ st: NoteStyle, tape: NSColor, seed: UInt32, in b: NSRect, paper: NSColor?) {
+        NSGraphicsContext.saveGraphicsState()
+        let k: CGFloat = st.holderKind == "pin" ? 0.75 : 0.36
+        let t = NSAffineTransform()
+        t.translateX(by: b.midX, yBy: b.midY - (st.holderKind == "pin" ? 0 : 3))
+        t.scale(by: k)
+        t.concat()
+        // A paper as wide as the picture whose top edge passes the middle.
+        let w = b.width / k
+        let r = NSRect(x: -w / 2, y: st.holderKind == "pin" ? -60 + 9 : -60 + 6, width: w, height: 60)
+        if let paper {
+            paper.setFill()
+            NSBezierPath(rect: r).fill()
+        }
+        NoteHolderArt.draw(st, in: r, tape: tape, seed: seed)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// A menu picture of one holder on a strip of the note's paper.
+    static func picture(_ st: NoteStyle, tape: NSColor, paper: NSColor, seed: UInt32) -> NSImage {
+        NSImage(size: NSSize(width: 46, height: 22), flipped: false) { b in
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: b.insetBy(dx: 1, dy: 1)).addClip()
+            drawSmall(st, tape: tape, seed: seed, in: b, paper: paper)
+            NSGraphicsContext.restoreGraphicsState()
+            NSColor.black.withAlphaComponent(0.15).setStroke()
+            NSBezierPath(rect: b.insetBy(dx: 1.5, dy: 1.5)).stroke()
+            return true
         }
     }
+}
+
+/// A fold-out's row of colours: each a round mark, the colour wheel last.
+/// A pick closes the fold-out.
+@MainActor
+final class NoteSwatchRow: NSView {
+    weak var menu2: NSMenu?
+    private let colors: [(NSColor, String)]
+    private let picked: Int?
+    private let wheelPicked: Bool
+    private let onPick: (Int?) -> Void
+    private var hot: Int? { didSet { needsDisplay = true } }
+    private static let size: CGFloat = 22, gap: CGFloat = 6, inset: CGFloat = 12
+
+    init(colors: [(NSColor, String)], picked: Int?, wheelPicked: Bool, onPick: @escaping (Int?) -> Void) {
+        self.colors = colors
+        self.picked = picked
+        self.wheelPicked = wheelPicked
+        self.onPick = onPick
+        let n = CGFloat(colors.count + 1)
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.inset * 2 + n * Self.size + (n - 1) * Self.gap, height: Self.size + 12))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        setAccessibilityRole(.group)
+        for (i, c) in colors.enumerated() { addAccessibilityChild(i, c.1) }
+        addAccessibilityChild(colors.count, L("Colour wheel"))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func addAccessibilityChild(_ i: Int, _ label: String) {
+        let e = NSAccessibilityElement.element(withRole: .button, frame: .zero, label: label, parent: self) as? NSAccessibilityElement
+        e?.setAccessibilityFrameInParentSpace(rect(i))
+        if let e { setAccessibilityChildren((accessibilityChildren() ?? []) + [e]) }
+    }
+
+    private func rect(_ i: Int) -> NSRect {
+        NSRect(x: Self.inset + CGFloat(i) * (Self.size + Self.gap), y: 6, width: Self.size, height: Self.size)
+    }
+    private func index(at p: NSPoint) -> Int? { (0...colors.count).first { rect($0).insetBy(dx: -3, dy: -4).contains(p) } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        for i in 0...colors.count {
+            let r = rect(i)
+            if hot == i {
+                NSColor.selectedContentBackgroundColor.withAlphaComponent(0.18).setFill()
+                NSBezierPath(roundedRect: r.insetBy(dx: -3, dy: -3), xRadius: 6, yRadius: 6).fill()
+            }
+            NoteSwatchArt.draw(in: r, fill: i < colors.count ? colors[i].0 : nil,
+                               picked: i < colors.count ? i == picked : wheelPicked, ink: NSColor.labelColor)
+        }
+    }
+    override func mouseMoved(with event: NSEvent) { hot = index(at: convert(event.locationInWindow, from: nil)) }
+    override func mouseExited(with event: NSEvent) { hot = nil }
+    override func mouseUp(with event: NSEvent) {
+        guard let i = index(at: convert(event.locationInWindow, from: nil)) else { return }
+        menu2?.cancelTracking()
+        let pick = onPick
+        DispatchQueue.main.async { pick(i < self.colors.count ? i : nil) }
+    }
+}
+
+/// A fold-out row with a word and a slider (See-through: solid at the left,
+/// quite clear at the right). Changes show at once and save on release.
+@MainActor
+final class NoteSliderRow: NSView {
+    private let slider = NSSlider()
+    private let onChange: (Double, Bool) -> Void
+
+    init(title: String, value: Double, onChange: @escaping (Double, Bool) -> Void) {
+        self.onChange = onChange
+        super.init(frame: NSRect(x: 0, y: 0, width: 230, height: 50))
+        let label = NSTextField(labelWithString: title)
+        label.font = .menuFont(ofSize: 0)
+        label.frame = NSRect(x: 20, y: 28, width: 200, height: 17)
+        slider.minValue = 0
+        slider.maxValue = 1
+        slider.doubleValue = value
+        slider.isContinuous = true
+        slider.controlSize = .small
+        slider.target = self
+        slider.action = #selector(moved(_:))
+        slider.setAccessibilityLabel(title)
+        slider.frame = NSRect(x: 18, y: 6, width: 196, height: 20)
+        addSubview(label)
+        addSubview(slider)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func moved(_ s: NSSlider) {
+        let up = NSApp.currentEvent?.type == .leftMouseUp
+        onChange(s.doubleValue, up)
+    }
+}
+
+/// A file dropped on a note: its icon and name. A click opens it (on the
+/// computer it was dropped on; elsewhere the name shows greyed and does
+/// nothing); ✕ on hover takes it off the note (the file stays where it is).
+@MainActor
+final class NoteFileChip: NSView {
+    private let file: NoteFile
+    private let here: URL?
+    private let onOpen: () -> Void
+    private let onRemove: () -> Void
+    private var x: NoteBarButton!
+    private let name = NSTextField(labelWithString: "")
+    private let icon = NSImageView()
+
+    init(file: NoteFile, url: URL?, ink: NSColor, onOpen: @escaping () -> Void, onRemove: @escaping () -> Void) {
+        self.file = file
+        self.here = url
+        self.onOpen = onOpen
+        self.onRemove = onRemove
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        layer?.cornerRadius = 4
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.image = url.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage(systemSymbolName: "doc", accessibilityDescription: nil)
+        icon.alphaValue = url == nil ? 0.45 : 1
+        name.translatesAutoresizingMaskIntoConstraints = false
+        name.stringValue = file.n
+        name.font = .systemFont(ofSize: 12)
+        name.lineBreakMode = .byTruncatingMiddle
+        name.textColor = ink.withAlphaComponent(url == nil ? 0.45 : 0.9)
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        x = NoteBarButton(symbol: "xmark", size: 8, label: L("Remove"), target: self, action: #selector(remove))
+        x.contentTintColor = ink.withAlphaComponent(0.6)
+        x.isHidden = true
+        toolTip = url == nil ? L("On another computer") : url!.path
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(file.n)
+        addSubview(icon); addSubview(name); addSubview(x)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 20),
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 16), icon.heightAnchor.constraint(equalToConstant: 16),
+            name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5),
+            name.centerYAnchor.constraint(equalTo: centerYAnchor),
+            x.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 2),
+            x.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            x.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var mouseDownCanMoveWindow: Bool { false }
+    // Desk is never the active app: without this the first click on a
+    // note only made it key and the button never heard it (18 Dec).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseEntered(with event: NSEvent) {
+        x.isHidden = false
+        if here != nil { layer?.backgroundColor = NSColor.black.withAlphaComponent(0.07).cgColor }
+    }
+    override func mouseExited(with event: NSEvent) { x.isHidden = true; layer?.backgroundColor = nil }
+    override func mouseUp(with event: NSEvent) {
+        guard here != nil, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        onOpen()
+    }
+    override func resetCursorRects() { if here != nil { addCursorRect(bounds, cursor: .pointingHand) } }
+    override func accessibilityPerformPress() -> Bool { if here != nil { onOpen() }; return here != nil }
+    @objc private func remove() { onRemove() }
 }
 
 /// ✕ and More: a small SF Symbol in the note's ink.
@@ -1485,6 +2320,9 @@ final class NoteBarButton: NSButton {
     }
     required init?(coder: NSCoder) { fatalError() }
     override var mouseDownCanMoveWindow: Bool { false }
+    // Desk is never the active app: without this the first click on a
+    // note only made it key and the button never heard it (18 Dec).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// The bottom-right corner: three short diagonal lines (only while the
@@ -1493,9 +2331,13 @@ final class NoteBarButton: NSButton {
 final class NoteGripView: NSView {
     weak var window2: NoteWindow?
     var shown = false { didSet { if shown != oldValue { needsDisplay = true } } }
+    var ink: NSColor = NoteColor.ink { didSet { needsDisplay = true } }
     private var start: (mouse: NSPoint, frame: NSRect)?
 
     override var mouseDownCanMoveWindow: Bool { false }
+    // Desk is never the active app: without this the first click on a
+    // note only made it key and the button never heard it (18 Dec).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() {
         if #available(macOS 15.0, *) { addCursorRect(bounds, cursor: .frameResize(position: .bottomRight, directions: .all)) }
         else { addCursorRect(bounds, cursor: .crosshair) }
@@ -1510,7 +2352,7 @@ final class NoteGripView: NSView {
         }
         p.lineWidth = 1
         p.lineCapStyle = .round
-        NoteColor.ink.withAlphaComponent(0.3).setStroke()
+        ink.withAlphaComponent(0.3).setStroke()
         p.stroke()
     }
 

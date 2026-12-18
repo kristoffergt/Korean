@@ -50,6 +50,7 @@ final class DoubleClickWatcher {
         guard calendar.window.isVisible else { refuse("the calendar window is not on screen", p); return }
         guard !DesktopCover.isUp else { refuse("Show desktop's cover is up", p); return }
         guard calendar.window.frame.contains(p) else { refuse("outside the calendar (menu bar, Dock or another screen)", p); return }
+        if NotesStore.current?.behindNote(at: p) != nil { refuse("on a sticky note behind the icons (the note comes forward)", p); return }
         let pp = calendar.pagePoint(p)
         // A known icon under the press: that double-click opens the file.
         if icons().contains(where: { $0.contains(pp) }) { refuse("on a desktop icon (Finder opens it)", p); return }

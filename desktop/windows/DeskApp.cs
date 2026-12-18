@@ -209,6 +209,7 @@ internal sealed class DeskApp : ApplicationContext
         Item(L("Show calendar on desktop"), ToggleCalendar, "calendar", Prefs.CalendarOn, "Ctrl+Alt+C", true);
         Item(L("Show sticky notes"), ToggleNotes, "note", Prefs.NotesOn, "Ctrl+Alt+N", true);
         Item(L("New sticky note"), NewNote, "noteAdd");
+        if (notes.MenuItem() is { } list) { list.Image = MenuLook.Icon("note"); menu.Items.Add(list); }
         var w = widgets.MenuItem();
         w.Image = MenuLook.Icon("widgets");
         menu.Items.Add(w);
