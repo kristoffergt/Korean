@@ -839,8 +839,8 @@ internal sealed class NoteForm : Form
 
     void Paint2()
     {
-        // Handmade: a slightly warmer paper and no darker strip.
-        var c = style.Handmade ? Handmade.Warm(NoteColor.Of(colorHex)) : NoteColor.Of(colorHex);
+        // Handmade: no darker strip.
+        var c = NoteColor.Of(colorHex); // the same colour in both looks (his 19 Dec)
         BackColor = c;
         bar.BackColor = style.Handmade ? c : NoteColor.Darker(c, 0.045);
         textHolder.BackColor = c;
@@ -1029,7 +1029,7 @@ internal sealed class NoteForm : Form
     void ShowHolders(Control at)
     {
         var m = new ContextMenuStrip { ImageScalingSize = new Size(46, 22) };
-        var paper = Handmade.Warm(NoteColor.Of(colorHex));
+        var paper = NoteColor.Of(colorHex);
         foreach (var kind in NoteStyle.HolderKinds)
         {
             var k = kind;

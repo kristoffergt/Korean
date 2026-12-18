@@ -275,7 +275,8 @@ final class NotesStore {
 
     /// A note behind the icons that is showing at a screen point.
     func behindNote(at p: NSPoint) -> NoteWindow? {
-        windows.values.first { $0.isVisible && behind($0.noteId) && !$0.peeking && $0.paperFrame.contains(p) }
+        // The window's own state (what is drawn), not only the saved flag.
+        windows.values.first { $0.isVisible && ($0.behindIcons || behind($0.noteId)) && !$0.peeking && $0.paperFrame.contains(p) }
     }
 
     /// A double-click on a note behind the icons (on its paper, not on an
@@ -284,8 +285,10 @@ final class NotesStore {
     /// you literally cant access it anymore"). Heard the same way as the
     /// calendar's double-clicks: a global monitor, no permission needed.
     private func watchBehind() {
+        // One click is enough (his 19 Dec: "still cant do shit about this
+        // note when it's behind icons"): a click on the paper, where no icon
+        // is, brings the note forward.
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in
-            guard e.clickCount == 2 else { return }
             let p = NSEvent.mouseLocation
             MainActor.assumeIsolated {
                 guard let self, let w = self.behindNote(at: p) else { return }
@@ -293,8 +296,8 @@ final class NotesStore {
                 if let c = DoubleClickWatcher.coveringWindow(at: p) { Log.write("note: double-click under \(c), not on the note"); return }
                 let before = DoubleClickWatcher.finderWindowCount()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    guard DoubleClickWatcher.finderInFront(), DoubleClickWatcher.finderWindowCount() == before else {
-                        Log.write("note: double-click opened something, the note stays behind"); return
+                    guard DoubleClickWatcher.finderWindowCount() == before else {
+                        Log.write("note: the click opened something, the note stays behind"); return
                     }
                     Log.write("note: brought a note from behind the icons to the front")
                     w.peek()
@@ -409,7 +412,11 @@ final class NotesStore {
             let sub = NSMenu()
             let o = NSMenuItem(title: open ? L("Close") : L("Open"), action: open ? #selector(NoteMenuTarget.close(_:)) : #selector(NoteMenuTarget.pick(_:)), keyEquivalent: "")
             let d = NSMenuItem(title: L("Delete note"), action: #selector(NoteMenuTarget.delete(_:)), keyEquivalent: "")
-            for x in [o, d] { x.target = NoteMenuTarget.shared; x.representedObject = n.id; sub.addItem(x) }
+            var items = [o, d]
+            if open && (n.frames[device]?.behind == true || windows[n.id]?.behindIcons == true) {
+                items.insert(NSMenuItem(title: L("In front of the icons"), action: #selector(NoteMenuTarget.front(_:)), keyEquivalent: ""), at: 0)
+            }
+            for x in items { x.target = NoteMenuTarget.shared; x.representedObject = n.id; sub.addItem(x) }
             i.submenu = sub
             i.image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in
                 NoteColor.color(n.color).setFill()
@@ -713,6 +720,13 @@ final class NotesStore {
         }
     }
 
+    /// One note out from behind the icons for good, ready to type in.
+    func toFront(_ id: String) {
+        edited(id, behind: false)
+        windows[id]?.applyBehind(false)
+        windows[id]?.peek()
+    }
+
     /// Testing: brings every note behind the icons forward as a double-click on it would.
     func peekAll() { for (id, w) in windows where behind(id) { w.peek() } }
 
@@ -742,6 +756,10 @@ final class NoteMenuTarget: NSObject {
     @objc func pick(_ i: NSMenuItem) {
         guard let id = i.representedObject as? String else { return }
         NotesStore.current?.bringForward(id)
+    }
+    @objc func front(_ i: NSMenuItem) {
+        guard let id = i.representedObject as? String else { return }
+        NotesStore.current?.toFront(id)
     }
     @objc func close(_ i: NSMenuItem) {
         guard let id = i.representedObject as? String else { return }
@@ -790,7 +808,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     private var showWeb: Bool
     private var colorHex: String
     private var style: NoteStyle
-    private var behindIcons = false
+    private(set) var behindIcons = false
     /// A note behind the icons brought to the front for a while (a
     /// double-click on it, or its name in Desk's menu): it goes back when
     /// another window is clicked.
@@ -1000,7 +1018,9 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     private func paint() {
         let c = NoteColor.color(colorHex)
-        let base = style.handmade ? NoteLook.warm(c) : c
+        // The same colour in both looks (his 19 Dec: "dont change the color of
+        // the note when i switch between the two note forms").
+        let base = c
         paper.paper = base.withAlphaComponent(1 - style.clearness)
         paper.handmade = style.handmade
         root.handmade = style.handmade
@@ -1396,7 +1416,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             i.tag = k
             var st = style
             st.holder = kind
-            i.image = NoteHolderButton.picture(st, tape: NoteLook.tape(for: st, paper: paperColor), paper: NoteLook.warm(paperColor), seed: NoteLook.seed(id))
+            i.image = NoteHolderButton.picture(st, tape: NoteLook.tape(for: st, paper: paperColor), paper: paperColor, seed: NoteLook.seed(id))
             i.state = kind == style.holderKind ? .on : .off
             m.addItem(i)
         }
@@ -1565,7 +1585,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             for kind in NoteStyle.holderKinds {
                 y -= rowH
                 var st = self.style; st.holder = kind
-                NoteHolderButton.picture(st, tape: NoteLook.tape(for: st, paper: paperColor), paper: NoteLook.warm(paperColor), seed: NoteLook.seed(self.id))
+                NoteHolderButton.picture(st, tape: NoteLook.tape(for: st, paper: paperColor), paper: paperColor, seed: NoteLook.seed(self.id))
                     .draw(in: NSRect(x: 12, y: y + 2, width: 46, height: 22))
                 (L(Self.holderWords[kind] ?? kind) as NSString).draw(at: NSPoint(x: 66, y: y + 6), withAttributes: [.font: NSFont.menuFont(ofSize: 13), .foregroundColor: NSColor.labelColor])
             }
