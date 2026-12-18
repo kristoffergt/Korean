@@ -89,6 +89,10 @@ self.addEventListener('fetch', (e) => {
   // never kept: Google's terms forbid storing its content, and it changes
   // under the same addresses. Google Fonts stays cached as before.
   if (isGoogleMaps(url)) return;
+  // A video (the showcase's Desk film) asks for byte ranges, and Safari plays
+  // only from a 206 answer. A cached whole file would break that, and the
+  // Cache API refuses to keep a partial answer, so media goes past untouched.
+  if (req.headers.has('range') || req.destination === 'video' || req.destination === 'audio') return;
 
   // Navigations (the HTML document itself). This file is 2.3 MB, 640 KB of it
   // over the wire, so network-first meant every single open -- including an
