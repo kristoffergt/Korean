@@ -7,16 +7,12 @@ import AppKit
 /// opening Desk should make you look at the desktop, and hiding the apps one
 /// by one was jarring (they blinked away in turn, Finder came to the front
 /// with its windows, and all of it snapped back at once).
-/// Show Desktop is a toggle with no state to read, so Desk notes where the
-/// other apps' windows were; when the last holder lets go it sends the
-/// toggle again only while those windows are still pushed aside (a click on
-/// a window or the desktop may already have brought them back). Seen on his
-/// Mac 18 Dec: windows moved aside, a Desk panel opened on top without
-/// ending it, the second toggle put every window back where it was.
+/// Show Desktop is a toggle with no state to read; Desk judges it from
+/// where the other apps' windows are. Seen on his Mac 18 Dec: windows moved
+/// aside, a Desk panel opened on top without ending it.
 @MainActor
 enum DesktopReveal {
     private static var holders = 0
-    private static var before: [Int: CGRect] = [:]
 
     private typealias Send = @convention(c) (CFString, UnsafeMutableRawPointer?) -> Void
     private static let send: Send? = {
@@ -55,23 +51,44 @@ enum DesktopReveal {
         Log.write("show desktop (\(why))")
     }
 
+    /// Opening Desk or its settings shows the desktop and leaves it shown
+    /// (his ask, 18 Dec: settings showed the desktop only after Save, and
+    /// "even after save, it shouldnt go out of that desktop view. They can
+    /// click themselves out of it after"). The toggle waits until Desk's own
+    /// window is up (sent before it, the window's activation ended it at
+    /// once), and is not sent while the windows are already aside (a second
+    /// toggle would bring them back). Nothing is sent when a holder lets go.
     static func begin(_ why: String) {
         holders += 1
-        guard holders == 1 else { return }
-        before = frames()
-        guard !before.isEmpty, send != nil else { Log.write("desktop: \(why), nothing to move aside"); return }
-        toggle()
-        Log.write("desktop: \(why) moved \(before.count) windows aside")
+        guard send != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            MainActor.assumeIsolated {
+                let ws = frames()
+                guard !ws.isEmpty else { Log.write("desktop: \(why), nothing to move aside"); return }
+                let aside = ws.values.filter { onScreenShare($0) < 0.3 }.count
+                if aside * 2 >= ws.count { Log.write("desktop: \(why), already shown"); return }
+                toggle()
+                Log.write("desktop: \(why) moved \(ws.count) windows aside")
+            }
+        }
     }
 
     static func end(_ why: String) {
-        guard holders > 0 else { return }
-        holders -= 1
-        guard holders == 0, !before.isEmpty else { return }
-        let now = frames()
-        let aside = before.filter { n, r in now[n].map { $0.origin != r.origin } ?? false }.count
-        if aside > 0 { toggle() }
-        Log.write("desktop: \(why), \(aside > 0 ? "windows brought back" : "windows were already back")")
-        before = [:]
+        if holders > 0 { holders -= 1 }
+    }
+
+    /// How much of a window (screen points, top-left origin) is on a display.
+    private static func onScreenShare(_ r: CGRect) -> CGFloat {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 8)
+        var n: UInt32 = 0
+        CGGetActiveDisplayList(8, &ids, &n)
+        let area = r.width * r.height
+        guard area > 0 else { return 0 }
+        var seen: CGFloat = 0
+        for d in ids.prefix(Int(n)) {
+            let x = r.intersection(CGDisplayBounds(d))
+            if !x.isNull { seen += x.width * x.height }
+        }
+        return min(1, seen / area)
     }
 }
