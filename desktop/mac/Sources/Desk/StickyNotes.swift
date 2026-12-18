@@ -621,6 +621,11 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     private let controls = NotePassView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let grip = NoteGripView()
+    // The right and bottom edges of the paper resize too (his ask, 18 Dec:
+    // "make it so you can resize them easily"); the window's own edges sit
+    // out in the clear margin around a handmade note, where nobody finds them.
+    private let edgeR = NoteGripView(x: true, y: false)
+    private let edgeB = NoteGripView(x: false, y: true)
     private var fold: NoteBarButton!
     private var colorButton: NoteSwatchButton!
     private var lookButton: NoteLookButton!
@@ -753,6 +758,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         paper.translatesAutoresizingMaskIntoConstraints = false
         grip.translatesAutoresizingMaskIntoConstraints = false
         grip.window2 = self
+        for e in [edgeR, edgeB] { e.translatesAutoresizingMaskIntoConstraints = false; e.window2 = self }
         filesBox.orientation = .vertical
         filesBox.alignment = .leading
         filesBox.spacing = 1
@@ -766,6 +772,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         paper.addSubview(strip)
         paper.addSubview(titleLabel)
         paper.addSubview(controls)
+        paper.addSubview(edgeR)
+        paper.addSubview(edgeB)
         paper.addSubview(grip)
         titleRest = [titleLabel.leadingAnchor.constraint(equalTo: paper.leadingAnchor, constant: 12),
                      titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: paper.trailingAnchor, constant: -12)]
@@ -795,8 +803,16 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             filesBox.bottomAnchor.constraint(equalTo: paper.bottomAnchor, constant: -6),
             grip.trailingAnchor.constraint(equalTo: paper.trailingAnchor),
             grip.bottomAnchor.constraint(equalTo: paper.bottomAnchor),
-            grip.widthAnchor.constraint(equalToConstant: 14),
-            grip.heightAnchor.constraint(equalToConstant: 14),
+            grip.widthAnchor.constraint(equalToConstant: 22),
+            grip.heightAnchor.constraint(equalToConstant: 22),
+            edgeR.trailingAnchor.constraint(equalTo: paper.trailingAnchor),
+            edgeR.topAnchor.constraint(equalTo: paper.topAnchor, constant: Self.strip),
+            edgeR.bottomAnchor.constraint(equalTo: grip.topAnchor),
+            edgeR.widthAnchor.constraint(equalToConstant: 7),
+            edgeB.bottomAnchor.constraint(equalTo: paper.bottomAnchor),
+            edgeB.leadingAnchor.constraint(equalTo: paper.leadingAnchor),
+            edgeB.trailingAnchor.constraint(equalTo: grip.leadingAnchor),
+            edgeB.heightAnchor.constraint(equalToConstant: 7),
         ] + titleRest)
         paper.onHover = { [weak self] inside in self?.hovering = inside; self?.syncControls(animated: true) }
         paper.translatesAutoresizingMaskIntoConstraints = true
@@ -1050,6 +1066,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         let typing = isKeyWindow && firstResponder === text
         let on = (!behindIcons || peeking) && (forceControls || hovering || typing)
         grip.shown = on && !style.folded && (forceControls || hovering)
+        edgeR.isHidden = !(on && !style.folded)
+        edgeB.isHidden = !(on && !style.folded)
         deco.quiet = on
         titleLabel.isHidden = !style.folded
         NSLayoutConstraint.deactivate(on ? titleRest : titleHover)
@@ -2783,6 +2801,10 @@ final class NoteBarButton: NSButton {
 @MainActor
 final class NoteGripView: NSView {
     weak var window2: NoteWindow?
+    /// Which way a drag resizes: the corner both, an edge one.
+    private let dx: Bool, dy: Bool
+    init(x: Bool = true, y: Bool = true) { dx = x; dy = y; super.init(frame: .zero) }
+    required init?(coder: NSCoder) { fatalError() }
     var shown = false { didSet { if shown != oldValue { needsDisplay = true } } }
     var ink: NSColor = NoteColor.ink { didSet { needsDisplay = true } }
     private var start: (mouse: NSPoint, frame: NSRect)?
@@ -2792,20 +2814,22 @@ final class NoteGripView: NSView {
     // note only made it key and the button never heard it (18 Dec).
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() {
-        if #available(macOS 15.0, *) { addCursorRect(bounds, cursor: .frameResize(position: .bottomRight, directions: .all)) }
-        else { addCursorRect(bounds, cursor: .crosshair) }
+        if #available(macOS 15.0, *) {
+            let pos: NSCursor.FrameResizePosition = dx && dy ? .bottomRight : dx ? .right : .bottom
+            addCursorRect(bounds, cursor: .frameResize(position: pos, directions: .all))
+        } else { addCursorRect(bounds, cursor: dx && dy ? .crosshair : dx ? .resizeLeftRight : .resizeUpDown) }
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard shown else { return }
+        guard shown, dx && dy else { return }
         let p = NSBezierPath()
-        for k in [4.0, 7.5, 11.0] as [CGFloat] {
+        for k in [5.0, 9.5, 14.0] as [CGFloat] {
             p.move(to: NSPoint(x: bounds.maxX - 3, y: bounds.minY + 3 + k - 3))
             p.line(to: NSPoint(x: bounds.maxX - 3 - (k - 3) + 0, y: bounds.minY + 3))
         }
-        p.lineWidth = 1
+        p.lineWidth = 1.3
         p.lineCapStyle = .round
-        ink.withAlphaComponent(0.3).setStroke()
+        ink.withAlphaComponent(0.5).setStroke()
         p.stroke()
     }
 
@@ -2816,8 +2840,8 @@ final class NoteGripView: NSView {
     override func mouseDragged(with event: NSEvent) {
         guard let w = window2, let s = start else { return }
         let m = NSEvent.mouseLocation
-        let width = max(w.minSize.width, s.frame.width + (m.x - s.mouse.x))
-        let height = max(w.minSize.height, s.frame.height - (m.y - s.mouse.y))
+        let width = dx ? max(w.minSize.width, s.frame.width + (m.x - s.mouse.x)) : s.frame.width
+        let height = dy ? max(w.minSize.height, s.frame.height - (m.y - s.mouse.y)) : s.frame.height
         // The top edge stays where it is.
         w.setFrame(NSRect(x: s.frame.minX, y: s.frame.maxY - height, width: width, height: height), display: true)
     }
