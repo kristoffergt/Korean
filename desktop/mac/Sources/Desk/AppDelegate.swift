@@ -84,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         HotKeys.register(1, keyCode: kVK_ANSI_C) { [weak self] in self?.toggleCalendar() }
         HotKeys.register(2, keyCode: kVK_ANSI_N) { [weak self] in self?.toggleNotes() }
         HotKeys.register(3, keyCode: kVK_ANSI_D) { [weak self] in self?.toggleAll() }
+        registerShowDesktopKey()
         // The two switches stand alone: the calendar's web view carries the
         // sign-in and the notes' sync whether the calendar shows or not.
         let access: String
@@ -117,6 +118,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // bubble saying what is there. At login: only the Set up bubble.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
             guard let self else { return }
+            // A test run drawing its pictures (-snapshotDir) leaves the other
+            // apps' windows where they are.
+            if Prefs.d.string(forKey: "snapshotDir") != nil { return }
             if !self.openedAtLogin || !Prefs.setupDone { self.showRunning(opened: !self.openedAtLogin) }
         }
         // Open at login: the move to /Applications is offered first (once).
@@ -164,7 +168,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             Prefs.openAtLogin = c.login
             LoginItem.apply(c.login, reason: "setup")
         }
+        // Registered again even when unchanged: keys another app held may be free now.
+        Prefs.showDesktopKeyOn = c.desktopKeyOn
+        Prefs.showDesktopKey = c.desktopKey
+        registerShowDesktopKey()
     }
+
+    // MARK: Show desktop
+
+    /// The Show desktop shortcut's hot key id (1-3: calendar, notes, hide everything).
+    static let showDesktopKeyId: UInt32 = 4
+
+    /// The shortcut as chosen in settings; a refusal (another app holds the
+    /// keys) is logged by HotKeys and noted for the settings window.
+    private func registerShowDesktopKey() {
+        guard Prefs.showDesktopKeyOn else {
+            HotKeys.unregister(Self.showDesktopKeyId)
+            Prefs.showDesktopKeyTaken = false
+            return
+        }
+        let k = Prefs.showDesktopKey
+        let ok = HotKeys.register(Self.showDesktopKeyId, keyCode: k.keyCode, mods: k.mods) { [weak self] in self?.showDesktop("shortcut") }
+        Prefs.showDesktopKeyTaken = !ok
+        Log.write("show desktop shortcut: \(HotKeys.label(k)) \(ok ? "on" : "taken")")
+    }
+
+    @objc private func showDesktopFromMenu() { showDesktop("menu") }
+
+    private func showDesktop(_ why: String) { DesktopReveal.userToggle(why) }
 
     /// Opening Desk.app again while it runs: the same bubble, not a second copy.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -275,6 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         widgets.drawPictures(to: dir)
         snapshotNotes(to: dir, hover: false)
         bar.draw(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-bar.png"))
+        SetupPanel.drawForTest(to: dir)
         drawMenu(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-menu.png"))
         drawMenu(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-menu-dark.png"), dark: true)
         // Where the click windows sit, beside the calendar window's frame.
@@ -513,6 +545,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // Hide everything first, with its shortcut (HotKeys: from anywhere).
         _ = item(Prefs.allHidden ? L("Show everything") : L("Hide everything"), #selector(toggleAll),
                  icon: Prefs.allHidden ? ["eye"] : ["eye.slash"], key: "d")
+        let sd = item(L("Show desktop"), #selector(showDesktopFromMenu))
+        sd.image = DeskBar.monitorIcon(16)
+        if Prefs.showDesktopKeyOn && !Prefs.showDesktopKeyTaken {
+            let k = Prefs.showDesktopKey
+            sd.keyEquivalent = HotKeys.menuKey(k)
+            sd.keyEquivalentModifierMask = HotKeys.menuFlags(k.mods)
+        }
 
         menu.addItem(.sectionHeader(title: L("On the desktop")))
         _ = item(L("Show calendar on desktop"), #selector(toggleCalendar), icon: ["calendar"], on: Prefs.calendarOn, key: "c", shows: true)
@@ -583,6 +622,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             calendar.send("signinHidden", ["hidden": true])
         case "settings": showSetup(first: false)
         case "note": newNote()
+        case "desktop": showDesktop("calendar button")
         case "widgets":
             // The menu's Widgets list (a tick per kind, then each open one's
             // settings), opened under the button.

@@ -103,6 +103,8 @@ internal sealed class DeskApp : ApplicationContext
         bar = new DeskBarForm { Pressed = SpotPressed };
         SetupForm.OnPreview = Preview;
         SetupForm.OnRevert = () => Preview(Prefs.CalendarOn, Prefs.NotesOn);
+        SetupForm.OnRecording = rec => { if (rec) hotKeys?.PauseAll(); else hotKeys?.ResumeAll(); };
+        SetupForm.IsFree = c => hotKeys?.IsFree(c, ShowDesktopKeyId) ?? true;
         calendar.SpotsArrived += spots.Update;
         calendar.Loading += spots.Clear;
         calendar.Moved += spots.Place;
@@ -123,7 +125,7 @@ internal sealed class DeskApp : ApplicationContext
             Updater.SelfTest();
             WidgetStore.SelfTest(calendar);
             SpotStore.SelfTest(calendar);
-            foreach (var n in new[] { "eye", "eyeOff", "calendar", "note", "noteAdd", "front", "widgets", "doc", "user", "globe", "gear", "power", "update" })
+            foreach (var n in new[] { "eye", "eyeOff", "calendar", "note", "noteAdd", "front", "widgets", "doc", "user", "globe", "gear", "power", "update", "desktop" })
                 MenuLook.Icon(n)?.Dispose();
             site.MakeOnly();
             using var pop = new Popup();
@@ -144,6 +146,7 @@ internal sealed class DeskApp : ApplicationContext
         hotKeys.Register(1, 'C', ToggleCalendar);
         hotKeys.Register(2, 'N', ToggleNotes);
         hotKeys.Register(3, 'D', ToggleAll);
+        RegisterShowDesktopKey();
         Log.Write($"launch: Desk {Updater.Current}, site {Prefs.BaseUrl.Host}, everything {(Prefs.AllHidden ? "hidden" : "shown")}, calendar {(Prefs.CalendarOn ? "on" : "off")}, sticky notes {(Prefs.NotesOn ? "on" : "off")} ({notes.Count} on this PC), snap files {(Prefs.FilesOn ? "on" : "off")}, open at login {(LoginItem.IsOn ? "on" : "off")}, Windows {Environment.OSVersion.Version}");
         // Desk has no window, so a start showed nothing: a bubble says it runs.
         var t = new System.Windows.Forms.Timer { Interval = 800 };
@@ -194,6 +197,8 @@ internal sealed class DeskApp : ApplicationContext
         }
         // Hide everything first, with its shortcut (HotKeys: from anywhere).
         Item(Prefs.AllHidden ? L("Show everything") : L("Hide everything"), ToggleAll, Prefs.AllHidden ? "eye" : "eyeOff", keys: "Ctrl+Alt+D");
+        Item(L("Show desktop"), () => ShowDesktop("menu"), "desktop",
+            keys: Prefs.ShowDesktopKeyOn && !Prefs.ShowDesktopKeyTaken ? HotKeys.Label(Prefs.ShowDesktopKey) : "");
         menu.Items.Add(MenuLook.Header(L("On the desktop")));
         Item(L("Show calendar on desktop"), ToggleCalendar, "calendar", Prefs.CalendarOn, "Ctrl+Alt+C", true);
         Item(L("Show sticky notes"), ToggleNotes, "note", Prefs.NotesOn, "Ctrl+Alt+N", true);
@@ -225,6 +230,7 @@ internal sealed class DeskApp : ApplicationContext
                 break;
             case "settings": ShowSetup(false); break;
             case "note": NewNote(); break;
+            case "desktop": ShowDesktop("calendar button"); break;
             case "widgets":
                 {
                     // The tray's Widgets list (a tick per kind, then each open
@@ -385,7 +391,33 @@ internal sealed class DeskApp : ApplicationContext
             Prefs.OpenAtLogin = c.Login;
             LoginItem.Apply(c.Login, "setup");
         }
+        // Registered again even when unchanged: keys another program held may be free now.
+        Prefs.ShowDesktopKeyOn = c.DesktopKeyOn;
+        Prefs.ShowDesktopKey = c.DesktopKey;
+        RegisterShowDesktopKey();
     }
+
+    /// The Show desktop shortcut's hot key id (1-3: calendar, notes, hide everything).
+    const int ShowDesktopKeyId = 4;
+
+    /// The shortcut as chosen in settings; a refusal (another program holds
+    /// the keys) is logged by HotKeys and noted for the settings window.
+    void RegisterShowDesktopKey()
+    {
+        if (hotKeys == null) return;
+        if (!Prefs.ShowDesktopKeyOn)
+        {
+            hotKeys.Unregister(ShowDesktopKeyId);
+            Prefs.ShowDesktopKeyTaken = false;
+            return;
+        }
+        var k = Prefs.ShowDesktopKey;
+        var ok = hotKeys.Register(ShowDesktopKeyId, k, () => ShowDesktop("shortcut"));
+        Prefs.ShowDesktopKeyTaken = !ok;
+        Log.Write($"show desktop shortcut: {HotKeys.Label(k)} {(ok ? "on" : "taken")}");
+    }
+
+    static void ShowDesktop(string why) => DesktopReveal.UserToggle(why);
 
     /// A delete still waiting for its Undo goes now, before the page closes
     /// (at most two seconds).

@@ -9,6 +9,24 @@ internal static class DesktopReveal
     static int holders;
     static readonly List<IntPtr> minimized = new();
 
+    /// The "Show desktop" button, menu item and shortcut (his ask, 18 Dec:
+    /// "simply show the desktop on windows"): the shell's own Show desktop,
+    /// as Win+D and the taskbar's corner do. The same button or keys bring
+    /// the windows back. The holders' count above is left alone.
+    public static void UserToggle(string why)
+    {
+        object? shell = null;
+        try
+        {
+            var t = Type.GetTypeFromProgID("Shell.Application") ?? throw new InvalidOperationException("no Shell.Application");
+            shell = Activator.CreateInstance(t);
+            t.InvokeMember("ToggleDesktop", System.Reflection.BindingFlags.InvokeMethod, null, shell, null);
+            Log.Write($"show desktop ({why})");
+        }
+        catch (Exception e) { Log.Write($"show desktop ({why}): failed, {e.Message}"); }
+        finally { if (shell != null && System.Runtime.InteropServices.Marshal.IsComObject(shell)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell); }
+    }
+
     public static void Begin(string why)
     {
         holders++;

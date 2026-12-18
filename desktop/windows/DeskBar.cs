@@ -25,7 +25,7 @@ internal sealed class DeskBarForm : Form
         Text = "Desk";
         var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = BackColor, Margin = new Padding(0) };
         var tips = new ToolTip();
-        foreach (var (id, icon, label) in new[] { ("settings", "gear", L("Settings")), ("widgets", "widgets", L("Widgets")), ("note", "noteAdd", L("New sticky note")) })
+        foreach (var (id, icon, label) in new[] { ("settings", "gear", L("Settings")), ("widgets", "widgets", L("Widgets")), ("note", "noteAdd", L("New sticky note")), ("desktop", "desktop", L("Show desktop")) })
         {
             var b = new Button { Image = MenuLook.Icon(icon), Width = 34, Height = 30, FlatStyle = FlatStyle.Flat, BackColor = BackColor, Margin = new Padding(2), AccessibleName = label, TabStop = false };
             b.FlatAppearance.BorderSize = 0;

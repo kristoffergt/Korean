@@ -43,6 +43,11 @@ internal static class Strings
         ["ko"] = new()
         {
             ["Desk settings"] = "Desk 설정",
+            ["Show desktop"] = "바탕화면 보기",
+            ["Show desktop shortcut"] = "바탕화면 보기 단축키",
+            ["Moves your windows aside and back again."] = "창을 옆으로 치웠다가 다시 돌려놓아요.",
+            ["Type the new shortcut"] = "새 단축키를 눌러 주세요",
+            ["This shortcut is taken. Try another."] = "이미 쓰이는 단축키예요. 다른 키를 골라 주세요.",
             ["Settings..."] = "설정...",
             ["On the desktop"] = "바탕화면",
             ["Hide everything"] = "모두 숨기기",
@@ -153,6 +158,11 @@ internal static class Strings
         ["ja"] = new()
         {
             ["Desk settings"] = "Desk の設定",
+            ["Show desktop"] = "デスクトップを表示",
+            ["Show desktop shortcut"] = "デスクトップ表示のショートカット",
+            ["Moves your windows aside and back again."] = "ウィンドウを脇によけたり、元に戻したりします。",
+            ["Type the new shortcut"] = "新しいショートカットを入力",
+            ["This shortcut is taken. Try another."] = "このショートカットは使用中です。別のものを試してください。",
             ["Settings..."] = "設定...",
             ["On the desktop"] = "デスクトップ",
             ["Hide everything"] = "すべて隠す",
@@ -263,6 +273,11 @@ internal static class Strings
         ["vi"] = new()
         {
             ["Desk settings"] = "Cài đặt Desk",
+            ["Show desktop"] = "Hiện màn hình nền",
+            ["Show desktop shortcut"] = "Phím tắt hiện màn hình nền",
+            ["Moves your windows aside and back again."] = "Dời các cửa sổ sang một bên rồi đưa chúng trở lại.",
+            ["Type the new shortcut"] = "Nhấn phím tắt mới",
+            ["This shortcut is taken. Try another."] = "Phím tắt này đã được dùng. Hãy thử phím khác.",
             ["Settings..."] = "Cài đặt...",
             ["On the desktop"] = "Trên màn hình nền",
             ["Hide everything"] = "Ẩn tất cả",
@@ -373,6 +388,11 @@ internal static class Strings
         ["zh-Hans"] = new()
         {
             ["Desk settings"] = "Desk 设置",
+            ["Show desktop"] = "显示桌面",
+            ["Show desktop shortcut"] = "显示桌面快捷键",
+            ["Moves your windows aside and back again."] = "把窗口移到一旁，再移回来。",
+            ["Type the new shortcut"] = "请按下新的快捷键",
+            ["This shortcut is taken. Try another."] = "这个快捷键已被占用。请换一个。",
             ["Settings..."] = "设置...",
             ["On the desktop"] = "桌面",
             ["Hide everything"] = "全部隐藏",
@@ -483,6 +503,11 @@ internal static class Strings
         ["zh-Hant"] = new()
         {
             ["Desk settings"] = "Desk 設定",
+            ["Show desktop"] = "顯示桌面",
+            ["Show desktop shortcut"] = "顯示桌面快速鍵",
+            ["Moves your windows aside and back again."] = "把視窗移到一旁，再移回來。",
+            ["Type the new shortcut"] = "請按下新的快速鍵",
+            ["This shortcut is taken. Try another."] = "這個快速鍵已被佔用。請換一個。",
             ["Settings..."] = "設定...",
             ["On the desktop"] = "桌面",
             ["Hide everything"] = "全部隱藏",
@@ -593,6 +618,11 @@ internal static class Strings
         ["fr"] = new()
         {
             ["Desk settings"] = "Réglages de Desk",
+            ["Show desktop"] = "Afficher le bureau",
+            ["Show desktop shortcut"] = "Raccourci pour afficher le bureau",
+            ["Moves your windows aside and back again."] = "Écarte vos fenêtres, puis les remet en place.",
+            ["Type the new shortcut"] = "Tapez le nouveau raccourci",
+            ["This shortcut is taken. Try another."] = "Ce raccourci est déjà pris. Essayez-en un autre.",
             ["Settings..."] = "Réglages...",
             ["On the desktop"] = "Sur le bureau",
             ["Hide everything"] = "Tout masquer",
@@ -703,6 +733,11 @@ internal static class Strings
         ["de"] = new()
         {
             ["Desk settings"] = "Desk-Einstellungen",
+            ["Show desktop"] = "Desktop anzeigen",
+            ["Show desktop shortcut"] = "Tastenkombination zum Anzeigen des Desktops",
+            ["Moves your windows aside and back again."] = "Schiebt deine Fenster beiseite und wieder zurück.",
+            ["Type the new shortcut"] = "Neue Tastenkombination drücken",
+            ["This shortcut is taken. Try another."] = "Diese Tastenkombination ist schon belegt. Probier eine andere.",
             ["Settings..."] = "Einstellungen ...",
             ["On the desktop"] = "Auf dem Desktop",
             ["Hide everything"] = "Alles ausblenden",
@@ -813,6 +848,11 @@ internal static class Strings
         ["es"] = new()
         {
             ["Desk settings"] = "Ajustes de Desk",
+            ["Show desktop"] = "Mostrar escritorio",
+            ["Show desktop shortcut"] = "Atajo para mostrar el escritorio",
+            ["Moves your windows aside and back again."] = "Aparta tus ventanas y las vuelve a colocar.",
+            ["Type the new shortcut"] = "Pulsa el nuevo atajo",
+            ["This shortcut is taken. Try another."] = "Este atajo ya está en uso. Prueba otro.",
             ["Settings..."] = "Ajustes...",
             ["On the desktop"] = "En el escritorio",
             ["Hide everything"] = "Ocultar todo",
@@ -923,6 +963,11 @@ internal static class Strings
         ["id"] = new()
         {
             ["Desk settings"] = "Pengaturan Desk",
+            ["Show desktop"] = "Tampilkan desktop",
+            ["Show desktop shortcut"] = "Pintasan untuk menampilkan desktop",
+            ["Moves your windows aside and back again."] = "Menyingkirkan jendela Anda lalu mengembalikannya.",
+            ["Type the new shortcut"] = "Tekan pintasan baru",
+            ["This shortcut is taken. Try another."] = "Pintasan ini sudah dipakai. Coba yang lain.",
             ["Settings..."] = "Pengaturan...",
             ["On the desktop"] = "Di desktop",
             ["Hide everything"] = "Sembunyikan semua",
@@ -1033,6 +1078,11 @@ internal static class Strings
         ["ms"] = new()
         {
             ["Desk settings"] = "Tetapan Desk",
+            ["Show desktop"] = "Tunjukkan desktop",
+            ["Show desktop shortcut"] = "Pintasan untuk menunjukkan desktop",
+            ["Moves your windows aside and back again."] = "Mengalihkan tetingkap anda ke tepi dan mengembalikannya semula.",
+            ["Type the new shortcut"] = "Tekan pintasan baharu",
+            ["This shortcut is taken. Try another."] = "Pintasan ini sudah digunakan. Cuba yang lain.",
             ["Settings..."] = "Tetapan...",
             ["On the desktop"] = "Di desktop",
             ["Hide everything"] = "Sembunyikan semua",

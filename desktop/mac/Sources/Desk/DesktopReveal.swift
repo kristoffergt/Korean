@@ -42,6 +42,19 @@ enum DesktopReveal {
         return out
     }
 
+    /// The "Show desktop" button, menu item and shortcut (his ask, 18 Dec:
+    /// "a show desktop button + keyboard shortcut ... which will simply
+    /// minimize everything on mac"). Minimizing every window one by one into
+    /// the Dock is slow and has no single way back, so this is macOS's own
+    /// Show Desktop: every window glides to the screen's edges, and the same
+    /// button or key brings them all back where they were. The holders'
+    /// count above is left alone.
+    static func userToggle(_ why: String) {
+        guard send != nil else { Log.write("show desktop (\(why)): not available on this Mac"); return }
+        toggle()
+        Log.write("show desktop (\(why))")
+    }
+
     static func begin(_ why: String) {
         holders += 1
         guard holders == 1 else { return }

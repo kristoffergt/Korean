@@ -25,6 +25,7 @@ final class DeskBar {
             ("settings", "gearshape", L("Settings")),
             ("widgets", "square.grid.2x2", L("Widgets")),
             ("note", "note.text.badge.plus", L("New sticky note")),
+            ("desktop", "monitor", L("Show desktop")),
         ]
         let cfg = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
         var views: [NSView] = []
@@ -32,7 +33,7 @@ final class DeskBar {
             let b = NSButton(frame: NSRect(x: 0, y: 0, width: 34, height: 30))
             b.isBordered = false
             b.bezelStyle = .regularSquare
-            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(cfg)
+            b.image = symbol == "monitor" ? Self.monitorIcon(18) : NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(cfg)
             b.imagePosition = .imageOnly
             b.contentTintColor = .labelColor
             b.toolTip = label
@@ -61,6 +62,24 @@ final class DeskBar {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.place() }
         }
+    }
+
+    /// Show desktop's mark: a monitor on its stand, drawn as the site's
+    /// line icons (24-unit grid, 2-unit round strokes). SF Symbols' monitor
+    /// ("display") is filled, unlike the other marks.
+    static func monitorIcon(_ size: CGFloat) -> NSImage {
+        let img = NSImage(size: NSSize(width: size, height: size), flipped: true) { r in
+            let k = r.width / 24
+            NSColor.black.setStroke()
+            let screen = NSBezierPath(roundedRect: NSRect(x: 3 * k, y: 4 * k, width: 18 * k, height: 12 * k), xRadius: 2 * k, yRadius: 2 * k)
+            let stand = NSBezierPath()
+            stand.move(to: NSPoint(x: 12 * k, y: 16 * k)); stand.line(to: NSPoint(x: 12 * k, y: 20 * k))
+            stand.move(to: NSPoint(x: 8 * k, y: 20 * k)); stand.line(to: NSPoint(x: 16 * k, y: 20 * k))
+            for p in [screen, stand] { p.lineWidth = 1.5 * r.width / 18; p.lineCapStyle = .round; p.lineJoinStyle = .round; p.stroke() }
+            return true
+        }
+        img.isTemplate = true
+        return img
     }
 
     /// Shown while the calendar is not, unless everything is hidden.

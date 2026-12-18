@@ -255,6 +255,9 @@ internal sealed class MenuLook : ToolStripProfessionalRenderer
                     Ln((float)(12 + 6.5 * Math.Cos(a)), (float)(12 + 6.5 * Math.Sin(a)), (float)(12 + 9.5 * Math.Cos(a)), (float)(12 + 9.5 * Math.Sin(a)));
                 }
                 break;
+            case "desktop":
+                Box(3, 4, 18, 12, 2); Ln(8, 20, 16, 20); Ln(12, 16, 12, 20);
+                break;
             case "power":
                 g.DrawArc(pen, 4, 4, 16, 16, -50, 280); Ln(12, 2, 12, 11);
                 break;

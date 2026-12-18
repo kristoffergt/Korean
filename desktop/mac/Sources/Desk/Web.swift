@@ -10,7 +10,8 @@ import WebKit
 enum Bridge {
     static let handlerName = "desk"
     /// 2: the calendar page's buttons and sign-in box take clicks (DeskSpots).
-    static let version = 2
+    /// 3: the calendar's Show desktop button.
+    static let version = 3
     static var source: String {
         """
         (function () {

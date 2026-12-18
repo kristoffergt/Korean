@@ -149,3 +149,28 @@ extension Prefs {
         set { d.set(newValue, forKey: "macLastSyncError") }
     }
 }
+
+/// The Show desktop shortcut (Desk's settings): on by default, Control-Shift-
+/// Command-S until changed. The modifiers are Carbon's (controlKey, ...).
+extension Prefs {
+    static var showDesktopKeyOn: Bool {
+        get { d.object(forKey: "showDesktopKeyOn") as? Bool ?? true }
+        set { d.set(newValue, forKey: "showDesktopKeyOn") }
+    }
+    static var showDesktopKey: HotKeys.Combo {
+        get {
+            let code = d.object(forKey: "showDesktopKeyCode") as? Int ?? 1 /* kVK_ANSI_S */
+            let mods = d.object(forKey: "showDesktopKeyMods") as? Int ?? Int(HotKeys.deskMods)
+            return HotKeys.Combo(keyCode: code, mods: UInt32(mods))
+        }
+        set {
+            d.set(newValue.keyCode, forKey: "showDesktopKeyCode")
+            d.set(Int(newValue.mods), forKey: "showDesktopKeyMods")
+        }
+    }
+    /// The last registration of the shortcut failed (another app holds it).
+    static var showDesktopKeyTaken: Bool {
+        get { d.bool(forKey: "showDesktopKeyTaken") }
+        set { d.set(newValue, forKey: "showDesktopKeyTaken") }
+    }
+}

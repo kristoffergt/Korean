@@ -73,6 +73,17 @@ internal static class Prefs
     /// The ✕ on the calendar's "Sign in" box: it stays away on this PC (the
     /// tray menu's Sign in is still there).
     public static bool SignInBoxHidden { get => Bool("signInBoxHidden", false); set => Set("signInBoxHidden", value); }
+    /// The Show desktop shortcut (Desk's settings): on by default, Ctrl+Alt+S
+    /// until changed. Mods are RegisterHotKey's MOD_* bits, key a virtual-key code.
+    public static bool ShowDesktopKeyOn { get => Bool("showDesktopKeyOn", true); set => Set("showDesktopKeyOn", value); }
+    public static HotKeys.Combo ShowDesktopKey
+    {
+        get => new(Uint("showDesktopKeyMods", HotKeys.MOD_CONTROL | HotKeys.MOD_ALT), Uint("showDesktopKeyCode", 'S'));
+        set { data["showDesktopKeyMods"] = value.Mods; Set("showDesktopKeyCode", value.Key); }
+    }
+    /// The last registration of the shortcut failed (another program holds it).
+    public static bool ShowDesktopKeyTaken { get => Bool("showDesktopKeyTaken", false); set => Set("showDesktopKeyTaken", value); }
+    static uint Uint(string key, uint fallback) => data[key] is JsonValue v && v.TryGetValue<uint>(out var n) ? n : fallback;
     /// Snapping can be stopped by hand ("snapOff": true) while files still show on their dates.
     public static bool SnapOff => Bool("snapOff", false);
 

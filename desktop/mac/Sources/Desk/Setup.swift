@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 /// The first-run window: sign in, and the switches with the recommended ones
 /// on. Shown once, the first time Desk opens (Prefs.setupDone); "Settings..." in
@@ -9,7 +10,11 @@ import AppKit
 /// as they are.
 @MainActor
 final class SetupPanel: NSObject, NSWindowDelegate {
-    struct Choice { var calendar: Bool; var notes: Bool; var files: Bool; var macCalendars: Bool; var login: Bool }
+    struct Choice {
+        var calendar: Bool; var notes: Bool; var files: Bool; var macCalendars: Bool; var login: Bool
+        var desktopKeyOn = Prefs.showDesktopKeyOn
+        var desktopKey = Prefs.showDesktopKey
+    }
 
     private static var open: SetupPanel?
     let panel: NSPanel
@@ -22,6 +27,13 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     private let filesSwitch = NSSwitch()
     private let macSwitch = NSSwitch()
     private let loginSwitch = NSSwitch()
+    /// The Show desktop shortcut: a switch, and a button that shows the keys
+    /// and records new ones when pressed.
+    private let keySwitch = NSSwitch()
+    private let keyButton = NSButton(title: "", target: nil, action: nil)
+    private let keyNote = NSTextField(wrappingLabelWithString: L("This shortcut is taken. Try another."))
+    private var desktopKey = Prefs.showDesktopKey
+    private var recorder: Any?
 
     static var isOpen: Bool { open != nil }
     /// Live preview (his ask, 18 Dec: "can it show a preview of what would
@@ -64,6 +76,29 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         panel.setFrameOrigin(NSPoint(x: x, y: max(area.minY, y)))
     }
 
+    /// Testing (-snapshotDir): the settings window's content drawn to files
+    /// without showing it (showing it would move the other apps' windows
+    /// aside): as it opens, and with the shortcut button recording and the
+    /// taken note showing.
+    static func drawForTest(to dir: String) {
+        let p = SetupPanel(choice: Choice(calendar: Prefs.calendarOn, notes: Prefs.notesOn, files: Prefs.filesOn, macCalendars: false, login: false),
+                           first: false, onSignIn: {}, onContinue: { _ in })
+        func draw(_ name: String) {
+            guard let v = p.panel.contentView else { return }
+            v.layoutSubtreeIfNeeded()
+            v.setFrameSize(v.fittingSize)
+            v.layoutSubtreeIfNeeded()
+            guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
+        }
+        draw("desk-settings.png")
+        p.keyButton.title = L("Type the new shortcut")
+        p.keyNote.isHidden = false
+        draw("desk-settings-recording.png")
+        p.panel.delegate = nil
+    }
+
     /// The page said who is signed in: the button becomes "Signed in".
     static func signedInChanged(_ s: Bool) { open?.setSignedIn(s) }
 
@@ -102,6 +137,19 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         filesSwitch.state = choice.files ? .on : .off
         macSwitch.state = choice.macCalendars ? .on : .off
         loginSwitch.state = choice.login ? .on : .off
+        keySwitch.state = choice.desktopKeyOn ? .on : .off
+        keySwitch.target = self
+        keySwitch.action = #selector(keySwitchChanged)
+        desktopKey = choice.desktopKey
+        keyButton.bezelStyle = .rounded
+        keyButton.target = self
+        keyButton.action = #selector(keyButtonPressed)
+        keyButton.title = HotKeys.label(desktopKey)
+        keyButton.setAccessibilityLabel(L("Show desktop shortcut"))
+        keyNote.font = .systemFont(ofSize: 11)
+        keyNote.textColor = .systemRed
+        keyNote.isHidden = !(choice.desktopKeyOn && Prefs.showDesktopKeyTaken)
+        keyButton.isHidden = !choice.desktopKeyOn
 
         let rows = [
             Self.row(L("Show calendar on desktop"), L("This month's dates under your desktop icons."), calendarSwitch),
@@ -109,6 +157,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
             Self.row(L("Snap files to dates"), L("Allow Desk to control your Finder when prompted."), filesSwitch),
             Self.row(L("Mac calendars"), L("Sync Apple's Calendar app with the site and your desktop calendar. Allow Desk full access to your calendars when prompted."), macSwitch),
             Self.row(L("Open at login"), L("Desk starts when you log in to this Mac."), loginSwitch),
+            Self.row(L("Show desktop shortcut"), L("Moves your windows aside and back again."), keySwitch, extra: keyLine()),
         ]
 
         let cont = NSButton(title: first ? L("Continue") : L("Save"), target: self, action: #selector(continuePressed))
@@ -139,7 +188,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     }
 
     /// A switch row: the name, a one-line hint under it, the switch on the right.
-    private static func row(_ title: String, _ hint: String, _ sw: NSSwitch) -> NSView {
+    private static func row(_ title: String, _ hint: String, _ sw: NSSwitch, extra: NSView? = nil) -> NSView {
         let t = NSTextField(labelWithString: title)
         t.font = .systemFont(ofSize: 13, weight: .medium)
         let h = NSTextField(wrappingLabelWithString: hint)
@@ -147,7 +196,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         h.textColor = .secondaryLabelColor
         h.preferredMaxLayoutWidth = 310
         sw.setAccessibilityLabel(title)
-        let words = NSStackView(views: [t, h])
+        let words = NSStackView(views: [t, h] + (extra.map { [$0] } ?? []))
         words.orientation = .vertical
         words.alignment = .leading
         words.spacing = 2
@@ -156,6 +205,60 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         h.widthAnchor.constraint(equalToConstant: 310).isActive = true
         return row
     }
+
+    /// The keys' button under the hint, and the note under the button.
+    private func keyLine() -> NSView {
+        keyNote.preferredMaxLayoutWidth = 310
+        let line = NSStackView(views: [keyButton, keyNote])
+        line.orientation = .vertical
+        line.alignment = .leading
+        line.spacing = 4
+        return line
+    }
+
+    @objc private func keySwitchChanged() {
+        let on = keySwitch.state == .on
+        if !on { stopRecording() }
+        keyButton.isHidden = !on
+        keyNote.isHidden = true
+    }
+
+    /// Pressed: the next key press with Command, Control or Option becomes
+    /// the shortcut. Escape (or a press of the button again) keeps the old one.
+    @objc private func keyButtonPressed() {
+        if recorder != nil { stopRecording(); return }
+        keyNote.isHidden = true
+        keyButton.title = L("Type the new shortcut")
+        HotKeys.pauseAll()
+        recorder = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            MainActor.assumeIsolated { self?.recorded(e) }
+            return nil
+        }
+    }
+
+    private func recorded(_ e: NSEvent) {
+        if Int(e.keyCode) == kVK_Escape { stopRecording(); return }
+        let mods = HotKeys.carbonMods(e.modifierFlags.intersection(.deviceIndependentFlagsMask))
+        guard HotKeys.usable(mods) else { NSSound.beep(); return }
+        let c = HotKeys.Combo(keyCode: Int(e.keyCode), mods: mods)
+        if HotKeys.isFree(c, except: AppDelegate.showDesktopKeyId) {
+            desktopKey = c
+        } else {
+            keyNote.isHidden = false
+            Log.write("setup: shortcut \(HotKeys.label(c)) is taken")
+        }
+        stopRecording()
+    }
+
+    private func stopRecording() {
+        guard let r = recorder else { return }
+        NSEvent.removeMonitor(r)
+        recorder = nil
+        HotKeys.resumeAll()
+        keyButton.title = HotKeys.label(desktopKey)
+    }
+
+    func windowDidResignKey(_ notification: Notification) { stopRecording() }
 
     private func setSignedIn(_ s: Bool) {
         signInButton.isHidden = s
@@ -169,17 +272,19 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     }
 
     @objc private func continuePressed() {
+        stopRecording()
         let c = Choice(calendar: calendarSwitch.state == .on, notes: notesSwitch.state == .on,
                        files: filesSwitch.state == .on, macCalendars: macSwitch.state == .on,
-                       login: loginSwitch.state == .on)
+                       login: loginSwitch.state == .on, desktopKeyOn: keySwitch.state == .on, desktopKey: desktopKey)
         Prefs.setupDone = true
         saved = true
-        Log.write("setup: continue (calendar \(c.calendar), notes \(c.notes), snap files \(c.files), Mac calendars \(c.macCalendars), open at login \(c.login))")
+        Log.write("setup: continue (calendar \(c.calendar), notes \(c.notes), snap files \(c.files), Mac calendars \(c.macCalendars), open at login \(c.login), show desktop key \(c.desktopKeyOn ? HotKeys.label(c.desktopKey) : "off"))")
         panel.close()
         onContinue(c)
     }
 
     func windowWillClose(_ notification: Notification) {
+        stopRecording()
         if !Prefs.setupDone { Prefs.setupDone = true; Log.write("setup: closed, settings kept") }
         if !saved { Self.onRevert?() }
         restoreApps()
