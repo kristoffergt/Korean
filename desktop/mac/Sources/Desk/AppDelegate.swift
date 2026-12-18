@@ -62,6 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // The calendar's buttons and its sign-in box: click windows over them.
         spots = DeskSpots(calendar: calendar)
         spots.shown = Prefs.calendarShown
+        spots.icons = { [weak self] in
+            guard let f = self?.files, f.iconsKnown else { return nil }
+            return f.iconRects
+        }
         spots.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
         bar.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
         bar.sync(calendarShown: Prefs.calendarShown)
@@ -76,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         calendar.onFrame = { [weak self] in self?.spots?.place() }
         clicks = DoubleClickWatcher(calendar: calendar, icons: { [weak self] in self?.files.iconRects ?? [] }) { [weak self] date, entry, p in
             guard let self else { return }
-            EntryPanel.show(date: date, entry: entry, at: p, calendar: self.calendar) { [weak self] in self?.openSite() }
+            self.openEntry(date: date, entry: entry, at: p)
         }
         calendar.start()
         widgets.start()
@@ -111,6 +115,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in self?.snapshotNotes(to: dir, hover: true) }
             // -snapshotHide YES: the menu, the icon and a widget's ✕, then
             // Hide everything and Show everything, each drawn and counted.
+            // -snapshotEntry YES: the entry window (add, then today's list), drawn, with whether it has the keyboard.
+            if Prefs.d.bool(forKey: "snapshotEntry") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotEntry(to: dir) }
+            }
             if Prefs.d.bool(forKey: "snapshotHide") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotHide(to: dir) }
             }
@@ -389,6 +397,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if hover { for w in wins { w.forceControls = false } }
     }
 
+    /// Testing (-snapshotEntry YES): the entry window for today, adding and
+    /// then the day's list, each drawn to a file and its focus logged.
+    private func snapshotEntry(to dir: String) {
+        let base = URL(fileURLWithPath: dir)
+        let p = NSPoint(x: calendar.window.frame.midX, y: calendar.window.frame.midY)
+        let day = { () -> String in let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date()) }()
+        openEntry(date: day, entry: nil, at: p)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            EntryWeb.focusReport { Log.write("snapshot: entry window focus \($0)") }
+            EntryWeb.draw(to: base.appendingPathComponent("desk-entry-add.png")) {
+                guard let self else { return }
+                self.calendar.call("return typeof deskEntryOpenFor === 'function' ? deskEntryOpenFor('more:' + d) : null", ["d": day]) { v in
+                    guard let payload = v as? [String: Any] else { Log.write("snapshot: no day list"); return }
+                    EntryWeb.open(payload, at: p, calendar: self.calendar, onSignIn: {}) {}
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        EntryWeb.focusReport { Log.write("snapshot: day list focus \($0), app active \(NSApp.isActive), key \(NSApp.keyWindow?.className ?? "none")") }
+                        EntryWeb.draw(to: base.appendingPathComponent("desk-entry-day.png")) {}
+                    }
+                }
+            }
+        }
+    }
+
     /// Testing (-snapshotHide YES): the menu and the menu bar icon drawn
     /// before and after Hide everything, a widget with its ✕, and what was
     /// on screen in each state (desk-hide.json).
@@ -622,6 +653,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if on && !Prefs.allHidden { notes.showVisible() } else { notes.setShown(false) }
     }
 
+    /// A double-click on a date: add there, or edit the entry under the point.
+    private func openEntry(date: String, entry: [String: Any]?, at p: NSPoint) {
+        var payload: [String: Any] = ["mode": entry == nil ? "add" : "edit", "date": date, "signedIn": calendar.signedIn]
+        if let entry { payload["entry"] = entry }
+        EntryWeb.open(payload, at: p, calendar: calendar, onSignIn: { [weak self] in self?.openSite() }) { [weak self] in
+            guard let self else { return }
+            EntryPanel.show(date: date, entry: entry, at: p, calendar: self.calendar) { [weak self] in self?.openSite() }
+        }
+    }
+
     // MARK: the calendar's buttons (DeskSpots)
 
     /// A press on one of the calendar's buttons or on its sign-in box.
@@ -635,6 +676,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         case "settings": showSetup(first: false)
         case "note": newNote()
         case "desktop": showDesktop("calendar button")
+        case _ where id.hasPrefix("item:") || id.hasPrefix("more:") || id.hasPrefix("badge:"):
+            // An entry opens for editing; a date's "+3" or count opens its list.
+            let at = view.window.map { $0.convertToScreen(view.convert(rect, to: nil)) } ?? .zero
+            calendar.call("return typeof deskEntryOpenFor === 'function' ? deskEntryOpenFor(id) : null", ["id": id]) { [weak self] v in
+                guard let self, let payload = v as? [String: Any] else { return }
+                let entry = payload["entry"] as? [String: Any]
+                let date = payload["date"] as? String ?? ""
+                EntryWeb.open(payload, at: NSPoint(x: at.minX, y: at.minY), calendar: self.calendar, onSignIn: { [weak self] in self?.openSite() }) { [weak self] in
+                    guard let self, payload["mode"] as? String == "edit" else { return }
+                    EntryPanel.show(date: date, entry: entry, at: NSPoint(x: at.minX, y: at.minY), calendar: self.calendar) { [weak self] in self?.openSite() }
+                }
+            }
         case "widgets":
             // The menu's Widgets list (a tick per kind, then each open one's
             // settings), opened under the button.

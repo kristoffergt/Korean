@@ -89,7 +89,7 @@ internal sealed class DeskApp : ApplicationContext
         widgets = new WidgetStore(calendar, go => site.Open(go));
         widgets.WantShown = () => SetAllHidden(false, "widget switch");
         calendar.SnapshotArrived += widgets.Receive;
-        clicks = new DoubleClickWatcher(calendar, (date, entry, p) => EntryForm.Show(date, entry, p, calendar, OpenSite));
+        clicks = new DoubleClickWatcher(calendar, OpenEntry);
         calendar.StateChanged += s =>
         {
             notes.PageState(s);
@@ -119,6 +119,7 @@ internal sealed class DeskApp : ApplicationContext
             SetupForm.SelfTest();
             NotesStore.SelfTest();
             EntryForm.SelfTest(calendar);
+            EntryWebForm.SelfTest();
             Toast.SelfTest();
             OpenCard.SelfTest();
             DeskBarForm.SelfTest();
@@ -223,10 +224,31 @@ internal sealed class DeskApp : ApplicationContext
         MenuLook.Style(menu);
     }
 
+    /// A double-click on a date: add there, or edit the entry under the point.
+    void OpenEntry(string date, JsonObject? entry, Point p)
+    {
+        var payload = new JsonObject { ["mode"] = entry == null ? "add" : "edit", ["date"] = date, ["signedIn"] = calendar.SignedIn };
+        if (entry != null) payload["entry"] = entry.DeepClone();
+        EntryWebForm.Open(payload, p, calendar, OpenSite, () => EntryForm.Show(date, entry, p, calendar, OpenSite));
+    }
+
+    /// An entry on the calendar opens for editing; a date's "+3" or count opens its list.
+    async void OpenFromSpot(string id, Control at, Rectangle r)
+    {
+        var p = at.PointToScreen(new Point(r.Left, r.Bottom));
+        var v = await calendar.Call("return typeof deskEntryOpenFor === 'function' ? deskEntryOpenFor(id) : null", new JsonObject { ["id"] = id });
+        if (v is not JsonObject payload) return;
+        var date = payload["date"]?.GetValue<string>() ?? "";
+        var entry = payload["entry"] as JsonObject;
+        var isEdit = payload["mode"]?.GetValue<string>() == "edit";
+        EntryWebForm.Open(payload, p, calendar, OpenSite, () => { if (isEdit) EntryForm.Show(date, (JsonObject?)entry?.DeepClone(), p, calendar, OpenSite); });
+    }
+
     /// A press on one of the calendar's buttons or on its sign-in box.
     void SpotPressed(string id, Control at, Rectangle r)
     {
         Log.Write($"calendar button: {id}");
+        if (id.StartsWith("item:") || id.StartsWith("more:") || id.StartsWith("badge:")) { OpenFromSpot(id, at, r); return; }
         switch (id)
         {
             case "signin": OpenSite(); break;

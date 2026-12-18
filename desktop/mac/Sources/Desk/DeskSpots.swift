@@ -31,7 +31,22 @@ final class DeskSpots {
     /// A press on a region: its id, the view and the region's rectangle in it.
     var onAction: ((String, NSView, NSRect) -> Void)?
 
+    /// Where the desktop's icons are (page points), or nil when Desk does not
+    /// know. An entry or a "+3" takes a click only where no icon can be: with
+    /// the icons unknown, none does (a double-click still edits it).
+    var icons: () -> [CGRect]? = { nil }
+
     init(calendar: CalendarController) { self.calendar = calendar }
+
+    /// Groups that may sit where an icon is: kept only clear of every known icon.
+    private func clearOfIcons(_ all: [Group]) -> [Group] {
+        let known = icons()
+        return all.filter { g in
+            guard g.id.hasPrefix("item:") || g.id.hasPrefix("more:") else { return true }
+            guard let known else { return false }
+            return !known.contains { $0.intersects(g.rect) }
+        }
+    }
 
     /// The page's "spots" message.
     func update(_ data: [String: Any]) {
@@ -57,7 +72,7 @@ final class DeskSpots {
     /// The calendar window moved (another screen, the Dock): the same page
     /// points are somewhere else on screen.
     func place() {
-        let live = shown ? groups : []
+        let live = shown ? clearOfIcons(groups) : []
         let ids = Set(live.map(\.id))
         for (id, p) in panels where !ids.contains(id) { p.orderOut(nil); panels[id] = nil }
         let frame = calendar.window.frame
