@@ -24,7 +24,7 @@ enum FinderSpace {
         if d.object(forKey: "finderOriginX") != nil || d.object(forKey: "finderOriginY") != nil {
             return CGPoint(x: d.double(forKey: "finderOriginX"), y: d.double(forKey: "finderOriginY"))
         }
-        if d.string(forKey: "finderSpace") == "screen", let s = NSScreen.main {
+        if (d.string(forKey: "finderSpace") == "screen" || (d.string(forKey: "finderSpace") == nil && autoScreen)), let s = NSScreen.main {
             return CGPoint(x: s.visibleFrame.minX - s.frame.minX, y: s.frame.maxY - s.visibleFrame.maxY)
         }
         return .zero
@@ -32,7 +32,24 @@ enum FinderSpace {
     static var name: String {
         let d = Prefs.d
         if d.object(forKey: "finderOriginX") != nil || d.object(forKey: "finderOriginY") != nil { return "manual" }
-        return d.string(forKey: "finderSpace") == "screen" ? "screen" : "visible"
+        if let set = d.string(forKey: "finderSpace") { return set == "screen" ? "screen" : "visible" }
+        return autoScreen ? "screen (from the icons)" : "visible"
+    }
+    /// Read from the icons (18 Dec, his Mac: Dock on the left, the right
+    /// column at x 1374 on a 1440 screen whose usable part is 1389 wide).
+    /// Finder lines the icons up from the screen's right edge, so a column
+    /// that would stick out past the usable width means Finder counts from
+    /// the screen's corner, not from beside the Dock and under the menu bar.
+    /// Counting from the wrong corner put every date half a box away from
+    /// Finder's grid, so a dropped file stayed on a corner between dates.
+    static var autoScreen = false
+    static func judge(_ finderXs: [Double], iconSize: Double) {
+        guard Prefs.d.string(forKey: "finderSpace") == nil, let s = NSScreen.main, let maxX = finderXs.max() else { return }
+        let screen = maxX + iconSize / 2 > s.visibleFrame.width + 4
+        if screen != autoScreen {
+            autoScreen = screen
+            Log.write("files: Finder counts from the \(screen ? "screen's corner" : "usable area's corner") (right column at x \(Int(maxX)), usable width \(Int(s.visibleFrame.width)))")
+        }
     }
     static func toPage(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - origin.x, y: p.y - origin.y) }
     static func toFinder(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + origin.x, y: p.y + origin.y) }
@@ -203,6 +220,14 @@ final class FileDates {
         loggedFailure = ""
         var icons: [Icon] = []
         let finder = FinderGrid.read()
+        // Which corner Finder counts from, judged before any point is mapped.
+        let xs: [Double] = text.split(separator: "\n").compactMap { line in
+            let f = line.split(separator: "\t", omittingEmptySubsequences: false)
+            return f.count >= 3 && f[0] != "#bad" ? Double(f[1].trimmingCharacters(in: .whitespaces)) : nil
+        }
+        let wasScreen = FinderSpace.autoScreen
+        FinderSpace.judge(xs, iconSize: Double(finder.iconSize))
+        if wasScreen != FinderSpace.autoScreen { Prefs.gridCalibration = nil }
         for line in text.split(separator: "\n") {
             let f = line.split(separator: "\t", omittingEmptySubsequences: false)
             // The read's own tally: how many items Finder could not place, of how many, and why.
