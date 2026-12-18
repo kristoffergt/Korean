@@ -578,14 +578,26 @@ final class NotesStore {
             if let b = f.behind { d["behind"] = b }
             frames[k] = d
         }
-        return ["id": n.id, "body": n.body, "color": n.color, "show_web": n.showWeb, "style": (n.style ?? NoteStyle()).dict, "frames": frames]
+        var style = (n.style ?? NoteStyle()).dict
+        // The server keeps a style of up to 16000 characters: with many files
+        // the bookmarks go first (the path still opens the file here).
+        if let data = try? JSONSerialization.data(withJSONObject: style), data.count > 15000,
+           let files = style["files"] as? [[String: Any]] {
+            style["files"] = files.map { f in var f = f; f["b"] = nil; return f }
+        }
+        return ["id": n.id, "body": n.body, "color": n.color, "show_web": n.showWeb, "style": style, "frames": frames]
     }
 
     private func push(_ id: String) {
         saveTimers[id] = nil
         guard calendar.signedIn, let n = notes[id], n.dirty else { return }
         calendar.call("return typeof deskNoteSave === 'function' ? await deskNoteSave(n) : null", ["n": row(n)]) { [weak self] v in
-            guard let self, let r = v as? [String: Any], r["ok"] as? Bool == true else { return }
+            guard let self, let r = v as? [String: Any] else { return }
+            guard r["ok"] as? Bool == true else {
+                // Kept dirty: it saves again with the next change or sign-in.
+                Log.write("note: save refused (\(r["reason"] as? String ?? "?"))")
+                return
+            }
             // Typed again while it was saving: that newer text saves next.
             if var cur = self.notes[id], cur.body == n.body, cur.color == n.color, cur.showWeb == n.showWeb, cur.style == n.style {
                 cur.dirty = false
