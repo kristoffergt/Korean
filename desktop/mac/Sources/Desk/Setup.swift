@@ -53,16 +53,16 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         let p = SetupPanel(choice: choice, first: first, onSignIn: onSignIn, onContinue: onContinue)
         open = p
         p.setSignedIn(signedIn)
-        p.clearDesktop()
         p.placeBesideDesktop()
-        NSApp.activate()
-        p.panel.makeKeyAndOrderFront(nil)
+        DesktopReveal.begin("settings") {
+            NSApp.activate()
+            p.panel.makeKeyAndOrderFront(nil)
+        }
         Log.write("setup: shown (\(first ? "first run" : "from the menu"))")
     }
 
     /// The other apps' windows go while setup is open, so the whole desktop
     /// shows behind it (his ask, 17 Dec: "it shows the whole home screen").
-    private func clearDesktop() { DesktopReveal.begin("settings") }
     private func restoreApps() { DesktopReveal.end("settings") }
 
     /// Off to the left of the screen, so the calendar and the icons (which

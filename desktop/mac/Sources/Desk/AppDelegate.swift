@@ -205,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private var runningBubble: NSPopover?
     private var bubbleRevealed = false
-    private var bubbleShowing: Bool { runningBubble?.isShown == true }
+    private var bubbleShowing: Bool { runningBubble != nil }
 
     /// The bubble under the menu bar icon. Not set up yet: "Set it up now!"
     /// and Set up. Everything hidden: that, and Show everything. Otherwise
@@ -240,8 +240,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let s = NSTextField(wrappingLabelWithString: sub)
             s.font = .systemFont(ofSize: 12)
             s.textColor = .secondaryLabelColor
-            s.preferredMaxLayoutWidth = 250
-            s.widthAnchor.constraint(lessThanOrEqualToConstant: 250).isActive = true
+            s.preferredMaxLayoutWidth = 240
+            s.widthAnchor.constraint(equalToConstant: 240).isActive = true
             rows.append(s)
         }
         let row = NSStackView(views: [NSView()] + buttons)
@@ -261,10 +261,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         bubble.contentViewController = vc
         bubble.behavior = .transient
         bubble.delegate = self
-        let reveal = opened && !Prefs.allHidden
-        if reveal && !bubbleRevealed { DesktopReveal.begin("open"); bubbleRevealed = true }
-        bubble.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         runningBubble = bubble
+        let show = { [weak bubble] in
+            guard let bubble, button.window != nil else { return }
+            bubble.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        }
+        if opened && !Prefs.allHidden && !bubbleRevealed {
+            bubbleRevealed = true
+            DesktopReveal.begin("open", then: show)
+        } else {
+            show()
+        }
     }
 
     func popoverDidClose(_ notification: Notification) {

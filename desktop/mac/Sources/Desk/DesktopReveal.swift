@@ -54,23 +54,25 @@ enum DesktopReveal {
     /// Opening Desk or its settings shows the desktop and leaves it shown
     /// (his ask, 18 Dec: settings showed the desktop only after Save, and
     /// "even after save, it shouldnt go out of that desktop view. They can
-    /// click themselves out of it after"). The toggle waits until Desk's own
-    /// window is up (sent before it, the window's activation ended it at
-    /// once), and is not sent while the windows are already aside (a second
-    /// toggle would bring them back). Nothing is sent when a holder lets go.
-    static func begin(_ why: String) {
+    /// click themselves out of it after"). The toggle goes first and `then`
+    /// shows Desk's window 0.8 s later; no toggle while the windows are
+    /// already aside (a second one would bring them back). Nothing is sent
+    /// when a holder lets go.
+    static func begin(_ why: String, then: @escaping () -> Void = {}) {
         holders += 1
-        guard send != nil else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            MainActor.assumeIsolated {
-                let ws = frames()
-                guard !ws.isEmpty else { Log.write("desktop: \(why), nothing to move aside"); return }
-                let aside = ws.values.filter { onScreenShare($0) < 0.3 }.count
-                if aside * 2 >= ws.count { Log.write("desktop: \(why), already shown"); return }
-                toggle()
-                Log.write("desktop: \(why) moved \(ws.count) windows aside")
-            }
+        let ws = frames()
+        let aside = ws.values.filter { onScreenShare($0) < 0.3 }.count
+        guard send != nil, !ws.isEmpty, aside * 2 < ws.count else {
+            Log.write("desktop: \(why), \(ws.isEmpty ? "nothing to move aside" : "already shown")")
+            then()
+            return
         }
+        // Desk's own window comes after the slide: one shown before it is
+        // swept aside with the rest (his recording, 18 Dec: the bubble went
+        // with the windows), and opening one right after the toggle ended it.
+        toggle()
+        Log.write("desktop: \(why) moved \(ws.count) windows aside")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { MainActor.assumeIsolated { then() } }
     }
 
     static func end(_ why: String) {
