@@ -137,6 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if Prefs.d.bool(forKey: "snapshotFiles") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.snapshotFiles(to: dir) }
             }
+            // -snapshotWeek YES: Week pressed on the calendar (as a click
+            // does), the week drawn, then a drag passed through as the
+            // pointer would (nothing of his moves: a test copy's own page).
+            if Prefs.d.bool(forKey: "snapshotWeek") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotWeek(to: dir) }
+            }
             if Prefs.d.bool(forKey: "snapshotHide") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotHide(to: dir) }
             }
@@ -349,6 +355,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // Where the click windows sit, beside the calendar window's frame.
         if let j = try? JSONSerialization.data(withJSONObject: ["frame": [calendar.window.frame.minX, calendar.window.frame.minY, calendar.window.frame.width, calendar.window.frame.height], "spots": spots.frames], options: [.prettyPrinted, .sortedKeys]) {
             try? j.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-spots.json"))
+        }
+    }
+
+    private func snapshotWeek(to dir: String) {
+        spotPressed("view:week", view: NSView(), rect: .zero)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self else { return }
+            self.calendar.web.takeSnapshot(with: nil) { img, _ in
+                if let img, let tiff = img.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-week.png"))
+                }
+            }
+            let f = self.calendar.window.frame
+            let from = NSPoint(x: f.minX + 60, y: f.maxY - 300), to = NSPoint(x: f.minX + 300, y: f.maxY - 300)
+            self.spots.testDrag("item:todo:2026-12-20:none", from: from, to: to) { r in
+                let info: [String: Any] = ["mode": Prefs.look.mode, "spots": self.spots.frames, "drop": r ?? NSNull()]
+                if let j = try? JSONSerialization.data(withJSONObject: info, options: [.prettyPrinted, .sortedKeys]) {
+                    try? j.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-week.json"))
+                }
+            }
         }
     }
 

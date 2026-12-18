@@ -134,6 +134,16 @@ final class DeskSpots {
         }
     }
 
+    /// Testing: a drag from one screen point to another, as the pointer
+    /// would send it; the page's answer comes back.
+    func testDrag(_ id: String, from: NSPoint, to: NSPoint, done: @escaping ([String: Any]?) -> Void) {
+        let keep = onMoved
+        onMoved = { [weak self] r in self?.onMoved = keep; done(r) }
+        drag(.start, id, from)
+        drag(.move, id, NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.drag(.end, id, to) }
+    }
+
     /// One point at a time: a point that comes while the page is still
     /// drawing the last waits, and only the newest is sent.
     private func sendMove(_ p: CGPoint) {

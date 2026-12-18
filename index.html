@@ -58098,7 +58098,13 @@ window.trackerDeskShell = Object.freeze({ receive: (m)=>{
   else if(m.type === 'entryOpen') dkeOpen(m.data);
   else if(m.type === 'entryResult') dkeResult(m.data);
   else if(m.type === 'entryRefresh'){ if(dkeState && dkeState.mode === 'day') dkeShowDay(dkeState.date, dkeState.keep); }
-  else if(m.type === 'look'){ deskLook = m.data || {}; deskLookApply(); deskSpotsPost(); }
+  else if(m.type === 'look'){
+    const wasWeek = deskWeekOn();
+    deskLook = m.data || {};
+    deskLookApply();
+    // Month | Week changed in Desk settings: drawn again, back at now.
+    if(deskWeekOn() !== wasWeek){ deskNavOff = 0; deskRender(); } else deskSpotsPost();
+  }
   else if(m.type === 'desktopShown'){
     deskDesktopShown = !!(m.data && m.data.on);
     document.querySelectorAll('#deskCal [data-spot="desktop"]').forEach(el=> el.classList.toggle('on', deskDesktopShown));
