@@ -117,7 +117,10 @@ final class DeskSpots {
             dragging = true
             movePending = nil
             Log.write("calendar: drag \(id.prefix(40))")
-            calendar.call("return typeof deskDragStart === 'function' ? deskDragStart(id) : null", ["id": id]) { _ in }
+            calendar.call("return typeof deskDragStart === 'function' ? deskDragStart(id) : null", ["id": id]) { v in
+                let r = v as? [String: Any]
+                if r?["ok"] as? Bool != true { Log.write("calendar: drag refused (\(r?["reason"] as? String ?? "no answer"))") }
+            }
             sendMove(p)
         case .move:
             sendMove(p)
@@ -128,7 +131,7 @@ final class DeskSpots {
                 self.dragging = false
                 self.place()
                 let r = v as? [String: Any]
-                Log.write("calendar: drop \(r?["ok"] as? Bool == true ? "moved" : "nothing moved")")
+                Log.write("calendar: drop at page \(Int(p.x)),\(Int(p.y)) \(r?["ok"] as? Bool == true ? "moved" : "nothing moved (\(r?["reason"] as? String ?? "?"))")")
                 self.onMoved?(r)
             }
         }

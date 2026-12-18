@@ -109,6 +109,15 @@ self.addEventListener('fetch', (e) => {
   // navigation outright (ERR_FAILED) when a worker hands it a redirected
   // response, so routing those through here broke them.
   if (req.mode === 'navigate' && !isAppDocument(url)) return;
+  // Desk's windows (?desk=...) take the network's copy first, the cached one
+  // only offline: Desk loads its page once and keeps it for hours, so a copy
+  // a version behind stayed on the desktop (19 Dec).
+  if (req.mode === 'navigate' && url.searchParams.has('desk')) {
+    e.respondWith(
+      fetch(req, { cache: 'no-cache' }).catch(() => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true })))
+    );
+    return;
+  }
   if (req.mode === 'navigate') {
     e.respondWith(
       caches.open(CACHE).then((c) =>
