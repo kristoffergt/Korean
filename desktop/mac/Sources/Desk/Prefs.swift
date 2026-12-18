@@ -88,6 +88,19 @@ enum Prefs {
         get { d.dictionary(forKey: "fileDates") as? [String: String] ?? [:] }
         set { d.set(newValue, forKey: "fileDates") }
     }
+    /// Files linked to dates (Desk 0.19): made when an icon lands on a date,
+    /// kept when the icon goes off the calendar, moved when it lands on
+    /// another date. JSON of [FileLink].
+    static var fileLinks: [FileLink] {
+        get { (d.data(forKey: "fileLinks")).flatMap { try? JSONDecoder().decode([FileLink].self, from: $0) } ?? [] }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "fileLinks") }
+    }
+    /// "date|name" for a file taken off a date while its icon still sits
+    /// there: no link is made for it there until the icon is dropped again.
+    static var fileHidden: [String] {
+        get { d.stringArray(forKey: "fileHidden") ?? [] }
+        set { d.set(newValue, forKey: "fileHidden") }
+    }
     /// A measured Finder grid (slot width/height, where the lattice starts),
     /// learned from real icon positions; nil until the icons have been read.
     static var gridCalibration: [String: Double]? {

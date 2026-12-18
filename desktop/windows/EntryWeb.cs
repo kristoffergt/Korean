@@ -146,6 +146,25 @@ internal sealed class EntryWebForm : Form
                 {
                     var req = data["req"]?.DeepClone();
                     var a = data["a"] as JsonObject ?? new JsonObject();
+                    var act = a["action"]?.GetValue<string>() ?? "";
+                    // A file linked to a date (Desk 0.20): opened, named or
+                    // taken off here, from Desk's own record of the links.
+                    if (act.StartsWith("file"))
+                    {
+                        var fr = FileDates.Shared == null ? new JsonObject { ["ok"] = false } : await FileDates.Shared.Act(a);
+                        web.Send("entryResult", new JsonObject { ["req"] = req, ["r"] = fr.DeepClone() });
+                        if (act == "fileRemove" && fr["ok"]?.GetValue<bool>() == true)
+                        {
+                            var nm = fr["title"]?.GetValue<string>() ?? "";
+                            var sh = nm.Length > 40 ? nm[..39] + "\u2026" : nm;
+                            Toast.Show(F("Removed \"{0}\" from this day", sh), L("Undo"), async () =>
+                            {
+                                if (FileDates.Shared != null) await FileDates.Shared.UndoRemove();
+                                web.Send("entryRefresh", new JsonObject());
+                            });
+                        }
+                        break;
+                    }
                     var r = await calendar.Call("return typeof deskEntryAct === 'function' ? await deskEntryAct(a) : null", new JsonObject { ["a"] = a.DeepClone() });
                     web.Send("entryResult", new JsonObject { ["req"] = req, ["r"] = r?.DeepClone() });
                     var what = a["action"]?.GetValue<string>() ?? "";

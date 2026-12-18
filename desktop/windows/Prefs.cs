@@ -43,6 +43,8 @@ internal static class Prefs
 
     static bool Bool(string key, bool fallback) => data[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : fallback;
     static void Set(string key, JsonNode? value) { data[key] = value; Save(); }
+    public static bool Flag(string key) => Bool(key, false);
+    public static void SetFlag(string key, bool on) => Set(key, on);
 
     public static Uri BaseUrl
     {
@@ -118,6 +120,23 @@ internal static class Prefs
             foreach (var kv in value) o[kv.Key] = kv.Value;
             Set("fileDates", o);
         }
+    }
+
+    /// Files linked to dates (Desk 0.20): the same rules as the Mac's.
+    public static List<FileLink> FileLinks
+    {
+        get
+        {
+            try { return data["fileLinks"] is JsonArray a ? System.Text.Json.JsonSerializer.Deserialize<List<FileLink>>(a.ToJsonString()) ?? new() : new(); }
+            catch { return new(); }
+        }
+        set => Set("fileLinks", System.Text.Json.JsonSerializer.SerializeToNode(value));
+    }
+    /// "date|name" for a file taken off a date while its icon still sits there.
+    public static List<string> FileHidden
+    {
+        get => data["fileHidden"] is JsonArray a ? a.Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "").Where(s => s != "").ToList() : new();
+        set => Set("fileHidden", new JsonArray(value.Select(s => (JsonNode)JsonValue.Create(s)!).ToArray()));
     }
 
     /// A measured icon grid (slot size and where the lattice starts, in the

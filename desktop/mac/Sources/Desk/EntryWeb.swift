@@ -166,6 +166,21 @@ final class EntryWeb: NSObject, NSWindowDelegate, WKNavigationDelegate {
         case "entryAct":
             let req = data["req"] ?? 0
             let a = data["a"] as? [String: Any] ?? [:]
+            // A file linked to a date (Desk 0.19): opened, named or taken off
+            // here, from Desk's own record of the links.
+            if let what = a["action"] as? String, what.hasPrefix("file") {
+                guard let files = FileDates.shared else { send("entryResult", ["req": req, "r": ["ok": false]]); return }
+                files.act(a) { [weak self] r in
+                    self?.send("entryResult", ["req": req, "r": r])
+                    guard what == "fileRemove", r["ok"] as? Bool == true else { return }
+                    let name = r["title"] as? String ?? ""
+                    let shown = name.count > 40 ? String(name.prefix(39)) + "\u{2026}" : name
+                    Toast.show(String(format: L("Removed \"%@\" from this day"), shown), action: L("Undo")) { [weak self] in
+                        FileDates.shared?.undoRemove { self?.send("entryRefresh", [String: Any]()) }
+                    }
+                }
+                return
+            }
             calendar.call("return typeof deskEntryAct === 'function' ? await deskEntryAct(a) : null", ["a": a]) { [weak self] v in
                 self?.send("entryResult", ["req": req, "r": v ?? NSNull()])
             }

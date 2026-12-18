@@ -127,6 +127,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if Prefs.d.bool(forKey: "snapshotEntry") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotEntry(to: dir) }
             }
+            // -snapshotFiles YES (a test copy with -testIcons): a file on a date, a second dropped on it, the day list, a rename, a removal.
+            if Prefs.d.bool(forKey: "snapshotFiles") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.snapshotFiles(to: dir) }
+            }
             if Prefs.d.bool(forKey: "snapshotHide") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotHide(to: dir) }
             }
@@ -436,6 +440,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                         EntryWeb.focusReport { Log.write("snapshot: day list focus \($0), app active \(NSApp.isActive), key \(NSApp.keyWindow?.className ?? "none")") }
                         EntryWeb.draw(to: base.appendingPathComponent("desk-entry-day.png")) {}
+                    }
+                }
+            }
+        }
+    }
+
+    /// Testing (-snapshotFiles YES, a .test copy whose Finder is the
+    /// -testIcons file): the folder sits on a date, a second file is dropped
+    /// on the same (full) date, then the day list is drawn, the folder gets
+    /// words of its own, and the second file is taken off; desk-files.json
+    /// says what the links and the icons were after each step.
+    private func snapshotFiles(to dir: String) {
+        guard let stub = FileDates.testIcons else { return }
+        let base = URL(fileURLWithPath: dir)
+        var report: [String: Any] = [:]
+        func note(_ step: String) {
+            let icons = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: stub)))) ?? [:]
+            report[step] = ["links": Prefs.fileLinks.map { ["name": $0.name, "date": $0.date, "label": $0.label ?? "", "missing": $0.missing, "dir": $0.dir] },
+                            "hidden": Prefs.fileHidden, "icons": icons]
+            if let d = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: base.appendingPathComponent("desk-files.json")) }
+        }
+        func write(_ m: [String: [Double]]) {
+            if let d = try? JSONSerialization.data(withJSONObject: m) { try? d.write(to: URL(fileURLWithPath: stub)) }
+        }
+        calendar.call("return typeof deskCells === 'function' ? deskCells() : null") { [weak self] v in
+            guard let self, let cells = v as? [[String: Any]], cells.count > 20,
+                  let c = Optional(cells[17]), let date = c["date"] as? String,
+                  let l = c["l"] as? Double, let t = c["t"] as? Double, let w = c["w"] as? Double else { Log.write("snapshot: files, no cells"); return }
+            let on = [l + w / 2, t + 46]
+            let size = self.calendar.window.frame.size
+            write(["Venture Capital & Practice KUBS": on, "Term paper.docx": [Double(size.width) - 60, 60]])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 9) {
+                note("1 folder on \(date)")
+                var m = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: stub)))) as? [String: [Double]] ?? [:]
+                m["Term paper.docx"] = [on[0] + 6, on[1] + 4]
+                write(m)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 9) {
+                    note("2 paper dropped on the full date")
+                    self.calendar.call("return deskEntryOpenFor('badge:' + d)", ["d": date]) { v in
+                        guard let payload = v as? [String: Any] else { Log.write("snapshot: files, no day list"); return }
+                        let p = NSPoint(x: self.calendar.window.frame.midX, y: self.calendar.window.frame.midY)
+                        EntryWeb.open(payload, at: p, calendar: self.calendar, onSignIn: {}) {}
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                            EntryWeb.draw(to: base.appendingPathComponent("desk-files-day.png")) {
+                                guard let files = FileDates.shared, let vc = Prefs.fileLinks.first(where: { $0.dir }),
+                                      let paper = Prefs.fileLinks.first(where: { !$0.dir }) else { Log.write("snapshot: files, links missing"); return }
+                                files.act(["action": "fileLabel", "key": vc.id, "label": "VC Exam"]) { _ in
+                                    note("3 folder named VC Exam")
+                                    files.act(["action": "fileRemove", "key": paper.id]) { _ in
+                                        note("4 paper taken off")
+                                        self.calendar.call("return deskEntryOpenFor('badge:' + d)", ["d": date]) { v in
+                                            if let payload = v as? [String: Any] { EntryWeb.open(payload, at: p, calendar: self.calendar, onSignIn: {}) {} }
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                                                EntryWeb.draw(to: base.appendingPathComponent("desk-files-after.png")) {}
+                                                files.undoRemove { note("5 undo") }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

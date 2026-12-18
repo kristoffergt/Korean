@@ -73,8 +73,19 @@ enum FinderSpace {
 /// date, so files dropped on a date line up in it. Icons outside every date
 /// are never moved, and the files themselves are never touched or opened.
 /// Every move is written to Desk.log.
+///
+/// Desk 0.19 LINKS files to dates (his ask, 18 Dec: two files on a date
+/// that is one slot, a name of its own per date, taken off a date): a link
+/// is made when an icon sits on (or is dropped on) a date, and kept when the
+/// icon goes off the calendar; dropping it on another date moves the link.
+/// A file dropped on a date with no free slot is linked there and its icon
+/// goes to the nearest free slot beside the calendar. Each link keeps a
+/// bookmark, so a file renamed or moved keeps its link. The links live in
+/// Desk's prefs (this Mac's files), with the words shown for each file
+/// (label) and the files taken off a date (fileHidden).
 @MainActor
 final class FileDates {
+    static weak var shared: FileDates?
     private let calendar: CalendarController
     private var timer: Timer?
     private var running = false
@@ -95,7 +106,21 @@ final class FileDates {
     /// How far outside a date an icon may land and still be taken into it.
     static let reach = 28.0
 
-    init(calendar: CalendarController) { self.calendar = calendar }
+    init(calendar: CalendarController) {
+        self.calendar = calendar
+        Self.shared = self
+    }
+
+    /// Where the desktop's files are (a test copy may point elsewhere).
+    static var desktopDir: URL {
+        if LoginItem.isTestCopy, let t = Prefs.d.string(forKey: "testDesktopDir") { return URL(fileURLWithPath: t, isDirectory: true) }
+        return FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
+    }
+    /// Testing only (a .test copy): a JSON file {name: [x, y]} in Finder's
+    /// numbers stands in for Finder, so no real icon is ever read or moved.
+    nonisolated static var testIcons: String? {
+        Bundle.main.bundleIdentifier?.hasSuffix(".test") == true ? UserDefaults.standard.string(forKey: "testIcons") : nil
+    }
 
     func sync() {
         let on = Prefs.filesOn && Prefs.calendarShown
@@ -112,6 +137,7 @@ final class FileDates {
             last = [:]; placed = [:]; haveBaseline = false
             calendar.send("files", [Any]())
         }
+        if on, timer != nil { push() }
     }
 
     /// Asks for notifications too, the first time the switch goes on.
@@ -187,7 +213,7 @@ final class FileDates {
             // Asking Finder through osascript never brought up the prompt
             // (15 Dec: macOS answered "not decided" every 4 seconds and the
             // switch did nothing). Desk asks macOS itself first.
-            var access = Self.finderPermission(ask: false)
+            var access = Self.testIcons != nil ? noErr : Self.finderPermission(ask: false)
             if access == OSStatus(errAEEventWouldRequireUserConsent) { access = Self.finderPermission(ask: true) }
             guard access == noErr else {
                 DispatchQueue.main.async {
@@ -195,7 +221,7 @@ final class FileDates {
                 }
                 return
             }
-            let r = Self.osascript(Self.readScript)
+            let r = Self.testIcons.map(Self.stubRead) ?? Self.osascript(Self.readScript)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self.got(r.out, ok: r.ok, error: r.err) }
             }
@@ -247,6 +273,13 @@ final class FileDates {
         logLattice(icons, finder: finder)
         calibrate(icons.map(\.page), finder: finder)
 
+        // A linked file renamed in Finder comes back under its new name:
+        // the link follows it, and the icon does not count as a new one.
+        let present = Dictionary(icons.map { ($0.name, $0.page) }, uniquingKeysWith: { a, _ in a })
+        for (old, new) in followRenames(present: present) {
+            if let p = last[old] { last[new] = p } else { last[new] = present[new] }
+        }
+
         // Which icons the person just moved (or are new on the desktop).
         var moved: [Icon] = []
         for i in icons {
@@ -257,7 +290,7 @@ final class FileDates {
                 moved.append(i)
             }
         }
-        last = Dictionary(icons.map { ($0.name, $0.page) }, uniquingKeysWith: { a, _ in a })
+        last = present
         let first = !haveBaseline
         haveBaseline = true
         if first { Log.write("files: first read, \(icons.count) icons, nothing moved (\(FinderSpace.name) space, origin \(FinderSpace.origin))") }
@@ -265,33 +298,219 @@ final class FileDates {
         calendar.call("return typeof deskCells === 'function' ? deskCells() : null") { [weak self] v in
             guard let self else { return }
             let cells = (v as? [[String: Any]] ?? []).compactMap(Cell.init)
-            var final = Dictionary(icons.map { ($0.name, $0.page) }, uniquingKeysWith: { a, _ in a })
+            var final = present
             var moves: [(Icon, CGPoint, String)] = []
+            var overflow: [String: String] = [:]
             if Prefs.d.object(forKey: "snapOff") as? Bool != true {
                 for i in moved {
-                    guard let (to, date) = self.target(for: i, cells: cells, icons: final, finder: finder) else { continue }
-                    final[i.name] = to
-                    moves.append((i, to, date))
+                    guard let t = self.target(for: i, cells: cells, icons: final, finder: finder) else { continue }
+                    final[i.name] = t.to
+                    moves.append((i, t.to, t.date))
+                    if t.beside { overflow[i.name] = t.date }
                 }
             }
-            self.move(moves)
+            self.move(moves, beside: overflow)
+            if let (name, date) = overflow.first, Prefs.d.bool(forKey: "fileBesideTold") == false {
+                Prefs.d.set(true, forKey: "fileBesideTold")
+                Log.write("files: told about \(name) beside the calendar")
+                Toast.show(String(format: L("The file is on %@. Its icon moved beside the calendar."), Self.dayText(date)), action: L("OK")) {}
+            }
             let points: [[String: Any]] = final.map { ["name": $0.key, "x": $0.value.x, "y": $0.value.y] }
-            self.calendar.call("""
-                if (typeof deskDatesAt !== 'function') return null;
-                const list = deskDatesAt(points).filter(p => p.date);
-                deskSetFiles(list);
-                return list;
-                """, ["points": points]) { [weak self] v in
-                self?.running = false
+            self.calendar.call("return typeof deskDatesAt === 'function' ? deskDatesAt(points) : null", ["points": points]) { [weak self] v in
+                guard let self else { return }
+                self.running = false
                 guard let list = v as? [[String: Any]] else { return }
-                var map: [String: String] = [:]
-                for f in list { if let n = f["name"] as? String, let d = f["date"] as? String { map[n] = d } }
-                if map != Prefs.fileDates {
-                    Prefs.fileDates = map
-                    self?.scheduleMornings(map)
-                }
+                var dated: [String: String] = [:]
+                for f in list { if let n = f["name"] as? String, let d = f["date"] as? String { dated[n] = d } }
+                self.lastPoints = final
+                self.reconcile(dated: dated, dropped: Set(moved.map(\.name)), beside: overflow, present: final)
+                self.push()
             }
         }
+    }
+
+    // MARK: links
+
+    /// Where each icon was at the last read (page points, after any snap).
+    private var lastPoints: [String: CGPoint] = [:]
+    private var links: [FileLink] = Prefs.fileLinks
+    /// The last link taken off a date, for Undo.
+    private var removed: (link: FileLink, hidden: String)?
+
+    private func save() {
+        Prefs.fileLinks = links
+        var map: [String: String] = [:]
+        for l in links where !l.missing { map[l.label ?? l.name] = l.date }
+        if map != Prefs.fileDates {
+            Prefs.fileDates = map
+            scheduleMornings(map)
+        }
+    }
+
+    /// Whether a link's file is there, and where (bookmark first), updating
+    /// its path, kind and bookmark. A file in the Trash counts as gone.
+    private func resolve(_ l: inout FileLink) -> URL? {
+        var url: URL?
+        if let b = l.bookmark {
+            var stale = false
+            if let u = try? URL(resolvingBookmarkData: b, options: [.withoutUI, .withoutMounting], relativeTo: nil, bookmarkDataIsStale: &stale) {
+                url = u
+                if stale { l.bookmark = try? u.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) }
+            }
+        }
+        if url == nil { url = URL(fileURLWithPath: l.path) }
+        var isDir: ObjCBool = false
+        guard let u = url, FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), !u.path.contains("/.Trash/") else {
+            l.missing = true
+            return nil
+        }
+        l.missing = false
+        l.path = u.path
+        l.dir = isDir.boolValue && u.pathExtension.isEmpty
+        return u
+    }
+
+    /// Links whose icon is not on the desktop under their name: renamed,
+    /// moved away or gone. Returns the renames (old name, new name).
+    private func followRenames(present: [String: CGPoint]) -> [(String, String)] {
+        var renames: [(String, String)] = []
+        let desk = Self.desktopDir.standardizedFileURL.path
+        var changed = false
+        for i in links.indices where present[links[i].name] == nil {
+            let before = links[i]
+            if let u = resolve(&links[i]), u.deletingLastPathComponent().standardizedFileURL.path == desk {
+                let n = u.lastPathComponent
+                if n != links[i].name, present[n] != nil, !links.contains(where: { $0.name == n }) {
+                    Log.write("files: \(links[i].name) is now \(n), its link on \(links[i].date) follows")
+                    let hid = Prefs.fileHidden.map { $0.hasSuffix("|" + links[i].name) ? String($0.dropLast(links[i].name.count)) + n : $0 }
+                    Prefs.fileHidden = hid
+                    renames.append((links[i].name, n))
+                    links[i].name = n
+                }
+            }
+            if links[i] != before { changed = true }
+        }
+        if changed { save() }
+        return renames
+    }
+
+    /// After a read: each icon on a date is linked to it (unless taken off
+    /// that date), a dropped icon clears what was taken off, and a file put
+    /// beside a full date is linked to the date it was dropped on.
+    private func reconcile(dated: [String: String], dropped: Set<String>, beside: [String: String], present: [String: CGPoint]) {
+        var hidden = Set(Prefs.fileHidden)
+        let hiddenBefore = hidden
+        let before = links
+        func link(_ name: String, _ date: String) {
+            if let i = links.firstIndex(where: { $0.name == name }) {
+                if links[i].date != date {
+                    Log.write("files: \(name) moves from \(links[i].date) to \(date)")
+                    links[i].date = date
+                    links[i].label = nil
+                }
+                return
+            }
+            let url = Self.desktopDir.appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
+            let bm = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+            links.append(FileLink(id: UUID().uuidString.lowercased(), name: name, path: url.path, bookmark: bm, date: date,
+                                  label: nil, missing: false, dir: isDir.boolValue && url.pathExtension.isEmpty))
+            Log.write("files: \(name) linked to \(date)")
+        }
+        for name in dropped where dated[name] != nil || beside[name] != nil {
+            hidden = hidden.filter { !$0.hasSuffix("|" + name) }
+        }
+        for (name, date) in dated where !hidden.contains(date + "|" + name) { link(name, date) }
+        for (name, date) in beside { link(name, date) }
+        // Present icons are there: a link that was gone and came back is whole again.
+        for i in links.indices where present[links[i].name] != nil && links[i].missing { _ = resolve(&links[i]) }
+        if hidden != hiddenBefore { Prefs.fileHidden = Array(hidden).sorted() }
+        if links != before { save() }
+    }
+
+    /// The links to the calendar page, with where each icon is; the page
+    /// answers with the keys it has no picture for.
+    func push(then: (() -> Void)? = nil) {
+        guard timer != nil else { then?(); return }
+        let list: [[String: Any]] = links.map { l in
+            var d: [String: Any] = ["key": l.id, "name": l.name, "date": l.date, "dir": l.dir, "missing": l.missing]
+            if let lb = l.label { d["label"] = lb }
+            if let p = lastPoints[l.name] { d["x"] = p.x; d["y"] = p.y }
+            return d
+        }
+        let icons: [[String: Any]] = lastPoints.values.map { ["x": $0.x, "y": $0.y] }
+        calendar.call("if (typeof deskSetFiles !== 'function') return null; return deskSetFiles(list, icons);", ["list": list, "icons": icons]) { [weak self] v in
+            guard let self, let want = v as? [String], !want.isEmpty else { then?(); return }
+            var m: [String: String] = [:]
+            for k in want { if let l = self.links.first(where: { $0.id == k }) { m[k] = l.missing ? "" : Self.iconData(l.path) } }
+            self.calendar.call("return typeof deskSetFileIcons === 'function' ? deskSetFileIcons(m) : null", ["m": m]) { _ in then?() }
+        }
+    }
+
+    /// The file's own Finder picture, 40 pixels (20 points at 2x), as a PNG data URL.
+    static func iconData(_ path: String) -> String {
+        let img = NSWorkspace.shared.icon(forFile: path)
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 40, bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return "" }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        img.draw(in: NSRect(x: 0, y: 0, width: 40, height: 40))
+        NSGraphicsContext.restoreGraphicsState()
+        guard let png = rep.representation(using: .png, properties: [:]) else { return "" }
+        return "data:image/png;base64," + png.base64EncodedString()
+    }
+
+    static func dayText(_ date: String) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        guard let d = f.date(from: date) else { return date }
+        let o = DateFormatter(); o.locale = Locale(identifier: Lang.code)
+        o.setLocalizedDateFormatFromTemplate("MMMMd")
+        return o.string(from: d)
+    }
+
+    /// The entry window's file rows: open the file, give it words of its own
+    /// on its date (empty = its name again), take it off its date.
+    func act(_ a: [String: Any], done: @escaping ([String: Any]) -> Void) {
+        let key = a["key"] as? String ?? ""
+        guard let i = links.firstIndex(where: { $0.id == key }) else { done(["ok": false, "reason": "gone"]); return }
+        switch a["action"] as? String {
+        case "fileOpen":
+            guard let u = resolve(&links[i]) else { save(); push(); done(["ok": false, "reason": "gone"]); return }
+            Log.write("files: open \(links[i].name)")
+            done(["ok": NSWorkspace.shared.open(u)])
+        case "fileLabel":
+            var label = (a["label"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if label.count > 200 { label = String(label.prefix(200)) }
+            links[i].label = label.isEmpty || label == links[i].name ? nil : label
+            Log.write("files: \(links[i].name) on \(links[i].date) \(links[i].label == nil ? "shows its name" : "has words of its own")")
+            save()
+            push { done(["ok": true]) }
+        case "fileRemove":
+            let l = links.remove(at: i)
+            let h = l.date + "|" + l.name
+            var hidden = Prefs.fileHidden
+            if !hidden.contains(h) { hidden.append(h) }
+            Prefs.fileHidden = hidden
+            removed = (l, h)
+            Log.write("files: \(l.name) taken off \(l.date)")
+            save()
+            push { done(["ok": true, "title": l.label ?? l.name]) }
+        default:
+            done(["ok": false])
+        }
+    }
+
+    /// Undo for the last file taken off a date.
+    func undoRemove(then: @escaping () -> Void) {
+        guard let r = removed else { then(); return }
+        removed = nil
+        links.removeAll { $0.name == r.link.name }
+        links.append(r.link)
+        Prefs.fileHidden = Prefs.fileHidden.filter { $0 != r.hidden }
+        Log.write("files: \(r.link.name) back on \(r.link.date)")
+        save()
+        push(then: then)
     }
 
     /// One date on the page: its rectangle in page coordinates.
@@ -310,7 +529,7 @@ final class FileDates {
     /// The slot an icon that landed at `i.page` should go to, or nil to
     /// leave it: outside every date (by more than `reach`), already alone in
     /// a slot of its date, or its date full.
-    private func target(for i: Icon, cells: [Cell], icons: [String: CGPoint], finder: FinderGrid) -> (CGPoint, String)? {
+    private func target(for i: Icon, cells: [Cell], icons: [String: CGPoint], finder: FinderGrid) -> (to: CGPoint, date: String, beside: Bool)? {
         let p = i.page
         let hit = cells.first(where: { $0.rect.contains(p) })
             ?? cells.filter({ $0.rect.insetBy(dx: -Self.reach, dy: -Self.reach).contains(p) })
@@ -327,19 +546,58 @@ final class FileDates {
         let others = icons.filter { $0.key != i.name }.map(\.value)
         let free = slots.filter { s in !others.contains(where: { s.contains($0) }) }
         guard let best = free.min(by: { dist(center($0), p) < dist(center($1), p) }) else {
-            Log.write("snap: \(i.name) landed on \(cell.date), no free slot there, left at \(fmt(i.finder))")
-            return nil
+            // A full date (one slot on his Mac): the file is linked to it and
+            // its icon goes to the nearest free slot beside the calendar.
+            guard let to = besideSlot(near: p, cells: cells, icons: icons, except: i.name, finder: finder) else {
+                Log.write("snap: \(i.name) landed on \(cell.date), no free slot there or beside the calendar, left at \(fmt(i.finder))")
+                return (i.page, cell.date, true)
+            }
+            return (to, cell.date, true)
         }
         let to = FinderSpace.slotCentre(x: Double(best.minX), y: Double(best.minY), slot: slot, icon: finder.iconSize)
         if dist(to, p) < 3 { return nil }
-        return (to, cell.date)
+        return (to, cell.date, false)
+    }
+
+    /// The free slot of Finder's grid nearest `p` that is clear of the
+    /// calendar (its dates and its heading) and of every other icon.
+    private func besideSlot(near p: CGPoint, cells: [Cell], icons: [String: CGPoint], except name: String, finder: FinderGrid) -> CGPoint? {
+        guard let firstCell = cells.first else { return nil }
+        let g = calendar.grid
+        let cal = Prefs.gridCalibration
+        let sw = cal?["sw"] ?? Double(finder.slot.width), sh = cal?["sh"] ?? Double(finder.slot.height)
+        let px = cal?["x"] ?? 10, py = cal?["y"] ?? 0
+        let size = calendar.window.frame.size
+        var block = cells.reduce(firstCell.rect) { $0.union($1.rect) }
+        // The month's heading: above the dates (the page gives a short month
+        // a heading row of its own), else beside them on the left.
+        if block.minY > g.y + 1 { block = block.union(CGRect(x: block.minX, y: g.y, width: block.width, height: block.minY - g.y)) }
+        else { block = block.union(CGRect(x: 0, y: block.minY, width: block.minX, height: block.height)) }
+        let others = icons.filter { $0.key != name }.map(\.value)
+        var best: (CGPoint, Double)?
+        var y = py
+        while y + sh <= Double(size.height) + 0.5 {
+            var x = px
+            while x + sw <= Double(size.width) + 0.5 {
+                let r = CGRect(x: x, y: y, width: sw, height: sh)
+                if !r.insetBy(dx: 2, dy: 2).intersects(block) && !others.contains(where: { r.contains($0) }) {
+                    let c = FinderSpace.slotCentre(x: x, y: y, slot: CGSize(width: sw, height: sh), icon: finder.iconSize)
+                    let d = dist(c, p)
+                    if best == nil || d < best!.1 { best = (c, d) }
+                }
+                x += sw
+            }
+            y += sh
+        }
+        return best?.0
     }
 
     private func center(_ r: CGRect) -> CGPoint { CGPoint(x: r.midX, y: r.midY) }
     private func fmt(_ p: CGPoint) -> String { "{\(Int(p.x.rounded())), \(Int(p.y.rounded()))}" }
 
     /// Tells Finder where the icons go, in one script, and logs each move.
-    private func move(_ moves: [(Icon, CGPoint, String)]) {
+    private func move(_ moves: [(Icon, CGPoint, String)], beside: [String: String] = [:]) {
+        let moves = moves.filter { dist($0.0.page, $0.1) >= 3 }
         guard !moves.isEmpty else { return }
         func quoted(_ s: String) -> String {
             "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
@@ -353,10 +611,14 @@ final class FileDates {
             lines.append("  try")
             lines.append("    set desktop position of item \(quoted(i.name)) of desktop to {\(x), \(y)}")
             lines.append("  end try")
-            Log.write("snap: \(i.name) on \(date): from \(fmt(i.finder)) to {\(x), \(y)} (Finder coordinates, \(FinderSpace.name) space)")
+            Log.write(beside[i.name] != nil
+                ? "snap: \(i.name) landed on \(date), which is full: linked there, icon from \(fmt(i.finder)) to {\(x), \(y)} beside the calendar (Finder coordinates)"
+                : "snap: \(i.name) on \(date): from \(fmt(i.finder)) to {\(x), \(y)} (Finder coordinates, \(FinderSpace.name) space)")
+            Self.stubMove(i.name, x, y)
         }
         lines.append("end tell")
         let source = lines.joined(separator: "\n")
+        if Self.testIcons != nil { return }
         DispatchQueue.global(qos: .utility).async {
             let r = Self.osascript(source)
             if !r.ok { Log.write("snap: Finder said \(r.err.trimmingCharacters(in: .whitespacesAndNewlines))") }
@@ -432,4 +694,36 @@ final class FileDates {
             }
         }
     }
+}
+
+extension FileDates {
+    /// Testing: the stand-in Finder's answer, in the read script's format.
+    nonisolated static func stubRead(_ path: String) -> (out: String, err: String, ok: Bool) {
+        guard let data = FileManager.default.contents(atPath: path),
+              let m = try? JSONSerialization.jsonObject(with: data) as? [String: [Double]] else { return ("#bad\t0\t0\t", "", true) }
+        var out = ""
+        for (n, p) in m.sorted(by: { $0.key < $1.key }) where p.count == 2 { out += "\(n)\t\(Int(p[0]))\t\(Int(p[1]))\n" }
+        return (out + "#bad\t0\t\(m.count)\t", "", true)
+    }
+    /// Testing: a move written into the stand-in instead of Finder.
+    static func stubMove(_ name: String, _ x: Int, _ y: Int) {
+        guard let path = testIcons, let data = FileManager.default.contents(atPath: path),
+              var m = try? JSONSerialization.jsonObject(with: data) as? [String: [Double]] else { return }
+        m[name] = [Double(x), Double(y)]
+        if let out = try? JSONSerialization.data(withJSONObject: m) { try? out.write(to: URL(fileURLWithPath: path)) }
+    }
+}
+
+/// One file linked to a date (Desk 0.19).
+struct FileLink: Codable, Equatable {
+    var id: String
+    /// The desktop item's name, as Finder gives it (the icon is found by it).
+    var name: String
+    var path: String
+    var bookmark: Data?
+    var date: String
+    /// The words the date shows for the file instead of its name.
+    var label: String?
+    var missing: Bool
+    var dir: Bool
 }
