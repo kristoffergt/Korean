@@ -107,13 +107,19 @@ final class FileDates {
     nonisolated private static let readScript = """
     tell application "Finder"
       set out to ""
-      repeat with i in (every item of desktop)
+      set bad to 0
+      set why to ""
+      set nms to name of every item of desktop
+      repeat with nm in nms
         try
-          set p to desktop position of i
-          set out to out & (name of i) & tab & (item 1 of p) & tab & (item 2 of p) & linefeed
+          set p to desktop position of item (nm as text) of desktop
+          set out to out & nm & tab & ((item 1 of p) as integer) & tab & ((item 2 of p) as integer) & linefeed
+        on error e
+          set bad to bad + 1
+          if why is "" then set why to e
         end try
       end repeat
-      return out
+      return out & "#bad" & tab & bad & tab & (count of nms) & tab & why
     end tell
     """
 
@@ -198,6 +204,11 @@ final class FileDates {
         let finder = FinderGrid.read()
         for line in text.split(separator: "\n") {
             let f = line.split(separator: "\t", omittingEmptySubsequences: false)
+            // The read's own tally: how many items Finder could not place, of how many, and why.
+            if f.first == "#bad" {
+                if f.count >= 3, f[1] != "0" { logFailure("files: Finder could not place \(f[1]) of \(f[2]) desktop items: \(f.count > 3 ? String(f[3]) : "")") }
+                continue
+            }
             guard f.count >= 3, let x = Double(f[1].trimmingCharacters(in: .whitespaces)),
                   let y = Double(f[2].trimmingCharacters(in: .whitespaces)) else { continue }
             let fp = CGPoint(x: x, y: y)
