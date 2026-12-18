@@ -34,6 +34,8 @@ struct NoteStyle: Codable, Equatable {
     var sticker: String?
     /// Files dropped on the note.
     var files: [NoteFile]?
+    /// Formatting over parts of the text (see RichRun); nil = none.
+    var rich: [RichRun]?
 
     var handmade: Bool { look == "paper" }
     static let holderKinds = ["tape", "stripes", "dots", "check", "plain", "masking", "corners", "pin", "none"]
@@ -68,6 +70,7 @@ struct NoteStyle: Codable, Equatable {
         if let tape { d["tape"] = tape }
         if let sticker { d["sticker"] = sticker }
         if let files, !files.isEmpty { d["files"] = files.map(\.dict) }
+        if let rich, !rich.isEmpty { d["rich"] = rich.map(\.dict) }
         return d
     }
     init() {}
@@ -84,7 +87,55 @@ struct NoteStyle: Codable, Equatable {
         sticker = d?["sticker"] as? String
         let f = (d?["files"] as? [Any])?.compactMap { NoteFile($0) } ?? []
         files = f.isEmpty ? nil : f
+        let r = (d?["rich"] as? [Any])?.compactMap { RichRun($0) } ?? []
+        rich = r.isEmpty ? nil : r
     }
+}
+
+/// Formatting over a stretch of a note's text, kept in style.rich so the
+/// body stays plain text (older copies of Desk and the site read it as
+/// before). s and l count UTF-16 units, as NSString and JavaScript do; f is
+/// a font (rounded|hand|serif|mono), z a size (s|m|l), b/i/u bold, italic,
+/// underline (1). Only what differs from the note's own font and size.
+struct RichRun: Codable, Equatable {
+    var s: Int, l: Int
+    var f: String?, z: String?
+    var b: Int?, i: Int?, u: Int?
+    init(s: Int, l: Int, f: String? = nil, z: String? = nil, b: Bool = false, i: Bool = false, u: Bool = false) {
+        self.s = s; self.l = l; self.f = f; self.z = z
+        self.b = b ? 1 : nil; self.i = i ? 1 : nil; self.u = u ? 1 : nil
+    }
+    init?(_ x: Any) {
+        guard let x = x as? [String: Any], let s = (x["s"] as? NSNumber)?.intValue, let l = (x["l"] as? NSNumber)?.intValue,
+              s >= 0, l > 0 else { return nil }
+        self.s = s; self.l = l
+        f = (x["f"] as? String).flatMap { ["rounded", "hand", "serif", "mono"].contains($0) ? $0 : nil }
+        z = (x["z"] as? String).flatMap { ["s", "m", "l"].contains($0) ? $0 : nil }
+        b = (x["b"] as? NSNumber)?.boolValue == true ? 1 : nil
+        i = (x["i"] as? NSNumber)?.boolValue == true ? 1 : nil
+        u = (x["u"] as? NSNumber)?.boolValue == true ? 1 : nil
+        if f == nil && z == nil && b == nil && i == nil && u == nil { return nil }
+    }
+    var dict: [String: Any] {
+        var d: [String: Any] = ["s": s, "l": l]
+        if let f { d["f"] = f }
+        if let z { d["z"] = z }
+        if b != nil { d["b"] = 1 }
+        if i != nil { d["i"] = 1 }
+        if u != nil { d["u"] = 1 }
+        return d
+    }
+}
+
+extension NSAttributedString.Key {
+    /// The note's own marks for a stretch of text (what RichRun stores); the
+    /// real font is worked out from them in NoteTextView.styleChecks.
+    static let deskFont = NSAttributedString.Key("deskFont")
+    static let deskSize = NSAttributedString.Key("deskSize")
+    static let deskBold = NSAttributedString.Key("deskBold")
+    static let deskItalic = NSAttributedString.Key("deskItalic")
+    static let deskUnder = NSAttributedString.Key("deskUnder")
+    static let deskKeys: [NSAttributedString.Key] = [.deskFont, .deskSize, .deskBold, .deskItalic, .deskUnder]
 }
 
 /// A file dropped on a note, kept where it is: its name, its path and a
@@ -624,12 +675,14 @@ final class NotesStore {
         var st = NoteStyle(d?["style"] as? [String: Any])
         if d == nil { st.look = "paper" }
         st.min = nil
+        st.rich = nil
         return (d?["color"] as? String ?? NoteColor.all[0].hex, st)
     }
     func makeDefault(_ id: String) {
         guard let n = notes[id] else { return }
         var st = n.style ?? NoteStyle()
         st.min = nil
+        st.rich = nil
         Prefs.d.set(["color": NoteColor.paper(n.color), "style": st.dict], forKey: "noteDefaultLook")
     }
 
@@ -852,6 +905,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         filesBox.setHuggingPriority(.required, for: .vertical)
         text.onFiles = { [weak self] urls in self?.addFiles(urls) }
         text.onImage = { [weak self] img in self?.pastedImage(img) }
+        text.onRich = { [weak self] in self?.richChanged() }
         paper.onFiles = { [weak self] urls in self?.addFiles(urls) }
         paper.addSubview(scroll)
         paper.addSubview(filesBox)
@@ -972,18 +1026,10 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     }
 
     private func applyStyle() {
-        let size: CGFloat = style.sizeKind == "s" ? 13 : style.sizeKind == "l" ? 18 : 15
-        var font: NSFont
-        switch style.fontKind {
-        case "hand": font = NSFont(name: "Noteworthy-Light", size: size + 1) ?? .systemFont(ofSize: size)
-        case "serif":
-            let b = NSFont.systemFont(ofSize: size)
-            font = b.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? b
-        case "mono": font = .monospacedSystemFont(ofSize: size - 1, weight: .regular)
-        default:
-            let b = NSFont.systemFont(ofSize: size)
-            font = b.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? b
-        }
+        let size = NoteTextView.nominal(style.sizeKind)
+        let font = NoteTextView.makeFont(style.fontKind, style.sizeKind).font
+        text.fontKind = style.fontKind
+        text.sizeKind = style.sizeKind
         // One fixed line height, so lined and grid paper meet the lines of text.
         let lh = (size * 1.45).rounded()
         let para = NSMutableParagraphStyle()
@@ -998,6 +1044,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             storage.setAttributes([.font: font, .foregroundColor: ink, .paragraphStyle: para],
                                   range: NSRange(location: 0, length: storage.length))
         }
+        // The parts formatted on their own (style.rich) over the note's default.
+        text.applyRich(style.rich ?? [])
         // Text sits a little lower in its line so it rests on the ruling.
         text.lineHeight = lh
         text.paperKind = style.paperKind
@@ -1181,14 +1229,19 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     func update(from n: StickyNote) {
         showWeb = n.showWeb
         if colorHex != n.color { colorHex = n.color; paint() }
-        // Never under the person's fingers: a note being typed in keeps its text.
-        if text.string != n.body && !(isKeyWindow && firstResponder === text) {
+        // Never under the person's fingers: a note being typed in keeps its
+        // text, and the formatting that goes with it.
+        let typing = isKeyWindow && firstResponder === text
+        var next = n.style ?? NoteStyle()
+        if typing { next.rich = style.rich }
+        if text.string != n.body && !typing {
             applying = true
+            for k in NSAttributedString.Key.deskKeys { text.typingAttributes[k] = nil }
             text.string = n.body
             applying = false
+            text.applyRich(next.rich ?? [])
             text.styleChecks()
         }
-        let next = n.style ?? NoteStyle()
         if next != style {
             let wasFolded = style.folded
             if next.folded && !wasFolded { fullHeight = noteFrame.height }
@@ -1213,7 +1266,21 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         DispatchQueue.main.async { [weak self] in self?.text.styleChecks() }
         guard !applying else { return }
         titleLabel.stringValue = Self.firstLine(text.string)
-        store?.edited(id, body: text.string)
+        store?.edited(id, body: text.string, style: takeRich() ? style : nil)
+    }
+
+    /// The text's formatting into style.rich; true when it changed.
+    @discardableResult private func takeRich() -> Bool {
+        let runs = text.richRuns()
+        let v = runs.isEmpty ? nil : runs
+        guard v != style.rich else { return false }
+        style.rich = v
+        return true
+    }
+    /// A format picked or pasted: saved like the text.
+    private func richChanged() {
+        guard !applying, takeRich() else { return }
+        store?.edited(id, style: style)
     }
 
     // MARK: files
@@ -1403,6 +1470,69 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         }
     }
 
+    /// Testing: formats parts of a note whose text starts "A Serif" by the
+    /// same calls the menu and keys use; the steps in desk-note-format.json.
+    func formatTestForTest(to dir: String) {
+        guard text.string.hasPrefix("A Serif") else { return }
+        var out: [[String: Any]] = []
+        func step(_ name: String) {
+            out.append(["step": name, "runs": text.richRuns().map(\.dict), "saved": (store?.notes[id]?.style?.rich ?? []).map(\.dict),
+                        "text": text.string])
+        }
+        let ns = { self.text.string as NSString }
+        makeKeyAndOrderFront(nil)
+        makeFirstResponder(text)
+        step("start")
+        text.setSelectedRange(ns().range(of: "here"))
+        text.format(.deskFont, "mono")
+        step("here in Mono (menu with a selection)")
+        text.setSelectedRange(ns().range(of: "title"))
+        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: windowNumber,
+                                    context: nil, characters: "b", charactersIgnoringModifiers: "b", isARepeat: false, keyCode: 11) {
+            _ = text.performKeyEquivalent(with: e)
+        }
+        step("title bold (Command-B)")
+        text.setSelectedRange(ns().range(of: "plain"))
+        text.format(.deskSize, "l")
+        step("plain Large")
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        text.insertText("New ", replacementRange: NSRange(location: 0, length: 0))
+        step("typed at the start: runs move along")
+        let rpb = NSPasteboard(name: NSPasteboard.Name("desk-test-\(UUID().uuidString)"))
+        rpb.clearContents()
+        let rich = NSMutableAttributedString(string: "pasted bold and plain", attributes: [.font: NSFont.systemFont(ofSize: 30)])
+        rich.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: 30), range: NSRange(location: 7, length: 4))
+        if let d = try? rich.data(from: NSRange(location: 0, length: rich.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) {
+            rpb.setData(d, forType: .rtf)
+        }
+        rpb.setString(rich.string, forType: .string)
+        text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
+        text.insertText("\n", replacementRange: text.selectedRange())
+        let took = text.pasteSpecial(from: rpb)
+        rpb.releaseGlobally()
+        step("rich paste took=\(took)")
+        text.setSelectedRange(ns().range(of: "Serif"))
+        let cpb = NSPasteboard(name: NSPasteboard.Name("desk-test-\(UUID().uuidString)"))
+        let copied = text.copyRich(to: cpb)
+        out.append(["step": "copy Serif", "copied": copied, "rtf": cpb.data(forType: .rtf)?.count ?? 0, "html": cpb.string(forType: .html)?.contains("Serif") == true,
+                    "plain": cpb.string(forType: .string) ?? ""])
+        cpb.releaseGlobally()
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        if let st = text.textStorage {
+            var fonts: [String] = []
+            st.enumerateAttribute(.font, in: NSRange(location: 0, length: min(40, st.length))) { v, r, _ in
+                fonts.append("\(r.location)+\(r.length) \((v as? NSFont)?.fontName ?? "-")")
+            }
+            out.append(["fonts": fonts, "tk2": text.textLayoutManager != nil])
+        }
+        for (i, cl) in text.checkLines().enumerated() {
+            if let r = text.boxRect(cl.start) { out.append(["box": i, "x": r.minX, "y": r.minY]) }
+        }
+        if let j = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
+            try? j.write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-note-format.json"))
+        }
+    }
+
     /// Testing: the colour and holder fold-outs drawn to one picture (desk-note-foldouts.png).
     func drawFoldOutsForTest(to dir: String) {
         let paperColor = NoteColor.color(colorHex)
@@ -1502,8 +1632,20 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         add(L("Numbered list"), #selector(numberList), to: m)
         m.addItem(.separator())
         sub("Paper", Self.papers, current: style.paperKind, #selector(pickPaper(_:)))
-        sub("Font", Self.fonts, current: style.fontKind, #selector(pickFont(_:)))
-        sub("Text size", Self.sizes, current: style.sizeKind, #selector(pickSize(_:)))
+        // With words selected Font and Text size change only them (his ask,
+        // 19 Dec: "change some parts of the document font by highlighting
+        // before picking font"); with none, the whole note as before.
+        let picked = text.selectedRange().length > 0
+        sub("Font", Self.fonts, current: picked ? (text.selectionValue(.deskFont, or: style.fontKind) ?? "") : style.fontKind, #selector(pickFont(_:)))
+        sub("Text size", Self.sizes, current: picked ? (text.selectionValue(.deskSize, or: style.sizeKind) ?? "") : style.sizeKind, #selector(pickSize(_:)))
+        for (word, key, k) in [("Bold", NSAttributedString.Key.deskBold, "b"), ("Italic", .deskItalic, "i"), ("Underline", .deskUnder, "u")] {
+            let i = NSMenuItem(title: L(word), action: #selector(pickTrait(_:)), keyEquivalent: k)
+            i.keyEquivalentModifierMask = .command
+            i.target = self
+            i.representedObject = key.rawValue
+            i.state = text.formatIsOn(key) ? .on : .off
+            m.addItem(i)
+        }
         // See-through: a slider, solid at the left, quite clear at the right.
         let see = NSMenuItem()
         see.view = NoteSliderRow(title: L("See-through"), value: style.clearness / NoteStyle.maxClear) { [weak self] v, done in
@@ -1535,10 +1677,23 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
 
     @objc private func pickPaper(_ i: NSMenuItem) { setStyle { $0.paper = i.tag == 0 ? nil : Self.papers[i.tag].0 } }
     // A picked font is stored as picked: Handmade's own default is Handwriting.
-    @objc private func pickFont(_ i: NSMenuItem) { setStyle { $0.font = Self.fonts[i.tag].0 } }
+    @objc private func pickFont(_ i: NSMenuItem) {
+        let k = Self.fonts[i.tag].0
+        if text.selectedRange().length > 0 { text.format(.deskFont, k == style.fontKind ? nil : k); return }
+        setStyle { $0.font = k }
+    }
+    @objc private func pickTrait(_ i: NSMenuItem) {
+        guard let raw = i.representedObject as? String else { return }
+        if style.folded { setFolded(false) }
+        text.toggleFormat(NSAttributedString.Key(raw))
+    }
     @objc private func pickHolder(_ i: NSMenuItem) { setStyle { $0.holder = i.tag == 0 ? nil : NoteStyle.holderKinds[i.tag] } }
     @objc private func pickSticker(_ i: NSMenuItem) { setStyle { $0.sticker = i.tag == 0 ? nil : Self.stickers[i.tag].0 } }
-    @objc private func pickSize(_ i: NSMenuItem) { setStyle { $0.size = i.tag == 1 ? nil : Self.sizes[i.tag].0 } }
+    @objc private func pickSize(_ i: NSMenuItem) {
+        let k = Self.sizes[i.tag].0
+        if text.selectedRange().length > 0 { text.format(.deskSize, k == style.sizeKind ? nil : k); return }
+        setStyle { $0.size = i.tag == 1 ? nil : k }
+    }
     @objc private func useAsDefault() { store?.makeDefault(id) }
 
     @objc private func toggleWeb() {
@@ -1604,6 +1759,167 @@ final class NoteTextView: NSTextView {
     /// A picture pasted with no file behind it (a screenshot).
     var onImage: ((NSImage) -> Void)?
     var ink: NSColor = NoteColor.ink
+    /// The note's own font and size (what a stretch without its own uses).
+    var fontKind = "rounded"
+    var sizeKind = "m"
+    /// The formatting changed without the text changing (a pick, a key).
+    var onRich: (() -> Void)?
+
+    // MARK: formatting
+    // Parts of the text can have their own font, size, bold, italic or
+    // underline. The text storage keeps them as the desk* keys (what
+    // style.rich stores); styleChecks turns them into real fonts.
+
+    static func nominal(_ z: String) -> CGFloat { z == "s" ? 13 : z == "l" ? 18 : 15 }
+    private static var fontCache: [String: (NSFont, Bool)] = [:]
+    /// A font kind at a size, bold and/or italic; slant = no italic of its
+    /// own, so the words lean instead.
+    static func makeFont(_ kind: String, _ z: String, bold: Bool = false, italic: Bool = false) -> (font: NSFont, slant: Bool) {
+        let key = "\(kind)|\(z)|\(bold)|\(italic)"
+        if let c = fontCache[key] { return c }
+        let size = nominal(z)
+        var font: NSFont
+        switch kind {
+        case "hand": font = NSFont(name: "Noteworthy-Light", size: size + 1) ?? .systemFont(ofSize: size)
+        case "serif":
+            let b = NSFont.systemFont(ofSize: size)
+            font = b.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? b
+        case "mono": font = .monospacedSystemFont(ofSize: size - 1, weight: .regular)
+        default:
+            let b = NSFont.systemFont(ofSize: size)
+            font = b.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? b
+        }
+        var slant = false
+        if bold || italic {
+            var t = font.fontDescriptor.symbolicTraits
+            if bold { t.insert(.bold) }
+            if italic { t.insert(.italic) }
+            if let f = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(t), size: font.pointSize) { font = f }
+            let fm = NSFontManager.shared
+            if bold && !fm.traits(of: font).contains(.boldFontMask) {
+                font = kind == "hand" ? (NSFont(name: "Noteworthy-Bold", size: font.pointSize) ?? font) : fm.convert(font, toHaveTrait: .boldFontMask)
+            }
+            if italic && !fm.traits(of: font).contains(.italicFontMask) {
+                let f = fm.convert(font, toHaveTrait: .italicFontMask)
+                if fm.traits(of: f).contains(.italicFontMask) { font = f } else { slant = true }
+            }
+        }
+        fontCache[key] = (font, slant)
+        return (font, slant)
+    }
+
+    /// The real font for a stretch with these attributes.
+    private func runFont(_ a: [NSAttributedString.Key: Any]) -> (font: NSFont, slant: Bool)? {
+        let f = a[.deskFont] as? String, z = a[.deskSize] as? String
+        let b = a[.deskBold] != nil, i = a[.deskItalic] != nil
+        guard f != nil || z != nil || b || i else { return nil }
+        return Self.makeFont(f ?? fontKind, z ?? sizeKind, bold: b, italic: i)
+    }
+
+    /// Puts style.rich on the text (stretches past its end are cut short or
+    /// left out: an older copy of Desk or the site may have changed the text).
+    func applyRich(_ runs: [RichRun]) {
+        guard let storage = textStorage else { return }
+        let n = storage.length, ns = string as NSString
+        storage.beginEditing()
+        for k in NSAttributedString.Key.deskKeys { storage.removeAttribute(k, range: NSRange(location: 0, length: n)) }
+        for r in runs {
+            let a = min(r.s, n), e = min(r.s + r.l, n)
+            guard e > a else { continue }
+            let rg = ns.rangeOfComposedCharacterSequences(for: NSRange(location: a, length: e - a))
+            if let f = r.f { storage.addAttribute(.deskFont, value: f, range: rg) }
+            if let z = r.z { storage.addAttribute(.deskSize, value: z, range: rg) }
+            if r.b != nil { storage.addAttribute(.deskBold, value: true, range: rg) }
+            if r.i != nil { storage.addAttribute(.deskItalic, value: true, range: rg) }
+            if r.u != nil { storage.addAttribute(.deskUnder, value: true, range: rg) }
+        }
+        storage.endEditing()
+    }
+
+    /// The text's formatting as style.rich keeps it.
+    func richRuns() -> [RichRun] {
+        guard let storage = textStorage else { return [] }
+        var out: [RichRun] = []
+        storage.enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { a, r, _ in
+            let run = RichRun(s: r.location, l: r.length, f: a[.deskFont] as? String, z: a[.deskSize] as? String,
+                              b: a[.deskBold] != nil, i: a[.deskItalic] != nil, u: a[.deskUnder] != nil)
+            guard run.f != nil || run.z != nil || run.b != nil || run.i != nil || run.u != nil else { return }
+            if let last = out.last, last.s + last.l == run.s, last.f == run.f, last.z == run.z, last.b == run.b, last.i == run.i, last.u == run.u {
+                out[out.count - 1].l += run.l
+            } else {
+                out.append(run)
+            }
+        }
+        return out
+    }
+
+    /// One value of `key` over the selection (`or` where none is set); nil
+    /// when the selection mixes several.
+    func selectionValue(_ key: NSAttributedString.Key, or d: String) -> String? {
+        guard let storage = textStorage else { return d }
+        var seen = Set<String>()
+        storage.enumerateAttribute(key, in: selectedRange()) { v, _, _ in seen.insert(v as? String ?? d) }
+        return seen.count == 1 ? seen.first : seen.isEmpty ? d : nil
+    }
+
+    /// Bold, italic or underline on all of the selection (or for the next
+    /// words typed when nothing is selected).
+    func formatIsOn(_ key: NSAttributedString.Key) -> Bool {
+        let r = selectedRange()
+        guard r.length > 0, let storage = textStorage else { return typingAttributes[key] != nil }
+        var all = true
+        storage.enumerateAttribute(key, in: r) { v, _, stop in if v == nil { all = false; stop.pointee = true } }
+        return all
+    }
+
+    func toggleFormat(_ key: NSAttributedString.Key) { format(key, formatIsOn(key) ? nil : true) }
+
+    /// Sets (or with nil takes off) one format on the selection, with Undo;
+    /// with nothing selected it is for the next words typed.
+    func format(_ key: NSAttributedString.Key, _ value: Any?) {
+        let r = selectedRange()
+        guard r.length > 0, let storage = textStorage else {
+            typingAttributes[key] = value
+            styleTyping()
+            return
+        }
+        let before = richRuns()
+        storage.beginEditing()
+        if let value { storage.addAttribute(key, value: value, range: r) } else { storage.removeAttribute(key, range: r) }
+        storage.endEditing()
+        undoManager?.registerUndo(withTarget: self) { tv in MainActor.assumeIsolated { tv.restoreRich(before) } }
+        styleChecks()
+        onRich?()
+    }
+
+    private func restoreRich(_ runs: [RichRun]) {
+        let now = richRuns()
+        undoManager?.registerUndo(withTarget: self) { tv in MainActor.assumeIsolated { tv.restoreRich(now) } }
+        applyRich(runs)
+        styleChecks()
+        onRich?()
+    }
+
+    /// The next words typed in the font their formatting asks for.
+    private func styleTyping() {
+        let rf = runFont(typingAttributes)
+        if let f = rf?.font ?? baseFont { typingAttributes[.font] = f }
+        typingAttributes[.obliqueness] = rf?.slant == true ? 0.18 : nil
+        typingAttributes[.underlineStyle] = typingAttributes[.deskUnder] != nil ? NSUnderlineStyle.single.rawValue : nil
+    }
+
+    // Command-B, Command-I and Command-U.
+    override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        if window?.firstResponder === self, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+            switch e.charactersIgnoringModifiers?.lowercased() {
+            case "b": toggleFormat(.deskBold); return true
+            case "i": toggleFormat(.deskItalic); return true
+            case "u": toggleFormat(.deskUnder); return true
+            default: break
+            }
+        }
+        return super.performKeyEquivalent(with: e)
+    }
 
     // MARK: checklists
     // A line starting "[ ] " (open) or "[x] " (ticked) is a checklist item,
@@ -1640,6 +1956,13 @@ final class NoteTextView: NSTextView {
         let frag = lm.lineFragmentRect(forGlyphAt: g.location, effectiveRange: nil)
         let x = frag.minX + lm.location(forGlyphAt: g.location).x + textContainerOrigin.x
         let side = Self.boxSide(baseFont ?? font)
+        // A line made taller by bigger words: the box keeps to the words'
+        // baseline, where it sits on an ordinary line, not the line's middle.
+        if frag.height > lineHeight + 0.5 {
+            let desc = abs((baseFont ?? font)?.descender ?? 3)
+            let mid = frag.minY + textContainerOrigin.y + lm.location(forGlyphAt: g.location).y - lineHeight / 2 + desc
+            return NSRect(x: x + 1, y: mid - side / 2 + 1, width: side, height: side)
+        }
         return NSRect(x: x + 1, y: r.midY - side / 2 + 1, width: side, height: side)
     }
     static func boxSide(_ f: NSFont?) -> CGFloat { min(max(11, (f?.pointSize ?? 14) * 0.85), 15) }
@@ -1647,27 +1970,59 @@ final class NoteTextView: NSTextView {
     /// the same on every item whatever the font.
     static func markerWidth(_ f: NSFont?) -> CGFloat { boxSide(f) + 1 + 9 }
 
-    /// Colours and strike-through for the checklist lines (no undo, no save).
+    /// Fonts, colours and strike-through (no undo, no save).
     func styleChecks() {
         guard let storage = textStorage else { return }
         let ns = string as NSString
-        storage.beginEditing()
-        storage.removeAttribute(.strikethroughStyle, range: NSRange(location: 0, length: storage.length))
-        storage.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: storage.length))
-        // The whole note back in the note's own font each pass, so every
-        // marker is the same width and every box and its words line up (his
-        // screenshot, 18 Dec: a typed or pasted marker kept another font and
-        // its box and words sat further along than the next item's).
-        if let f = baseFont ?? font { storage.addAttribute(.font, value: f, range: NSRange(location: 0, length: storage.length)) }
-        storage.removeAttribute(.kern, range: NSRange(location: 0, length: storage.length))
+        let all = NSRange(location: 0, length: storage.length)
         let mf = baseFont ?? font ?? .systemFont(ofSize: 14)
-        // Every marker ("[ ] " or "[x] ") takes exactly the box and a gap:
-        // the last character's spacing makes up the difference, so the words
-        // always start at the same place with room after the box (his 19 Dec:
-        // "there is no spacing between the thing and the stuff you write").
+        storage.beginEditing()
+        for k: NSAttributedString.Key in [.strikethroughStyle, .underlineStyle, .obliqueness, .kern] { storage.removeAttribute(k, range: all) }
+        storage.addAttribute(.foregroundColor, value: ink, range: all)
+        // Every stretch back in the note's own font each pass unless it was
+        // given its own (style.rich), so a typed or pasted marker never keeps
+        // another font (his screenshot, 18 Dec), while a word made Serif or
+        // bold stays so (his 19 Dec: "change some parts of the document font
+        // by highlighting before picking font").
+        storage.enumerateAttributes(in: all) { a, r, _ in
+            if let rf = runFont(a) {
+                storage.addAttribute(.font, value: rf.font, range: r)
+                if rf.slant { storage.addAttribute(.obliqueness, value: 0.18, range: r) }
+            } else {
+                storage.addAttribute(.font, value: mf, range: r)
+            }
+            if a[.deskUnder] != nil { storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: r) }
+        }
+        // A line with bigger words gets a taller line: on lined or grid
+        // paper a whole number of rulings, so the ruling still meets the text.
+        let baseSize = Self.nominal(sizeKind)
+        var i = 0
+        while i < ns.length {
+            let pr = ns.paragraphRange(for: NSRange(location: i, length: 0))
+            var big: CGFloat = 0
+            storage.enumerateAttribute(.deskSize, in: pr) { v, _, _ in if let z = v as? String { big = max(big, Self.nominal(z)) } }
+            let para = NSMutableParagraphStyle()
+            var lh = lineHeight
+            if big > baseSize {
+                let want = (big * 1.45).rounded()
+                lh = paperKind == "plain" ? max(lineHeight, want) : (want / lineHeight).rounded(.up) * lineHeight
+            }
+            para.minimumLineHeight = lh
+            para.maximumLineHeight = lh
+            storage.addAttribute(.paragraphStyle, value: para, range: pr)
+            i = NSMaxRange(pr)
+        }
+        // Every marker ("[ ] " or "[x] ") in the note's own font, taking
+        // exactly the box and a gap: the last character's spacing makes up
+        // the difference, so the words always start at the same place with
+        // room after the box (his 19 Dec: "there is no spacing between the
+        // thing and the stuff you write").
         let want = Self.markerWidth(mf)
         for c in checkLines() {
             let marker = NSRange(location: c.start, length: 4)
+            storage.addAttribute(.font, value: mf, range: marker)
+            storage.removeAttribute(.underlineStyle, range: marker)
+            storage.removeAttribute(.obliqueness, range: marker)
             storage.addAttribute(.foregroundColor, value: NSColor.clear, range: marker)
             let has = storage.attributedSubstring(from: marker).size().width
             storage.addAttribute(.kern, value: want - has, range: NSRange(location: c.start + 3, length: 1))
@@ -1681,7 +2036,7 @@ final class NoteTextView: NSTextView {
         typingAttributes[.foregroundColor] = ink
         typingAttributes[.strikethroughStyle] = nil
         typingAttributes[.kern] = nil
-        if let f = baseFont { typingAttributes[.font] = f }
+        styleTyping()
         needsDisplay = true
     }
 
@@ -1895,7 +2250,60 @@ final class NoteTextView: NSTextView {
             onFiles(urls); return true
         }
         if pb.string(forType: .string) == nil, let onImage, let img = NSImage(pasteboard: pb) { onImage(img); return true }
-        return pasteChecklist(from: pb)
+        return pasteChecklist(from: pb) || pasteRich(from: pb)
+    }
+
+    /// Text copied from Notes, a web page or a document keeps its bold,
+    /// italic and underline; its fonts and sizes become the note's.
+    /// false = nothing formatted, an ordinary paste.
+    func pasteRich(from pb: NSPasteboard) -> Bool {
+        guard let types = pb.types, types.contains(.rtf) || types.contains(.rtfd) || types.contains(.html),
+              let src = pb.readObjects(forClasses: [NSAttributedString.self])?.first as? NSAttributedString, src.length > 0,
+              let storage = textStorage else { return false }
+        let plain = src.string.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        guard (plain as NSString).length == src.length else { return false }
+        var base = typingAttributes
+        for k: NSAttributedString.Key in [.deskBold, .deskItalic, .deskUnder] { base[k] = nil }
+        let out = NSMutableAttributedString(string: plain, attributes: base)
+        var any = false
+        let fm = NSFontManager.shared
+        src.enumerateAttributes(in: NSRange(location: 0, length: src.length)) { a, r, _ in
+            if let f = a[.font] as? NSFont {
+                let t = fm.traits(of: f)
+                if t.contains(.boldFontMask) { out.addAttribute(.deskBold, value: true, range: r); any = true }
+                if t.contains(.italicFontMask) { out.addAttribute(.deskItalic, value: true, range: r); any = true }
+            }
+            if let u = a[.underlineStyle] as? Int, u != 0 { out.addAttribute(.deskUnder, value: true, range: r); any = true }
+        }
+        guard any else { return false }
+        let sel = selectedRange()
+        guard shouldChangeText(in: sel, replacementString: plain) else { return true }
+        storage.replaceCharacters(in: sel, with: out)
+        didChangeText()
+        setSelectedRange(NSRange(location: sel.location + out.length, length: 0))
+        return true
+    }
+
+    /// A selection with formatting also goes out as RTF and HTML, so other
+    /// apps keep its fonts, bold, italic and underline.
+    func copyRich(to pb: NSPasteboard) -> Bool {
+        let r = selectedRange()
+        guard r.length > 0, let storage = textStorage else { return false }
+        var has = false
+        storage.enumerateAttributes(in: r) { a, _, stop in
+            if NSAttributedString.Key.deskKeys.contains(where: { a[$0] != nil }) { has = true; stop.pointee = true }
+        }
+        guard has else { return false }
+        let part = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: r))
+        let whole = NSRange(location: 0, length: part.length)
+        for k: NSAttributedString.Key in [.foregroundColor, .kern, .paragraphStyle, .strikethroughStyle] + NSAttributedString.Key.deskKeys {
+            part.removeAttribute(k, range: whole)
+        }
+        pb.clearContents()
+        pb.setString(part.string, forType: .string)
+        if let d = try? part.data(from: whole, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) { pb.setData(d, forType: .rtf) }
+        if let d = try? part.data(from: whole, documentAttributes: [.documentType: NSAttributedString.DocumentType.html]) { pb.setData(d, forType: .html) }
+        return true
     }
 
     /// The copy of a selection with checklist items, as other apps read a
@@ -1942,11 +2350,11 @@ final class NoteTextView: NSTextView {
     }
 
     override func copy(_ sender: Any?) {
-        if !copyChecklist(to: .general) { super.copy(sender) }
+        if !copyChecklist(to: .general) && !copyRich(to: .general) { super.copy(sender) }
     }
 
     override func cut(_ sender: Any?) {
-        if copyChecklist(to: .general) { insertText("", replacementRange: selectedRange()) } else { super.cut(sender) }
+        if copyChecklist(to: .general) || copyRich(to: .general) { insertText("", replacementRange: selectedRange()) } else { super.cut(sender) }
     }
 
     /// "[] " or "- [ ] " typed at a line's start begins an item.

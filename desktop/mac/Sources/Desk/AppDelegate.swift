@@ -358,6 +358,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let wins = notes.allWindows.filter { $0.isVisible }
         for w in wins { w.forceControls = hover; w.contentView?.layoutSubtreeIfNeeded(); w.contentView?.displayIfNeeded() }
         guard !wins.isEmpty else { return }
+        // A note starting "A Serif" gets formatted by the test before the hover pictures.
+        if hover { for w in wins { w.formatTestForTest(to: dir) } }
         var pics: [(NSRect, NSBitmapImageRep, Bool)] = []
         for w in wins {
             guard let v = w.contentView else { continue }
