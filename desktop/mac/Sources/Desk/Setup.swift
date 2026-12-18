@@ -86,7 +86,21 @@ final class SetupPanel: NSObject, NSWindowDelegate {
 
     /// Off to the left of the screen, so the calendar and the icons (which
     /// Finder lines up from the right) stay in view while the switches change.
+    /// The window as tall as its content, never taller than the screen.
+    private func fitToScreen() {
+        guard let scroll = panel.contentView as? NSScrollView, let content = scroll.documentView else { return }
+        let width: CGFloat = 420
+        panel.setContentSize(NSSize(width: width, height: panel.contentRect(forFrameRect: panel.frame).height))
+        scroll.layoutSubtreeIfNeeded()
+        content.layoutSubtreeIfNeeded()
+        let need = max(content.frame.height, content.fittingSize.height)
+        let room = (panel.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
+        let titleBar = panel.frame.height - panel.contentRect(forFrameRect: panel.frame).height
+        panel.setContentSize(NSSize(width: width, height: min(need, room - titleBar - 16)))
+    }
+
     private func placeBesideDesktop() {
+        fitToScreen()
         guard let screen = NSScreen.main else { panel.center(); return }
         let area = screen.visibleFrame
         let size = panel.frame.size
@@ -207,27 +221,23 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         cons += rows.map { $0.widthAnchor.constraint(equalToConstant: 380) }
         NSLayoutConstraint.activate(cons)
         // Taller than the screen (the Calendar look section made it so: his
-        // 19 Dec, settings "out of screen"): the window fits the screen and
-        // its content scrolls, starting at the top.
-        let fit = content.fittingSize
-        let room = (NSScreen.main?.visibleFrame.height ?? 800) - 24
-        if fit.height > room {
-            let scroll = NSScrollView()
-            scroll.hasVerticalScroller = true
-            scroll.drawsBackground = false
-            scroll.autohidesScrollers = true
-            content.translatesAutoresizingMaskIntoConstraints = false
-            scroll.documentView = content
-            NSLayoutConstraint.activate([
-                content.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-                content.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
-                content.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
-            ])
-            panel.contentView = scroll
-            panel.setContentSize(NSSize(width: fit.width, height: room))
-        } else {
-            panel.contentView = content
-        }
+        // 19 Dec, settings "out of screen"): the content always sits in a
+        // scroll view, measured after layout (a measure taken before the
+        // wrapped lines were laid out came out short and the window then
+        // grew off the bottom), and the window is no taller than the screen.
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        content.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = content
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+            content.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+        ])
+        panel.contentView = scroll
+        fitToScreen()
         panel.initialFirstResponder = cont
     }
 
