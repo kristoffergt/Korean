@@ -15,7 +15,8 @@ internal static class Native
     public const long WS_CHILD = 0x40000000L, WS_POPUP = 0x80000000L, WS_CLIPSIBLINGS = 0x04000000L;
     public const long WS_EX_TOOLWINDOW = 0x80L, WS_EX_NOACTIVATE = 0x08000000L, WS_EX_TRANSPARENT = 0x20L, WS_EX_APPWINDOW = 0x40000L;
     public const uint SWP_NOACTIVATE = 0x10, SWP_NOZORDER = 0x4, SWP_SHOWWINDOW = 0x40, SWP_NOOWNERZORDER = 0x200;
-    public static readonly IntPtr HWND_BOTTOM = new(1);
+    public static readonly IntPtr HWND_BOTTOM = new(1), HWND_TOPMOST = new(-1), HWND_NOTOPMOST = new(-2);
+    public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2;
     public const uint SMTO_NORMAL = 0;
     public const int SM_CXDOUBLECLK = 36, SM_CYDOUBLECLK = 37;
 

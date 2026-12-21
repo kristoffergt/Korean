@@ -3475,11 +3475,23 @@ enum Toast {
     private static var timer: Timer?
 
     static func show(_ message: String, action title: String, _ onAction: @escaping () -> Void, extra: (String, () -> Void)? = nil) {
+        show(message, warn: nil, action: title, onAction, extra: extra)
+    }
+
+    /// warn: words after the message in red (a class moved, Desk 0.31: the
+    /// page's notice that classes keep the same time every week).
+    static func show(_ message: String, warn: String?, action title: String, _ onAction: @escaping () -> Void, extra: (String, () -> Void)? = nil) {
         hide()
         action = onAction
         extraAction = extra?.1
         let label = NSTextField(labelWithString: message)
         label.font = .systemFont(ofSize: 13, weight: .medium)
+        if let warn, !warn.isEmpty {
+            let t = NSMutableAttributedString(string: message + "\n", attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
+            t.append(NSAttributedString(string: warn, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.systemRed]))
+            label.attributedStringValue = t
+            label.maximumNumberOfLines = 2
+        }
         let button = NSButton(title: title, target: ToastTarget.shared, action: #selector(ToastTarget.pressed))
         button.bezelStyle = .rounded
         var views: [NSView] = [label, button]
@@ -3514,7 +3526,8 @@ enum Toast {
         p.setFrame(NSRect(x: vf.midX - size.width / 2, y: vf.minY + 40, width: size.width, height: size.height), display: true)
         p.orderFrontRegardless()
         panel = p
-        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { _ in MainActor.assumeIsolated { hide() } }
+        // A notice with red words stays a little longer to be read.
+        timer = Timer.scheduledTimer(withTimeInterval: (warn?.isEmpty == false) ? 8 : 5, repeats: false) { _ in MainActor.assumeIsolated { hide() } }
     }
 
     static func hide() {
@@ -3525,6 +3538,12 @@ enum Toast {
     }
 
     fileprivate static func run() { let a = action; hide(); a?() }
+    /// Testing (-snapshotDir): the toast's picture, if it is up.
+    static func draw(to url: URL) {
+        guard let v = panel?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
     fileprivate static func runExtra() { let a = extraAction; hide(); a?() }
 }
 

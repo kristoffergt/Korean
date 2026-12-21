@@ -8,29 +8,53 @@ namespace Desk;
 
 /// Where the month goes, in the page's units (CSS pixels): each date is
 /// `cols` x `rows` whole slots of the icon grid. The same numbers and the
-/// same sums as the Mac's DeskGrid.
-internal record struct DeskGrid(double sw, double sh, double cols, double rows, double head, double slotsY, double x, double y)
+/// same sums as the Mac's DeskGrid. px/py: where the icon lattice starts,
+/// slotsX: slots across, c0/r0: the calendar's left and top edge in slots
+/// from there (Desk 0.31).
+internal record struct DeskGrid(double sw, double sh, double cols, double rows, double head, double slotsY, double x, double y,
+    double px = 2, double py = 2, double slotsX = 7, double c0 = 0, double r0 = 0)
 {
     public JsonObject Json() => new()
     {
-        ["cols"] = cols, ["head"] = head, ["rows"] = rows, ["sh"] = sh, ["slotsY"] = slotsY, ["sw"] = sw, ["x"] = x, ["y"] = y,
+        ["c0"] = c0, ["cols"] = cols, ["head"] = head, ["px"] = px, ["py"] = py, ["r0"] = r0, ["rows"] = rows, ["sh"] = sh,
+        ["slotsX"] = slotsX, ["slotsY"] = slotsY, ["sw"] = sw, ["x"] = x, ["y"] = y,
     };
 
-    public static DeskGrid Layout(double width, double height, IconGrid icons, double scale)
+    /// As the Mac's: without a place of its own as big as fits and centred
+    /// across at the top; with one (Prefs.Place: Desk settings' Position and
+    /// Date size, or Place on screen), the size and edges chosen, in whole
+    /// slots, kept on the screen.
+    public static DeskGrid Layout(double width, double height, IconGrid icons, double scale, Prefs.Place? place = null)
     {
+        var pl = place ?? Prefs.CalendarPlace;
         var cal = Prefs.GridCalibration;
         double sw = cal?["sw"] ?? icons.SpacingX / scale, sh = cal?["sh"] ?? icons.SpacingY / scale;
         // Explorer's lattice starts at the top left of the work area, a couple
         // of pixels in; real icon positions, once read, replace this.
         double px = cal?["x"] ?? 2, py = cal?["y"] ?? 2;
         var slotsX = Math.Max(0, Math.Floor((width - px) / sw));
-        var slotsY = Math.Max(0, Math.Floor((height - py) / sh));
-        double cols, x;
+        var allY = Math.Max(0, Math.Floor((height - py) / sh));
+        double cols, x, c0 = 0;
         if (slotsX < 7) { cols = 1; sw = (width - 20) / 7; x = 10; }
-        else { cols = Math.Min(3, Math.Floor(slotsX / 7)); x = px + Math.Floor((slotsX - 7 * cols) / 2) * sw; }
-        var rows = slotsY >= 13 ? 2 : 1;
+        else
+        {
+            var most = Math.Min(3, Math.Floor(slotsX / 7));
+            cols = pl.Cols > 0 ? Math.Min(pl.Cols, most) : most;
+            var room = slotsX - 7 * cols;
+            c0 = pl.Side switch
+            {
+                "left" => 0,
+                "right" => room,
+                "custom" => Math.Min(Math.Max(0, pl.C0), room),
+                _ => Math.Floor(room / 2),
+            };
+            x = px + c0 * sw;
+        }
+        double rows = pl.Rows > 0 ? Math.Min(pl.Rows, allY >= 12 ? 2 : 1) : (allY >= 13 ? 2 : 1);
+        var r0 = Math.Min(Math.Max(0, pl.R0), Math.Max(0, allY - 6 * rows));
+        var slotsY = allY - r0;
         var head = slotsY >= 6 * rows + 1 ? sh : 0;
-        return new DeskGrid(sw, sh, cols, rows, head, slotsY, x, py);
+        return new DeskGrid(sw, sh, cols, rows, head, slotsY, x, py + r0 * sh, px, py, slotsX, c0, r0);
     }
 }
 
@@ -165,6 +189,15 @@ internal sealed class CalendarController
     public event Action? Moved;
     IntPtr worker, hwnd;
     bool listening;
+    /// Place on screen (Desk 0.31): the window comes out of the desktop to
+    /// take the pointer, then goes back in. trying: the place being tried.
+    public bool Placing { get; private set; }
+    Prefs.Place? trying;
+    /// The page's own measure of the scale (its width against the window's),
+    /// when it differs from the monitor's DPI: text scaling and WebView2's
+    /// zoom can make CSS pixels bigger than DPI / 96 says.
+    double? measuredScale;
+    public event Action<bool>? PlacingChanged;
     readonly System.Windows.Forms.Timer watch = new() { Interval = 5000 };
     bool attached;
 
@@ -196,7 +229,7 @@ internal sealed class CalendarController
         {
             if (e.Category == UserPreferenceCategory.Desktop) Form.LoadWallpaper();
         };
-        SystemEvents.DisplaySettingsChanged += (_, _) => Fit();
+        SystemEvents.DisplaySettingsChanged += (_, _) => { Fit(); _ = CheckScale(); };
     }
 
     /// Puts the window into the wallpaper's WorkerW (again after Explorer restarts).
@@ -218,7 +251,8 @@ internal sealed class CalendarController
     public void Fit()
     {
         if (!attached) return;
-        Scale = DesktopWindows.PrimaryScale();
+        var dpiScale = DesktopWindows.PrimaryScale();
+        Scale = measuredScale ?? dpiScale;
         var work = Screen.PrimaryScreen!.WorkingArea;
         Origin = work.Location;
         var p = new POINT(work.Left, work.Top);
@@ -226,14 +260,97 @@ internal sealed class CalendarController
         SetWindowPos(hwnd, HWND_BOTTOM, p.X, p.Y, work.Width, work.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
         Moved?.Invoke();
         Icons = IconGrid.Read(Scale);
-        var g = DeskGrid.Layout(work.Width / Scale, work.Height / Scale, Icons, Scale);
+        var g = DeskGrid.Layout(work.Width / Scale, work.Height / Scale, Icons, Scale, trying);
         if (g != Grid)
         {
             Grid = g;
-            Log.Write(string.Format(CultureInfo.InvariantCulture, "grid: slot {0:0.#}x{1:0.#} ({2}), scale {3}, work area {4}x{5} at {6},{7}, {8}x{9} slots per date",
-                g.sw, g.sh, Icons.Source, Scale, work.Width, work.Height, work.Left, work.Top, g.cols, g.rows));
+            var bounds = Screen.PrimaryScreen!.Bounds;
+            Log.Write(string.Format(CultureInfo.InvariantCulture, "grid: slot {0:0.#}x{1:0.#} ({2}), scale {3} (DPI {10}), work area {4}x{5} at {6},{7} (screen {11}x{12} at {13},{14}, window at {15},{16} in the desktop), lattice from {17:0},{18:0}, calendar at slot {19},{20}, {8}x{9} slots per date",
+                g.sw, g.sh, Icons.Source, Scale, work.Width, work.Height, work.Left, work.Top, g.cols, g.rows, dpiScale,
+                bounds.Width, bounds.Height, bounds.Left, bounds.Top, p.X, p.Y, g.px, g.py, g.c0, g.r0));
             Send("grid", g.Json());
         }
+    }
+
+    /// The page says how wide it is: with Windows' text size or WebView2's
+    /// zoom the CSS pixel can be bigger than the monitor's DPI says, and the
+    /// dates then sat off the icon grid (his "position on windows is a bit
+    /// fucked"). The measured scale is used when it differs by more than 2%.
+    public async Task CheckScale()
+    {
+        if (!PageReady || Placing) return;
+        try
+        {
+            if (await Call("return [innerWidth, innerHeight, devicePixelRatio]") is not JsonArray a || a.Count < 3) return;
+            double w = a[0]!.GetValue<double>(), dpr = a[2]!.GetValue<double>();
+            var work = Screen.PrimaryScreen!.WorkingArea;
+            if (w < 100) return;
+            var page = work.Width / w;
+            var dpi = DesktopWindows.PrimaryScale();
+            double? want = Math.Abs(page - dpi) / dpi > 0.02 ? page : null;
+            Log.Write(string.Format(CultureInfo.InvariantCulture, "calendar: page {0:0} css px wide in a {1} px window (scale {2:0.###}, DPI says {3:0.###}, devicePixelRatio {4:0.###}){5}",
+                w, work.Width, page, dpi, dpr, want != null ? ", using the page's" : ""));
+            if (want != measuredScale) { measuredScale = want; Fit(); }
+        }
+        catch (Exception e) { Log.Write("calendar: scale not measured, " + e.Message); }
+    }
+
+    /// Place on screen: out of the wallpaper's WorkerW, over every window,
+    /// taking the pointer; Done or Cancel puts it back in.
+    public void SetPlacing(bool on)
+    {
+        if (on == Placing || !attached) return;
+        Placing = on;
+        trying = on ? Prefs.CalendarPlace : null;
+        if (on)
+        {
+            var h = hwnd;
+            var style = Style(h, GWL_STYLE);
+            SetParent(h, IntPtr.Zero);
+            SetWindowLongPtr(h, GWL_STYLE, new IntPtr((style & ~WS_CHILD) | WS_POPUP));
+            var work = Screen.PrimaryScreen!.WorkingArea;
+            SetWindowPos(h, HWND_TOPMOST, work.Left, work.Top, work.Width, work.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            Log.Write("calendar: place on screen started");
+        }
+        else
+        {
+            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+            Attach();
+            Log.Write("calendar: place on screen ended");
+        }
+        Send("placeMode", new JsonObject { ["on"] = on });
+        PlacingChanged?.Invoke(on);
+        if (on) FitPlacing();
+    }
+
+    /// While placing the window is a top-level window over the work area.
+    void FitPlacing()
+    {
+        var work = Screen.PrimaryScreen!.WorkingArea;
+        Origin = work.Location;
+        var g = DeskGrid.Layout(work.Width / Scale, work.Height / Scale, Icons, Scale, trying);
+        if (g != Grid) { Grid = g; Send("grid", g.Json()); }
+        Moved?.Invoke();
+    }
+
+    /// Desk settings' Position and Date size while they change (null: as saved).
+    public void Preview(Prefs.Place? place)
+    {
+        if (Placing) return;
+        trying = place;
+        Fit();
+    }
+
+    void PlaceTried(JsonObject d)
+    {
+        if (!Placing) return;
+        if (d["auto"] is JsonValue av && av.TryGetValue<bool>(out var auto) && auto) trying = new Prefs.Place();
+        else
+        {
+            int N(string k) => d[k] is JsonValue v && v.TryGetValue<double>(out var x) ? (int)Math.Round(x) : 0;
+            trying = new Prefs.Place("custom", Math.Max(0, N("c0")), Math.Max(0, N("r0")), Math.Clamp(N("cols"), 1, 3), Math.Clamp(N("rows"), 1, 2));
+        }
+        FitPlacing();
     }
 
     public void Recalibrated() => Fit();
@@ -299,6 +416,19 @@ internal sealed class CalendarController
                 Form.Web.Send("desktopShown", new JsonObject { ["on"] = DesktopReveal.UserShown });
                 Form.Web.Send("look", (SetupForm.PreviewLook ?? Prefs.CalendarLook).Json());
                 StateChanged?.Invoke(SignedIn);
+                _ = CheckScale();
+                break;
+            case "placeTry":
+                PlaceTried(data);
+                break;
+            case "placeDone":
+                if (data["save"] is JsonValue sv && sv.TryGetValue<bool>(out var save) && save && trying is { } t)
+                {
+                    Prefs.CalendarPlace = t;
+                    Log.Write(string.Format(CultureInfo.InvariantCulture, "calendar: placed at slot {0},{1}, {2}x{3} per date ({4})", Grid.c0, Grid.r0, Grid.cols, Grid.rows, t.Side));
+                    SetupForm.PlaceChanged();
+                }
+                SetPlacing(false);
                 break;
             case "notesChanged":
                 NotesChanged?.Invoke(data);

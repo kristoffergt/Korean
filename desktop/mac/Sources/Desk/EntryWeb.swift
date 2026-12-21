@@ -77,6 +77,8 @@ final class EntryWeb: NSObject, NSWindowDelegate, WKNavigationDelegate {
     }
 
     /// Testing (-snapshotDir): the window's picture, if it is up.
+    /// Testing: the window put away.
+    static func closeAll() { shared?.close() }
     static func draw(to url: URL, done: @escaping () -> Void) {
         guard let w = shared, w.panel.isVisible else { done(); return }
         w.web.takeSnapshot(with: nil) { img, _ in
@@ -172,7 +174,7 @@ final class EntryWeb: NSObject, NSWindowDelegate, WKNavigationDelegate {
                 guard let files = FileDates.shared else { send("entryResult", ["req": req, "r": ["ok": false]]); return }
                 files.act(a) { [weak self] r in
                     self?.send("entryResult", ["req": req, "r": r])
-                    guard what == "fileRemove", r["ok"] as? Bool == true else { return }
+                    guard what == "fileRemove", r["ok"] as? Bool == true, (a["key"] as? String)?.hasPrefix("s:") != true else { return }
                     let name = r["title"] as? String ?? ""
                     let shown = name.count > 40 ? String(name.prefix(39)) + "\u{2026}" : name
                     Toast.show(String(format: L("Removed \"%@\" from this day"), shown), action: L("Undo")) { [weak self] in

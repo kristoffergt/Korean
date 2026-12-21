@@ -22,6 +22,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     /// Started by macOS at login (no bubble then, the desktop is already in
     /// view), or opened by the person (the desktop is shown with a bubble).
     private var openedAtLogin = false
+    private var shelf: ShelfPanel?
+
+    /// The shelf on the screen's edge (Desk 0.31), made when first wanted.
+    private func setShelf(_ on: Bool) {
+        if on && shelf == nil { shelf = ShelfPanel() }
+        shelf?.setShown(on && !Prefs.allHidden)
+        Log.write("shelf: \(on ? "on" : "off")")
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let ev = NSAppleEventManager.shared().currentAppleEvent
@@ -81,6 +89,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             self?.calendar.send("look", Prefs.look.dict)
         }
         SetupPanel.onLook = { [weak self] look in self?.calendar.send("look", look.dict) }
+        // Desk 0.31: the calendar's place, the frame to place it by hand, the shelf.
+        SetupPanel.onPlacePreview = { [weak self] p in self?.calendar.preview(place: p) }
+        SetupPanel.onPlace = { [weak self] in
+            guard let self, Prefs.calendarShown else { return }
+            self.calendar.setPlacing(true)
+        }
+        SetupPanel.onShelf = { [weak self] on in self?.setShelf(on) }
+        calendar.onPlacing = { [weak self] on in
+            guard let self else { return }
+            self.spots.shown = !on && Prefs.calendarShown
+            if on { self.clicks.stop() } else if Prefs.calendarShown { self.clicks.start() }
+        }
+        DeskStore.shared.onChange = { [weak self] in self?.files?.push(); self?.shelf?.reload() }
         calendar.onSpots = { [weak self] data in self?.spots.update(data) }
         calendar.onLoad = { [weak self] in self?.spots?.clear() }
         calendar.onFrame = { [weak self] in self?.spots?.place() }
@@ -102,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         macCals.start()
         if Prefs.calendarShown { clicks.start() }
         if Prefs.notesShown { notes.showVisible() }
+        if Prefs.shelfOn && !Prefs.allHidden { setShelf(true) }
         syncStatusIcon()
         HotKeys.register(1, keyCode: kVK_ANSI_C) { [weak self] in self?.toggleCalendar() }
         HotKeys.register(2, keyCode: kVK_ANSI_N) { [weak self] in self?.toggleNotes() }
@@ -144,6 +166,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             // pointer would (nothing of his moves: a test copy's own page).
             if Prefs.d.bool(forKey: "snapshotWeek") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotWeek(to: dir) }
+            }
+            // -snapshotStore YES (a test copy with -testStoreDir/-testDesktopDir):
+            // the question, an item into a date, the day list, the shelf open
+            // and folded, the class notice, the place-on-screen frame.
+            if Prefs.d.bool(forKey: "snapshotStore") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in self?.snapshotStore(to: dir) }
             }
             if Prefs.d.bool(forKey: "snapshotHide") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotHide(to: dir) }
@@ -487,6 +515,89 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     /// on the same (full) date, then the day list is drawn, the folder gets
     /// words of its own, and the second file is taken off; desk-files.json
     /// says what the links and the icons were after each step.
+    private func snapshotStore(to dir: String) {
+        let base = URL(fileURLWithPath: dir)
+        var report: [String: Any] = [:]
+        func note(_ k: String, _ v: Any) {
+            report[k] = v
+            if let d = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: base.appendingPathComponent("desk-store.json")) }
+        }
+        let today: String = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date()) }()
+        DeskStore.drawAsk(to: base.appendingPathComponent("desk-ask.png"), name: "Venture Capital & Practice KUBS", date: today)
+        let store = DeskStore.shared
+        let desk = FileDates.desktopDir
+        store.moveIn(name: "Venture Capital & Practice KUBS", from: desk, date: today) { [weak self] a in
+            store.moveIn(name: "Term paper.docx", from: desk, date: today) { b in
+                store.moveIn(name: "Receipt.pdf", from: desk, date: "shelf") { c in
+                    store.moveIn(name: "Photos", from: desk, date: "shelf") { d in
+                        guard let self else { return }
+                        let inDocs = (try? FileManager.default.contentsOfDirectory(atPath: DeskStore.folder(today).path)) ?? []
+                        let onShelf = (try? FileManager.default.contentsOfDirectory(atPath: DeskStore.folder("shelf").path)) ?? []
+                        let left = (try? FileManager.default.contentsOfDirectory(atPath: desk.path)) ?? []
+                        note("moved", ["date": [a?.name ?? "", b?.name ?? ""], "shelf": [c?.name ?? "", d?.name ?? ""], "inDateFolder": inDocs.sorted(), "inShelfFolder": onShelf.sorted(), "desktopLeft": left.sorted()])
+                        let shelf = ShelfPanel()
+                        shelf.draw(to: base.appendingPathComponent("desk-shelf-open.png"))
+                        Prefs.shelfFolded = true
+                        shelf.draw(to: base.appendingPathComponent("desk-shelf-folded.png"))
+                        Prefs.shelfFolded = false
+                        self.files.push {
+                            self.calendar.call("return deskEntryOpenFor('more:' + d)", ["d": today]) { v in
+                                guard let payload = v as? [String: Any] else { note("dayList", "none"); return }
+                                note("dayList", (payload["items"] as? [[String: Any]] ?? []).map { ["kind": $0["kind"] ?? "", "title": $0["title"] ?? "", "stored": $0["stored"] ?? false] })
+                                let p = NSPoint(x: self.calendar.window.frame.midX, y: self.calendar.window.frame.midY)
+                                EntryWeb.open(payload, at: p, calendar: self.calendar, onSignIn: {}) {}
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                                    EntryWeb.draw(to: base.appendingPathComponent("desk-store-day.png")) {
+                                        // Move one back to the desktop through the day list's own action.
+                                        guard let first = store.onDate(today).first, let files = FileDates.shared else { return }
+                                        files.act(["action": "fileBack", "key": "s:" + first.id]) { r in
+                                            note("back", ["ok": r["ok"] ?? false, "desktop": ((try? FileManager.default.contentsOfDirectory(atPath: desk.path)) ?? []).sorted(), "left": store.onDate(today).map(\.name)])
+                                            self.calendar.call("return t('deskMovedClass') + '|' + t('deskClassWarn')") { v in
+                                                let parts = (v as? String ?? "Moved this class only|Classes usually keep the same time every week").components(separatedBy: "|")
+                                                Toast.show(parts[0], warn: parts.count > 1 ? parts[1] : nil, action: L("Undo")) {}
+                                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                                                    Toast.draw(to: base.appendingPathComponent("desk-class-notice.png"))
+                                                    Toast.hide()
+                                                    EntryWeb.closeAll()
+                                                    self.calendar.setPlacing(true, window: false)
+                                                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                                                        self.calendar.web.takeSnapshot(with: nil) { img, _ in
+                                                            if let img, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                                                                try? rep.representation(using: .png, properties: [:])?.write(to: base.appendingPathComponent("desk-place.png"))
+                                                            }
+                                                            self.calendar.call("return deskPlaceMove ? (deskPlaceDrag = { mode: 'size', x: 0, y: 0, n: deskPlaceNow(), box: deskPlaceBox() }, deskPlaceMove(-((deskPlaceBox() || {w: 300}).w) / 3, 0)) : null") { v in
+                                                                note("placeTry", v ?? NSNull())
+                                                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                                                    note("gridAfterTry", self.calendar.grid.dict)
+                                                                    self.calendar.web.takeSnapshot(with: nil) { img, _ in
+                                                                        if let img, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                                                                            try? rep.representation(using: .png, properties: [:])?.write(to: base.appendingPathComponent("desk-place-smaller.png"))
+                                                                        }
+                                                                        self.calendar.send("placeMode", ["on": true])
+                                                                        self.calendar.call("deskPost('placeDone', { save: false }); return true") { _ in
+                                                                            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                                                                                note("afterCancel", ["placing": self.calendar.placing, "grid": self.calendar.grid.dict, "saved": ["side": Prefs.place.side, "cols": Prefs.place.cols]])
+                                                                                note("done", true)
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func snapshotFiles(to dir: String) {
         guard let stub = FileDates.testIcons else { return }
         let base = URL(fileURLWithPath: dir)
@@ -840,7 +951,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         guard let r, let text = r["text"] as? String, !text.isEmpty else { return }
         guard r["undo"] as? Bool == true else { Toast.show(text, action: L("OK")) {}; return }
         guard let calendar = self.calendar else { return }
-        Toast.show(text, action: L("Undo")) {
+        Toast.show(text, warn: r["warn"] as? String, action: L("Undo")) {
             calendar.call("return typeof deskMoveUndo === 'function' ? await deskMoveUndo() : null") { v in
                 Log.write("calendar: move undone \((v as? [String: Any])?["ok"] as? Bool == true ? "" : "(refused)")")
             }
@@ -859,6 +970,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         spots.shown = Prefs.calendarShown
         if Prefs.calendarShown { clicks.start() } else { clicks.stop() }
         if on { notes.setShown(false) } else if Prefs.notesOn { notes.showVisible() }
+        if Prefs.shelfOn { shelf?.setShown(!on) }
         widgets.setSuspended(on)
         files.sync()
         bar.sync(calendarShown: Prefs.calendarShown)

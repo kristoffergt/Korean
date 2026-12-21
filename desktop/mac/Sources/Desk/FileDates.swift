@@ -329,6 +329,61 @@ final class FileDates {
         }
     }
 
+    // MARK: into dates (Desk 0.31)
+
+    /// Dropped on a date and waiting for "Put it in the date?".
+    private var asking: Set<String> = []
+    private var waiting: [(String, String)] = []
+    private var askOpen = false
+
+    /// One question at a time; the answer moves the item in (Finder, into
+    /// ~/Documents/Desk/<date>) or links it as before.
+    private func askNext() {
+        guard !askOpen, !waiting.isEmpty else { return }
+        let (name, date) = waiting.removeFirst()
+        askOpen = true
+        let choice = DeskStore.ask(name: name, date: date)
+        askOpen = false
+        if choice == "move" {
+            DeskStore.shared.moveIn(name: name, from: Self.desktopDir, date: date) { [weak self] it in
+                guard let self else { return }
+                self.asking.remove(name)
+                if it != nil {
+                    // A link it had (another date) goes: the item is in this date now.
+                    self.links.removeAll { $0.name == name }
+                    self.last[name] = nil
+                    self.lastPoints[name] = nil
+                    self.save()
+                } else {
+                    Toast.show(L("Desk could not move it. It stays on the desktop."), action: L("OK")) {}
+                }
+                self.push()
+                self.askNext()
+            }
+        } else {
+            asking.remove(name)
+            linkNow(name, date)
+            askNext()
+        }
+    }
+
+    /// Linked as a drop always was (the answer "Keep it on the desktop").
+    private func linkNow(_ name: String, _ date: String) {
+        Prefs.fileHidden = Prefs.fileHidden.filter { !$0.hasSuffix("|" + name) }
+        if let i = links.firstIndex(where: { $0.name == name }) {
+            links[i].date = date
+            links[i].label = nil
+        } else {
+            let url = Self.desktopDir.appendingPathComponent(name)
+            let bm = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+            links.append(FileLink(id: UUID().uuidString.lowercased(), name: name, path: url.path, bookmark: bm, date: date,
+                                  label: nil, missing: false, dir: url.pathExtension.isEmpty))
+        }
+        Log.write("files: \(name) linked to \(date) (kept on the desktop)")
+        save()
+        push()
+    }
+
     // MARK: links
 
     /// Where each icon was at the last read (page points, after any snap).
@@ -401,6 +456,20 @@ final class FileDates {
         var hidden = Set(Prefs.fileHidden)
         let hiddenBefore = hidden
         let before = links
+        // Desk 0.31: a file or folder just dropped on a date may go INTO it
+        // (asked first, unless "Don't ask again" kept an answer). Until the
+        // answer it is left alone: neither linked nor moved.
+        var dated = dated, beside = beside
+        if Prefs.fileIntoChoice != "link" {
+            for name in dropped {
+                guard let date = beside[name] ?? dated[name], !asking.contains(name) else { continue }
+                if let l = links.first(where: { $0.name == name }), l.date == date { continue }
+                asking.insert(name)
+                waiting.append((name, date))
+            }
+        }
+        for name in asking { dated[name] = nil; beside[name] = nil }
+        if !waiting.isEmpty { DispatchQueue.main.async { [weak self] in self?.askNext() } }
         func link(_ name: String, _ date: String) {
             if let i = links.firstIndex(where: { $0.name == name }) {
                 if links[i].date != date {
@@ -433,17 +502,28 @@ final class FileDates {
     /// answers with the keys it has no picture for.
     func push(then: (() -> Void)? = nil) {
         guard timer != nil else { then?(); return }
-        let list: [[String: Any]] = links.map { l in
+        let store = DeskStore.shared
+        store.refresh()
+        var list: [[String: Any]] = links.map { l in
             var d: [String: Any] = ["key": l.id, "name": l.name, "date": l.date, "dir": l.dir, "missing": l.missing]
             if let lb = l.label { d["label"] = lb }
             if let p = lastPoints[l.name] { d["x"] = p.x; d["y"] = p.y }
             return d
+        }
+        // Items moved into dates (Desk 0.31): no icon on the desktop any more.
+        for it in store.items where it.date != "shelf" {
+            var d: [String: Any] = ["key": "s:" + it.id, "name": it.name, "date": it.date, "dir": it.dir, "missing": it.missing, "stored": true]
+            if let lb = it.label { d["label"] = lb }
+            list.append(d)
         }
         let icons: [[String: Any]] = lastPoints.values.map { ["x": $0.x, "y": $0.y] }
         calendar.call("if (typeof deskSetFiles !== 'function') return null; return deskSetFiles(list, icons);", ["list": list, "icons": icons]) { [weak self] v in
             guard let self, let want = v as? [String], !want.isEmpty else { then?(); return }
             var m: [String: String] = [:]
             for k in want { if let l = self.links.first(where: { $0.id == k }) { m[k] = l.missing ? "" : Self.iconData(l.path) } }
+            for k in want where k.hasPrefix("s:") {
+                if let it = store.items.first(where: { "s:" + $0.id == k }) { m[k] = DeskStore.iconData(it) }
+            }
             self.calendar.call("return typeof deskSetFileIcons === 'function' ? deskSetFileIcons(m) : null", ["m": m]) { _ in then?() }
         }
     }
@@ -473,6 +553,29 @@ final class FileDates {
     /// on its date (empty = its name again), take it off its date.
     func act(_ a: [String: Any], done: @escaping ([String: Any]) -> Void) {
         let key = a["key"] as? String ?? ""
+        // An item moved into the date (Desk 0.31): it lives in Desk's folder.
+        if key.hasPrefix("s:") {
+            let id = String(key.dropFirst(2))
+            let store = DeskStore.shared
+            guard let it = store.items.first(where: { $0.id == id }) else { done(["ok": false, "reason": "gone"]); return }
+            switch a["action"] as? String {
+            case "fileOpen": done(["ok": store.open(id)])
+            case "fileReveal": done(["ok": store.reveal(id)])
+            case "fileLabel":
+                var label = (a["label"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if label.count > 200 { label = String(label.prefix(200)) }
+                store.setLabel(id, label.isEmpty || label == it.name ? nil : label)
+                push { done(["ok": true]) }
+            case "fileBack", "fileRemove":
+                store.moveBack(id) { [weak self] ok in
+                    guard let self else { return }
+                    if ok { self.haveBaseline = false }
+                    self.push { done(ok ? ["ok": true, "title": it.label ?? it.name] : ["ok": false]) }
+                }
+            default: done(["ok": false])
+            }
+            return
+        }
         guard let i = links.firstIndex(where: { $0.id == key }) else { done(["ok": false, "reason": "gone"]); return }
         switch a["action"] as? String {
         case "fileOpen":
@@ -566,7 +669,7 @@ final class FileDates {
         let g = calendar.grid
         let cal = Prefs.gridCalibration
         let sw = cal?["sw"] ?? Double(finder.slot.width), sh = cal?["sh"] ?? Double(finder.slot.height)
-        let px = cal?["x"] ?? 10, py = cal?["y"] ?? 0
+        let px = cal?["x"] ?? g.px, py = cal?["y"] ?? g.py
         let size = calendar.window.frame.size
         var block = cells.reduce(firstCell.rect) { $0.union($1.rect) }
         // The month's heading: above the dates (the page gives a short month

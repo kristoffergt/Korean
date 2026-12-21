@@ -55,6 +55,24 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     private let themeControl = NSSegmentedControl(labels: [L("Automatic"), L("Light"), L("Dark")], trackingMode: .selectOne, target: nil, action: nil)
     private static let modes = ["month", "week"]
     private let modeControl = NSSegmentedControl(labels: [L("Month"), L("Week")], trackingMode: .selectOne, target: nil, action: nil)
+    /// Where the calendar sits (Desk 0.31).
+    private var place = Prefs.place
+    private let sidePopup = NSPopUpButton()
+    private let sizePopup = NSPopUpButton()
+    private static let sides = ["centre", "left", "right", "custom"]
+    private static let sizes: [(Int, Int)] = [(0, 0), (1, 1), (2, 1), (3, 1), (1, 2), (2, 2), (3, 2)]
+    /// A file dropped on a date: ask, put it in, keep it on the desktop.
+    private let intoPopup = NSPopUpButton()
+    private static let intos: [String?] = [nil, "move", "link"]
+    private let shelfSwitch = NSSwitch()
+    /// Position and Date size while they change; nil puts back what is saved.
+    static var onPlacePreview: ((Prefs.Place?) -> Void)?
+    /// Place on screen pressed: settings saved and closed, then the frame.
+    static var onPlace: (() -> Void)?
+    /// The shelf switched on or off with Save.
+    static var onShelf: ((Bool) -> Void)?
+    /// The calendar was placed by hand: Position says so.
+    static func placeChanged() { open?.place = Prefs.place; open?.syncPlace() }
 
     /// Month or Week was switched on the calendar itself while this is open.
     static func modeChanged(_ m: String) {
@@ -184,11 +202,16 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         keyNote.textColor = .systemRed
         keyNote.isHidden = !(choice.desktopKeyOn && Prefs.showDesktopKeyTaken)
         keyButton.isHidden = !choice.desktopKeyOn
+        intoPopup.addItems(withTitles: [L("Ask each time"), L("Put it in the date"), L("Keep it on the desktop")])
+        intoPopup.selectItem(at: Self.intos.firstIndex(where: { $0 == Prefs.fileIntoChoice }) ?? 0)
+        intoPopup.setAccessibilityLabel(L("A file dropped on a date"))
+        shelfSwitch.state = Prefs.shelfOn ? .on : .off
 
         let rows = [
             Self.row(L("Show calendar on desktop"), L("This month's dates under your desktop icons."), calendarSwitch),
             Self.row(L("Show sticky notes"), L("Notes on the desktop, saved to your account."), notesSwitch),
-            Self.row(L("Snap files to dates"), L("Allow Desk to control your Finder when prompted."), filesSwitch),
+            Self.row(L("Snap files to dates"), L("Allow Desk to control your Finder when prompted."), filesSwitch, extra: intoLine()),
+            Self.row(L("Shelf"), L("A place on the screen's right edge for desktop files. They move into Documents > Desk > Shelf."), shelfSwitch),
             Self.row(L("Mac calendars"), L("Sync Apple's Calendar app with the site and your desktop calendar. Allow Desk full access to your calendars when prompted."), macSwitch),
             Self.row(L("Open at login"), L("Desk starts when you log in to this Mac."), loginSwitch),
             Self.row(L("Show desktop shortcut"), L("Moves your windows aside and back again."), keySwitch, extra: keyLine()),
@@ -288,12 +311,59 @@ final class SetupPanel: NSObject, NSWindowDelegate {
             r.widthAnchor.constraint(equalToConstant: 380).isActive = true
             return r
         }
-        let box = NSStackView(views: [title, tileRow, line(L("Opacity"), opacitySlider), line(L("Appearance"), themeControl), line(L("View"), modeControl)])
+        // Where it sits and how big a date is, in Finder's icon slots (Desk 0.31).
+        sidePopup.addItems(withTitles: [L("Centre"), L("Left edge"), L("Right edge"), L("Where you put it")])
+        sidePopup.target = self
+        sidePopup.action = #selector(placePicked)
+        sidePopup.setAccessibilityLabel(L("Position"))
+        sizePopup.addItems(withTitles: [L("Automatic")] + Self.sizes.dropFirst().map { String(format: "%d x %d", $0.0, $0.1) })
+        sizePopup.target = self
+        sizePopup.action = #selector(placePicked)
+        sizePopup.setAccessibilityLabel(L("Date size"))
+        let placeButton = NSButton(title: L("Place on screen"), target: self, action: #selector(placePressed))
+        placeButton.bezelStyle = .rounded
+        let gridHint = NSTextField(wrappingLabelWithString: L("Dates line up with Finder's icon grid. Finder's View Options for the desktop set its spacing and icon size."))
+        gridHint.font = .systemFont(ofSize: 11)
+        gridHint.textColor = .secondaryLabelColor
+        gridHint.preferredMaxLayoutWidth = 380
+        gridHint.widthAnchor.constraint(equalToConstant: 380).isActive = true
+        syncPlace()
+        let box = NSStackView(views: [title, tileRow, line(L("Opacity"), opacitySlider), line(L("Appearance"), themeControl), line(L("View"), modeControl),
+                                      line(L("Position"), sidePopup), line(L("Date size"), sizePopup), line("", placeButton), gridHint])
         box.orientation = .vertical
         box.alignment = .leading
         box.spacing = 10
         syncTiles()
         return box
+    }
+
+    private func syncPlace() {
+        // "Where you put it" is there only once the calendar was placed by hand.
+        sidePopup.item(at: 3)?.isHidden = place.side != "custom"
+        sidePopup.selectItem(at: Self.sides.firstIndex(of: place.side) ?? 0)
+        sizePopup.selectItem(at: Self.sizes.firstIndex(where: { $0.0 == place.cols && $0.1 == place.rows }) ?? 0)
+    }
+
+    @objc private func placePicked() {
+        place.side = Self.sides[max(0, min(3, sidePopup.indexOfSelectedItem))]
+        let sz = Self.sizes[max(0, min(Self.sizes.count - 1, sizePopup.indexOfSelectedItem))]
+        place.cols = sz.0; place.rows = sz.1
+        Self.onPlacePreview?(place)
+    }
+
+    @objc private func placePressed() {
+        continuePressed()
+        Self.onPlace?()
+    }
+
+    private func intoLine() -> NSView {
+        let t = NSTextField(labelWithString: L("A file dropped on a date"))
+        t.font = .systemFont(ofSize: 11)
+        t.textColor = .secondaryLabelColor
+        let r = NSStackView(views: [t, intoPopup])
+        r.spacing = 6
+        r.alignment = .centerY
+        return r
     }
 
     private func syncTiles() {
@@ -450,6 +520,10 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         Prefs.setupDone = true
         saved = true
         Prefs.look = look
+        Prefs.place = place
+        Self.onPlacePreview?(nil)
+        Prefs.fileIntoChoice = Self.intos[max(0, min(2, intoPopup.indexOfSelectedItem))]
+        if (shelfSwitch.state == .on) != Prefs.shelfOn { Prefs.shelfOn = shelfSwitch.state == .on; Self.onShelf?(Prefs.shelfOn) }
         Log.write("setup: continue (calendar \(c.calendar), notes \(c.notes), snap files \(c.files), Mac calendars \(c.macCalendars), open at login \(c.login), show desktop key \(c.desktopKeyOn ? HotKeys.label(c.desktopKey) : "off"))")
         panel.close()
         onContinue(c)
@@ -458,7 +532,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         stopRecording()
         if !Prefs.setupDone { Prefs.setupDone = true; Log.write("setup: closed, settings kept") }
-        if !saved { Self.onRevert?() }
+        if !saved { Self.onRevert?(); Self.onPlacePreview?(nil) }
         restoreApps()
         if SetupPanel.open === self { SetupPanel.open = nil }
     }

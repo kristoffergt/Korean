@@ -104,6 +104,14 @@ internal sealed class DeskApp : ApplicationContext
         SetupForm.OnPreview = Preview;
         SetupForm.OnRevert = () => { Preview(Prefs.CalendarOn, Prefs.NotesOn); calendar.Send("look", Prefs.CalendarLook.Json()); };
         SetupForm.OnLook = look => calendar.Send("look", look.Json());
+        // Desk 0.31: the calendar's place, and the frame to place it by hand.
+        SetupForm.OnPlacePreview = p => calendar.Preview(p);
+        SetupForm.OnPlace = () => { if (Prefs.CalendarShown) calendar.SetPlacing(true); };
+        calendar.PlacingChanged += on =>
+        {
+            spots.Shown = !on && Prefs.CalendarShown;
+            if (on) clicks.Stop(); else if (Prefs.CalendarShown) clicks.Start();
+        };
         SetupForm.OnRecording = rec => { if (rec) hotKeys?.PauseAll(); else hotKeys?.ResumeAll(); };
         SetupForm.IsFree = c => hotKeys?.IsFree(c, ShowDesktopKeyId) ?? true;
         calendar.SpotsArrived += spots.Update;
@@ -303,7 +311,8 @@ internal sealed class DeskApp : ApplicationContext
         if (r?["text"] is not JsonValue tv || !tv.TryGetValue<string>(out var text) || string.IsNullOrEmpty(text)) return;
         var undo = r["undo"] is JsonValue uv && uv.TryGetValue<bool>(out var u) && u;
         if (!undo) { Toast.Show(text, L("OK"), () => { }); return; }
-        Toast.Show(text, L("Undo"), async () =>
+        var warn = r["warn"] is JsonValue wv && wv.TryGetValue<string>(out var w) ? w : null;
+        Toast.Show(text, warn, L("Undo"), async () =>
         {
             try { await calendar.Call("return typeof deskMoveUndo === 'function' ? await deskMoveUndo() : null"); } catch { }
             Log.Write("calendar: move undone");

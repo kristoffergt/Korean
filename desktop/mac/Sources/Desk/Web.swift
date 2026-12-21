@@ -15,7 +15,10 @@ enum Bridge {
     /// 5: the calendar's All notes button.
     /// 6: entries are dragged to another date (DeskSpots), the calendar steps
     ///    month to month or week to week, and switches Month | Week.
-    static let version = 6
+    /// 7: a class moves one date at a time with a notice (its red part in
+    ///    'warn'), one date of a class is deleted or marked Cancelled, files
+    ///    and folders move into dates, the calendar is placed on screen.
+    static let version = 7
     static var source: String {
         """
         (function () {

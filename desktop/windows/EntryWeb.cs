@@ -153,7 +153,7 @@ internal sealed class EntryWebForm : Form
                     {
                         var fr = FileDates.Shared == null ? new JsonObject { ["ok"] = false } : await FileDates.Shared.Act(a);
                         web.Send("entryResult", new JsonObject { ["req"] = req, ["r"] = fr.DeepClone() });
-                        if (act == "fileRemove" && fr["ok"]?.GetValue<bool>() == true)
+                        if (act == "fileRemove" && fr["ok"]?.GetValue<bool>() == true && !(a["key"]?.GetValue<string>() ?? "").StartsWith("s:"))
                         {
                             var nm = fr["title"]?.GetValue<string>() ?? "";
                             var sh = nm.Length > 40 ? nm[..39] + "\u2026" : nm;

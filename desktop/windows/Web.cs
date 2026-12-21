@@ -43,7 +43,7 @@ internal sealed class DeskWeb
             try { w.postMessage({ type: String(type), data: data == null ? {} : JSON.parse(JSON.stringify(data)) }); } catch (e) {}
           }
           Object.defineProperty(window, 'trackerDesk', {
-            value: Object.freeze({ platform: 'windows', version: 6, post: post }),
+            value: Object.freeze({ platform: 'windows', version: 7, post: post }),
             configurable: false, writable: false
           });
           Object.defineProperty(window, '__deskReply', {

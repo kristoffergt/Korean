@@ -190,6 +190,39 @@ internal static class Prefs
         }
     }
 
+    /// Where the calendar sits (Desk 0.31): as the Mac's Prefs.Place. Side
+    /// centre | left | right | custom (C0 slots from the left), R0 slots
+    /// down, Cols x Rows slots per date (0 = as big as fits).
+    public sealed record Place(string Side = "centre", int C0 = 0, int R0 = 0, int Cols = 0, int Rows = 0);
+    public static Place CalendarPlace
+    {
+        get
+        {
+            if (data["calPlace"] is not JsonObject o) return new Place();
+            int I(string k) => o[k] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
+            var side = o["side"] is JsonValue sv && sv.TryGetValue<string>(out var s) && s is "centre" or "left" or "right" or "custom" ? s : "centre";
+            return new Place(side, I("c0"), I("r0"), I("cols"), I("rows"));
+        }
+        set => Set("calPlace", new JsonObject { ["side"] = value.Side, ["c0"] = value.C0, ["r0"] = value.R0, ["cols"] = value.Cols, ["rows"] = value.Rows });
+    }
+    /// A file or folder dropped on a date (Desk 0.31): null = ask, "move" =
+    /// into Documents\Desk\<date>, "link" = linked and left on the desktop.
+    public static string? FileIntoChoice
+    {
+        get => data["fileIntoChoice"] is JsonValue v && v.TryGetValue<string>(out var s) && s is "move" or "link" ? s : null;
+        set => Set("fileIntoChoice", value == null ? null : JsonValue.Create(value));
+    }
+    /// Files and folders moved into dates (Desk 0.31).
+    public static List<StoredItem> StoredItems
+    {
+        get
+        {
+            try { return data["storedItems"] is JsonArray a ? System.Text.Json.JsonSerializer.Deserialize<List<StoredItem>>(a.ToJsonString()) ?? new() : new(); }
+            catch { return new(); }
+        }
+        set => Set("storedItems", System.Text.Json.JsonSerializer.SerializeToNode(value));
+    }
+
     /// "Open at login": on unless switched off.
     public static bool OpenAtLogin { get => Bool("openAtLogin", true); set => Set("openAtLogin", value); }
     /// The desktop widgets that are open (a JSON array, Widgets.cs).

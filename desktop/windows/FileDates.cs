@@ -204,8 +204,29 @@ internal sealed class FileDates
     /// After a read: an icon on a date is linked to it (unless taken off that
     /// date), a dropped icon clears what was taken off, and a file put beside
     /// a full date is linked to the date it was dropped on.
+    // Desk 0.31: dropped on a date, waiting for "Put it into the date?".
+    readonly HashSet<string> asking = new();
+    readonly Queue<(string name, string date)> waiting = new();
+    bool askOpen;
+
     void Reconcile(Dictionary<string, string> dated, HashSet<string> dropped, Dictionary<string, string> beside, Dictionary<string, PointF> present)
     {
+        // A file or folder just dropped on a date may go INTO it (asked
+        // first unless "Don't ask again" kept an answer); until then it is
+        // neither linked nor moved.
+        dated = new(dated); beside = new(beside);
+        if (Prefs.FileIntoChoice != "link")
+            foreach (var name in dropped)
+            {
+                if (!(beside.TryGetValue(name, out var d) || dated.TryGetValue(name, out d)) || asking.Contains(name)) continue;
+                if (links.FirstOrDefault(x => x.Name == name) is { } l0 && l0.Date == d) continue;
+                if (PathFor(name) == null) continue;
+                asking.Add(name);
+                waiting.Enqueue((name, d));
+            }
+        foreach (var name in asking) { dated.Remove(name); beside.Remove(name); }
+        // After this read is done (the question is a modal dialog).
+        if (waiting.Count > 0) { var ctx = SynchronizationContext.Current; if (ctx != null) ctx.Post(_ => AskNext(), null); else AskNext(); }
         var before = Sig(links);
         var hidden = Prefs.FileHidden.ToHashSet();
         var hiddenCount = hidden.Count;
@@ -233,11 +254,46 @@ internal sealed class FileDates
         if (Sig(links) != before) Save();
     }
 
+    /// One question at a time; the answer moves the item in or links it.
+    async void AskNext()
+    {
+        if (askOpen || waiting.Count == 0) return;
+        var (name, date) = waiting.Dequeue();
+        askOpen = true;
+        var choice = DeskStore.Ask(name, date);
+        askOpen = false;
+        asking.Remove(name);
+        var path = PathFor(name);
+        if (choice == "move" && path != null)
+        {
+            if (DeskStore.MoveIn(path, date) != null)
+            {
+                links.RemoveAll(x => x.Name == name);
+                last.Remove(name);
+                lastPoints.Remove(name);
+                Save();
+            }
+            else Toast.Show(Strings.L("Desk could not move it. It stays on the desktop."), Strings.L("OK"), () => { });
+        }
+        else if (path != null)
+        {
+            Prefs.FileHidden = Prefs.FileHidden.Where(h => !h.EndsWith("|" + name)).ToList();
+            var l = links.FirstOrDefault(x => x.Name == name);
+            if (l != null) { l.Date = date; l.Label = null; }
+            else { l = new FileLink { Id = Guid.NewGuid().ToString(), Name = name, Path = path, Date = date }; Check(l); links.Add(l); }
+            Log.Write($"files: {name} linked to {date} (kept on the desktop)");
+            Save();
+        }
+        await Push();
+        AskNext();
+    }
+
     /// The links to the calendar page, with where each icon is; the page
     /// answers with the keys it has no picture for.
     public async Task Push()
     {
         if (!timer.Enabled) return;
+        DeskStore.Check();
         var list = new JsonArray(links.Select(l =>
         {
             var o = new JsonObject { ["key"] = l.Id, ["name"] = l.Name, ["date"] = l.Date, ["dir"] = l.Dir, ["missing"] = l.Missing };
@@ -245,6 +301,13 @@ internal sealed class FileDates
             if (lastPoints.TryGetValue(l.Name, out var p)) { o["x"] = p.X; o["y"] = p.Y; }
             return (JsonNode)o;
         }).ToArray());
+        // Items moved into dates (Desk 0.31): no icon on the desktop any more.
+        foreach (var it in DeskStore.Items.Where(x => x.Date != "shelf"))
+        {
+            var o = new JsonObject { ["key"] = "s:" + it.Id, ["name"] = it.Name, ["date"] = it.Date, ["dir"] = it.Dir, ["missing"] = it.Missing, ["stored"] = true };
+            if (it.Label != null) o["label"] = it.Label;
+            list.Add(o);
+        }
         var icons = new JsonArray(lastPoints.Values.Select(p => (JsonNode)new JsonObject { ["x"] = p.X, ["y"] = p.Y }).ToArray());
         var want = await calendar.Call("if (typeof deskSetFiles !== 'function') return null; return deskSetFiles(list, icons);",
             new JsonObject { ["list"] = list, ["icons"] = icons }) as JsonArray;
@@ -254,6 +317,7 @@ internal sealed class FileDates
         {
             var l = links.FirstOrDefault(x => x.Id == k);
             if (l != null) m[k] = l.Missing || l.Dir ? "" : IconData(l.Path);
+            else if (k.StartsWith("s:") && DeskStore.Items.FirstOrDefault(x => "s:" + x.Id == k) is { } it) m[k] = it.Missing || it.Dir ? "" : IconData(DeskStore.PathOf(it));
         }
         await calendar.Call("return typeof deskSetFileIcons === 'function' ? deskSetFileIcons(m) : null", new JsonObject { ["m"] = m });
     }
@@ -278,6 +342,31 @@ internal sealed class FileDates
     public async Task<JsonObject> Act(JsonObject a)
     {
         var key = a["key"]?.GetValue<string>() ?? "";
+        // An item moved into the date (Desk 0.31): it lives in Desk's folder.
+        if (key.StartsWith("s:"))
+        {
+            var id = key[2..];
+            var it = DeskStore.Items.FirstOrDefault(x => x.Id == id);
+            if (it == null) return new JsonObject { ["ok"] = false, ["reason"] = "gone" };
+            switch (a["action"]?.GetValue<string>())
+            {
+                case "fileOpen": return new JsonObject { ["ok"] = DeskStore.Open(id) };
+                case "fileReveal": return new JsonObject { ["ok"] = DeskStore.Reveal(id) };
+                case "fileLabel":
+                    var lb = (a["label"]?.GetValue<string>() ?? "").Trim();
+                    if (lb.Length > 200) lb = lb[..200];
+                    DeskStore.SetLabel(id, lb == "" || lb == it.Name ? null : lb);
+                    await Push();
+                    return new JsonObject { ["ok"] = true };
+                case "fileBack":
+                case "fileRemove":
+                    var ok = DeskStore.MoveBack(id);
+                    if (ok) haveBaseline = false;
+                    await Push();
+                    return new JsonObject { ["ok"] = ok, ["title"] = it.Label ?? it.Name };
+            }
+            return new JsonObject { ["ok"] = false };
+        }
         var l = links.FirstOrDefault(x => x.Id == key);
         if (l == null) return new JsonObject { ["ok"] = false, ["reason"] = "gone" };
         switch (a["action"]?.GetValue<string>())
@@ -446,21 +535,35 @@ internal sealed class FileDates
     {
         if (icons.Count < 2) return;
         double sw = calendar.Icons.SpacingX / calendar.Scale, sh = calendar.Icons.SpacingY / calendar.Scale;
-        static double Phase(IEnumerable<double> v, double pitch)
+        // Counted round the circle (Desk 0.31, the Mac's fix of 18 Dec): a
+        // lattice at 0 and one at pitch - 1 are the same lattice. Counted as
+        // two answers (and exact pixels voted apart at 125% or 150% scale)
+        // the calendar jumped a row or a column between reads.
+        static double Phase(List<double> v, double pitch)
         {
-            var votes = new Dictionary<int, int>();
-            foreach (var x in v)
-            {
-                var m = (int)Math.Round(((x % pitch) + pitch) % pitch);
-                votes[m] = votes.GetValueOrDefault(m) + 1;
-            }
-            return votes.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key).First().Key;
+            var ms = v.Select(x => ((x % pitch) + pitch) % pitch).ToList();
+            double D(double a, double b) { var d = Math.Abs(a - b) % pitch; return Math.Min(d, pitch - d); }
+            double best = 0; var bestN = -1;
+            foreach (var c in ms) { var n = ms.Count(m => D(m, c) <= 3); if (n > bestN) { bestN = n; best = c; } }
+            var near = ms.Where(m => D(m, best) <= 3).ToList();
+            double sum = 0;
+            foreach (var m in near) { var d = m - best; if (d > pitch / 2) d -= pitch; else if (d < -pitch / 2) d += pitch; sum += d; }
+            var r = Math.Round(best + sum / Math.Max(1, near.Count));
+            r = ((r % pitch) + pitch) % pitch;
+            return r >= pitch - 3 ? r - pitch : r;
         }
-        var x = Phase(icons.Select(i => (double)i.Centre.X - sw / 2), sw) % sw;
-        var y = Phase(icons.Select(i => (double)i.Bounds.Y), sh) % sh;
+        var x = Phase(icons.Select(i => (double)i.Centre.X - sw / 2).ToList(), sw);
+        var y = Phase(icons.Select(i => (double)i.Bounds.Y).ToList(), sh);
         var cal = new Dictionary<string, double> { ["sw"] = sw, ["sh"] = sh, ["x"] = x, ["y"] = y };
         var old = Prefs.GridCalibration;
-        if (old != null && old.All(kv => Math.Abs(kv.Value - cal.GetValueOrDefault(kv.Key)) < 2)) return;
+        bool Same(string k, double a, double b)
+        {
+            var p = k == "x" ? sw : k == "y" ? sh : 0;
+            if (p <= 0) return Math.Abs(a - b) < 2;
+            var d = Math.Abs(a - b) % p;
+            return Math.Min(d, p - d) < 3;
+        }
+        if (old != null && old.All(kv => Same(kv.Key, kv.Value, cal.GetValueOrDefault(kv.Key)))) return;
         Log.Write(string.Format(CultureInfo.InvariantCulture, "calibrate: slot {0:0.#}x{1:0.#}, lattice starts at page x {2:0} y {3:0}", sw, sh, x, y));
         Prefs.GridCalibration = cal;
         calendar.Recalibrated();

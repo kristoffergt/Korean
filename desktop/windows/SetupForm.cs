@@ -53,6 +53,25 @@ internal sealed class SetupForm : Form
         for (int i = 0; i < open.modeButtons.Count; i++) open.modeButtons[i].Checked = Modes[i] == m;
     }
     TrackBar? opacity;
+    /// Where the calendar sits (Desk 0.31): Position, Date size, Place on screen.
+    Prefs.Place place = Prefs.CalendarPlace;
+    readonly ComboBox sideBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180 };
+    readonly ComboBox sizeBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180 };
+    readonly ComboBox intoBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200, Margin = new Padding(18, 0, 0, 8) };
+    static readonly string[] Sides = { "centre", "left", "right", "custom" };
+    static readonly (int c, int r)[] Sizes = { (0, 0), (1, 1), (2, 1), (3, 1), (1, 2), (2, 2), (3, 2) };
+    static readonly string?[] Intos = { null, "move", "link" };
+    /// Position and Date size while they change; null puts back what is saved.
+    public static Action<Prefs.Place?>? OnPlacePreview;
+    /// Place on screen pressed: settings saved and closed, then the frame.
+    public static Action? OnPlace;
+    /// The calendar was placed by hand while this is open.
+    public static void PlaceChanged()
+    {
+        if (open == null) return;
+        open.place = Prefs.CalendarPlace;
+        open.SyncPlace();
+    }
     /// Recording a shortcut: Desk's own keys pause (true) and come back (false).
     public static Action<bool>? OnRecording;
     /// Whether a combination is free for the Show desktop shortcut.
@@ -118,6 +137,12 @@ internal sealed class SetupForm : Form
         calendar = Row(stack, L("Show calendar on desktop"), L("This month's dates under your desktop icons."), c.Calendar);
         notes = Row(stack, L("Show sticky notes"), L("Notes on the desktop, saved to your account."), c.Notes);
         files = Row(stack, L("Snap files to dates"), L("A file dropped on a date moves into it."), c.Files);
+        var intoLabel = new Label { Text = L("A file dropped on a date"), AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(18, 0, 0, 2) };
+        stack.Controls.Add(intoLabel);
+        intoBox.Items.AddRange(new object[] { L("Ask each time"), L("Put it in the date"), L("Keep it on the desktop") });
+        intoBox.SelectedIndex = Math.Max(0, Array.IndexOf(Intos, Prefs.FileIntoChoice));
+        intoBox.AccessibleName = L("A file dropped on a date");
+        stack.Controls.Add(intoBox);
         calendar.CheckedChanged += (_, _) => OnPreview?.Invoke(calendar.Checked, notes.Checked);
         notes.CheckedChanged += (_, _) => OnPreview?.Invoke(calendar.Checked, notes.Checked);
         login = Row(stack, L("Open at login"), L("Desk starts when you sign in to Windows."), c.Login);
@@ -208,6 +233,49 @@ internal sealed class SetupForm : Form
             vrow.Controls.Add(r);
         }
         stack.Controls.Add(vrow);
+
+        // Where it sits and how big a date is, in the icon grid's slots (Desk 0.31).
+        ComboRow(stack, L("Position"), sideBox);
+        ComboRow(stack, L("Date size"), sizeBox);
+        sideBox.Items.AddRange(new object[] { L("Centre"), L("Left edge"), L("Right edge"), L("Where you put it") });
+        sizeBox.Items.Add(L("Automatic"));
+        foreach (var (cc, rr) in Sizes.Skip(1)) sizeBox.Items.Add($"{cc} x {rr}");
+        SyncPlace();
+        sideBox.SelectedIndexChanged += (_, _) => PlacePicked();
+        sizeBox.SelectedIndexChanged += (_, _) => PlacePicked();
+        var placeButton = new Button { Text = L("Place on screen"), AutoSize = true, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(0, 6, 0, 4) };
+        placeButton.Click += (_, _) => { Continue(); OnPlace?.Invoke(); };
+        stack.Controls.Add(placeButton);
+        stack.Controls.Add(new Label { Text = L("Dates line up with the desktop's icon grid."), AutoSize = true, MaximumSize = new Size(380, 0), ForeColor = SystemColors.GrayText, Margin = new Padding(0, 0, 0, 6) });
+    }
+
+    bool syncingPlace;
+    void SyncPlace()
+    {
+        syncingPlace = true;
+        // "Where you put it" only once the calendar was placed by hand.
+        while (sideBox.Items.Count > 3 && place.Side != "custom") sideBox.Items.RemoveAt(3);
+        if (place.Side == "custom" && sideBox.Items.Count == 3) sideBox.Items.Add(L("Where you put it"));
+        sideBox.SelectedIndex = Math.Min(sideBox.Items.Count - 1, Math.Max(0, Array.IndexOf(Sides, place.Side)));
+        sizeBox.SelectedIndex = Math.Max(0, Array.FindIndex(Sizes, z => z.c == place.Cols && z.r == place.Rows));
+        syncingPlace = false;
+    }
+
+    void PlacePicked()
+    {
+        if (syncingPlace) return;
+        var z = Sizes[Math.Max(0, sizeBox.SelectedIndex)];
+        place = place with { Side = Sides[Math.Max(0, sideBox.SelectedIndex)], Cols = z.c, Rows = z.r };
+        OnPlacePreview?.Invoke(place);
+    }
+
+    static void ComboRow(FlowLayoutPanel stack, string name, ComboBox box)
+    {
+        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 4, 0, 0) };
+        row.Controls.Add(new Label { Text = name, AutoSize = true, Font = new Font(SystemFonts.MessageBoxFont ?? Control.DefaultFont, FontStyle.Bold), Margin = new Padding(0, 6, 12, 0) });
+        box.AccessibleName = name;
+        row.Controls.Add(box);
+        stack.Controls.Add(row);
     }
 
     void SyncTiles()
@@ -321,6 +389,9 @@ internal sealed class SetupForm : Form
         continued = true;
         Prefs.SetupDone = true;
         Prefs.CalendarLook = look;
+        Prefs.CalendarPlace = place;
+        OnPlacePreview?.Invoke(null);
+        Prefs.FileIntoChoice = Intos[Math.Max(0, intoBox.SelectedIndex)];
         StopRecording();
         var c = new Choice(calendar.Checked, notes.Checked, files.Checked, login.Checked) { DesktopKeyOn = desktopKeyOn.Checked, DesktopKey = desktopKey };
         Log.Write($"setup: continue (calendar {c.Calendar}, notes {c.Notes}, snap files {c.Files}, open at login {c.Login}, show desktop key {(c.DesktopKeyOn ? HotKeys.Label(c.DesktopKey) : "off")})");
@@ -331,7 +402,7 @@ internal sealed class SetupForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         StopRecording();
-        if (!continued) OnRevert?.Invoke();
+        if (!continued) { OnRevert?.Invoke(); OnPlacePreview?.Invoke(null); }
         if (!continued && !Prefs.SetupDone) { Prefs.SetupDone = true; Log.Write("setup: closed, settings kept"); }
         RestoreWindows();
         if (open == this) open = null;

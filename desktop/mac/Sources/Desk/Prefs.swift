@@ -230,3 +230,40 @@ extension Prefs {
         }
     }
 }
+
+/// Where the calendar sits (Desk 0.31, his ask 21 Dec: "decide its
+/// position"): side centre | left | right | custom (c0 slots from the left),
+/// r0 slots down from the top, cols x rows slots per date (0 = as big as fits).
+extension Prefs {
+    struct Place: Equatable, Codable {
+        var side = "centre"
+        var c0 = 0
+        var r0 = 0
+        var cols = 0
+        var rows = 0
+    }
+    static var place: Place {
+        get { d.data(forKey: "calPlace").flatMap { try? JSONDecoder().decode(Place.self, from: $0) } ?? Place() }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "calPlace") }
+    }
+    /// A file or folder dropped on a date (Desk 0.31): nil = ask, "move" =
+    /// into Desk's folder for the date, "link" = linked, left on the desktop.
+    static var fileIntoChoice: String? {
+        get { d.string(forKey: "fileIntoChoice") }
+        set { if let v = newValue { d.set(v, forKey: "fileIntoChoice") } else { d.removeObject(forKey: "fileIntoChoice") } }
+    }
+    /// Files and folders moved into dates or onto the shelf (Desk 0.31).
+    static var storedItems: [StoredItem] {
+        get { (d.data(forKey: "storedItems")).flatMap { try? JSONDecoder().decode([StoredItem].self, from: $0) } ?? [] }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "storedItems") }
+    }
+    /// The shelf at the screen's edge (Desk 0.31): off until switched on.
+    static var shelfOn: Bool {
+        get { d.bool(forKey: "shelfOn") }
+        set { d.set(newValue, forKey: "shelfOn") }
+    }
+    static var shelfFolded: Bool {
+        get { d.bool(forKey: "shelfFolded") }
+        set { d.set(newValue, forKey: "shelfFolded") }
+    }
+}
