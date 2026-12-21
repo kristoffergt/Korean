@@ -4263,6 +4263,8 @@ body.no-anim-ui select{transition:none;}
    what reduced those to "B..." and "C...". Scoped to chips that actually
    carry an initial now. */
 .event-chip{position:relative;}
+/* A class marked Cancelled (one date): struck through on the calendar and in the lists. */
+.ev-cancelled,.ev-cancelled .wb-title{text-decoration:line-through;opacity:.62;}
 .event-chip:has(> .chip-initial){padding-right:12px;}
 .chip-initial{position:absolute;top:1px;right:1px;font-size:6.5px;min-width:9px;height:9px;line-height:9px;padding:0 2px;text-align:center;border-radius:5px;background:rgba(255,255,255,0.4);color:inherit;font-weight:800;box-sizing:border-box;}
 .month-day .more-count{font-size:8px;color:var(--ink-soft);}
@@ -8842,6 +8844,17 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 .dk-blk-td.hover{background:rgba(var(--dk-rgb),.95);}
 .dk-blk-skel{border-left-color:var(--dk-line);background:var(--dk-line);}
 .dk-blk.dk-dragging,.dk-chip.dk-dragging{opacity:.35;}
+/* A class marked Cancelled (Desk 0.31): struck through wherever it is drawn. */
+.dk-cx .dk-t,.dk-cx .dk-bti,.dk-cx .dk-time{text-decoration:line-through;}
+.dk-cx{opacity:.6;}
+/* Place on screen (Desk 0.31): a frame round the calendar to drag and to
+   size by its corner, in whole icon slots, then Done. */
+.dk-place{position:fixed;box-sizing:border-box;border:2px dashed var(--dk-today);border-radius:10px;background:rgba(79,117,99,.08);cursor:move;z-index:20;touch-action:none;}
+.dk-place-size{position:absolute;right:-9px;bottom:-9px;width:18px;height:18px;border-radius:50%;background:var(--dk-today);border:2px solid #fff;cursor:nwse-resize;box-shadow:0 1px 4px rgba(0,0,0,.3);}
+.dk-place-bar{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:12px;background:var(--dk-tip-bg);box-shadow:0 4px 14px rgba(0,0,0,.2);color:var(--dk-tip-ink);font-size:12.5px;cursor:default;white-space:nowrap;}
+.dk-place-bar button{font:inherit;font-size:12.5px;padding:5px 12px;border-radius:8px;border:1px solid currentColor;background:none;color:inherit;cursor:pointer;}
+.dk-place-bar button.act-save{background:#4F7563;border-color:#4F7563;color:#fff;}
+.dk-place-bar button:hover{transform:scale(1.04);}
 .dk-wghost{z-index:6;box-shadow:0 6px 18px rgba(0,0,0,.25);outline:1.5px solid var(--c,var(--dk-today));}
 .dk-wcol{padding:0;}
 .dk-wcol.dk-drop{background:color-mix(in srgb,var(--dk-today) 9%,transparent);border-radius:4px;}
@@ -8928,6 +8941,13 @@ html.desk-entry #deskEntry{display:block;}
 .dke-open .dke-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:transform .14s ease;transform-origin:left center;}
 .dke-open:hover .dke-t{transform:scale(1.08);}
 .dke-row.done .dke-t{text-decoration:line-through;color:var(--ink-soft);}
+.dke-row.dke-cx .dke-t{text-decoration:line-through;color:var(--ink-soft);}
+.dke-class{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:2px 0 10px;}
+.dke-class .dke-check{margin:0;}
+.dke-warn{color:var(--danger);}
+#dkeTitle.dke-cx-title{text-decoration:line-through;}
+.dke-row .dke-fbtn{flex:none;width:26px;height:26px;padding:0;border:none;border-radius:6px;background:none;color:var(--ink-soft);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .14s ease;}
+.dke-row .dke-fbtn:hover,.dke-row .dke-fbtn:focus-visible{background:none;transform:scale(1.2);color:var(--ink);}
 .dke-time{flex:none;font-size:12px;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
 .dke-row .act-icon{flex:none;color:var(--edit);}
 .dke-ro .dke-open{cursor:default;color:var(--ink-soft);font-style:italic;}
@@ -11960,6 +11980,9 @@ var DESK_ITEMS = IN_DESK && DESK_VIEW === 'calendar' && Number(window.trackerDes
 // date, the calendar steps month to month or week to week, and switches
 // between Month and Week (deskRenderWeek).
 var DESK_NAV = IN_DESK && DESK_VIEW === 'calendar' && Number(window.trackerDesk.version) >= 6;
+// Desk 0.31 (bridge 7): classes move one date at a time with a notice, files
+// and folders go into dates, the calendar is placed on screen by hand.
+var DESK_V7 = IN_DESK && Number(window.trackerDesk.version) >= 7;
 if(DESK_VIEW === 'entry') document.documentElement.classList.add('desk-entry');
 // The Mac app's calendar switched off: the page still runs (sign-in, sticky
 // notes) and draws nothing.
@@ -20091,6 +20114,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    deskMovedClass:'Moved this class only', deskClassWarn:'Classes usually keep the same time every week', classCancelled:'Cancelled', classCancel:'Mark as cancelled', classUncancel:'Mark as happening', classDeleteOne:'Delete this class', dkeShowInFinder:'Show in Finder', dkeShowInExplorer:'Show in File Explorer', dkeMoveBack:'Move back to the desktop', deskPlaceSize:'Date size {w} x {h}', deskPlaceAuto:'Automatic', deskPlaceDone:'Done',
     deskAllDay:'all-day', deskEarlier:'Earlier hours', deskLater:'Later hours', deskFoldTools:'Hide the buttons', deskUnfoldTools:'Show the buttons',
     deskMoveLocked:'Classes follow their course and stay where they are.',
     scDeskVideo:'Drop a file on its date, move an event with Undo, switch to the week, and tick off a sticky note.', scDeskMonth:'Your month sits under your icons, on their grid. Put a file on the day it is due. A full day shows a +N badge.', scDeskWeek:'The week view shows each entry with its time, place, and the first line of its notes.', scDeskSticky:'Handmade sticky notes with checklists, bullets, files, fonts, and colors of your own.', scDeskEntry:'Add or edit an entry with its place and notes. A busy day opens as a list with its files.', scDeskLook:'Choose glass boxes, thin lines, or minimal. Set how see-through it is. Pick light or dark.',
@@ -20343,6 +20367,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    deskMovedClass:'이 수업만 옮겼어요', deskClassWarn:'수업은 보통 매주 같은 시간에 있어요', classCancelled:'휴강', classCancel:'휴강으로 표시', classUncancel:'휴강 표시 해제', classDeleteOne:'이 수업 삭제', dkeShowInFinder:'Finder에서 보기', dkeShowInExplorer:'파일 탐색기에서 보기', dkeMoveBack:'바탕화면으로 되돌리기', deskPlaceSize:'날짜 크기 {w} x {h}', deskPlaceAuto:'자동', deskPlaceDone:'완료',
     deskAllDay:'종일', deskEarlier:'이른 시간', deskLater:'늦은 시간', deskFoldTools:'버튼 숨기기', deskUnfoldTools:'버튼 보기',
     deskMoveLocked:'수업은 과목 일정을 따라가서 여기서 옮길 수 없어요.',
     scDeskVideo:'파일을 날짜에 놓고, 일정을 옮기고(실행 취소 가능), 주간으로 바꾸고, 스티커 메모를 체크해요.', scDeskMonth:'한 달 달력이 바탕화면 아이콘 아래, 아이콘 격자에 맞춰 보여요. 파일을 마감일 칸에 놓아 둘 수 있어요. 꽉 찬 날에는 +N 표시가 떠요.', scDeskWeek:'주간 보기에서는 일정마다 시간, 장소, 메모 첫 줄이 보여요.', scDeskSticky:'아기자기 스타일 스티커 메모예요. 체크리스트, 글머리 기호, 파일, 글꼴과 색을 마음대로 써요.', scDeskEntry:'일정을 추가하거나 고칠 때 장소와 메모도 적을 수 있어요. 일정이 많은 날은 파일과 함께 목록으로 열려요.', scDeskLook:'유리 상자, 얇은 선, 미니멀 중에서 골라요. 투명도를 조절하고, 라이트나 다크를 정해요.',
@@ -20591,6 +20616,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    deskMovedClass:'Chỉ chuyển buổi học này', deskClassWarn:'Lớp học thường giữ cùng giờ mỗi tuần', classCancelled:'Nghỉ học', classCancel:'Đánh dấu nghỉ học', classUncancel:'Bỏ đánh dấu nghỉ học', classDeleteOne:'Xóa buổi học này', dkeShowInFinder:'Hiện trong Finder', dkeShowInExplorer:'Hiện trong File Explorer', dkeMoveBack:'Chuyển về màn hình nền', deskPlaceSize:'Cỡ ô ngày {w} x {h}', deskPlaceAuto:'Tự động', deskPlaceDone:'Xong',
     deskAllDay:'cả ngày', deskEarlier:'Giờ sớm hơn', deskLater:'Giờ muộn hơn', deskFoldTools:'Ẩn các nút', deskUnfoldTools:'Hiện các nút',
     deskMoveLocked:'Buổi học đi theo lịch của môn học nên không thể dời ở đây.',
     scDeskVideo:'Thả tệp vào đúng ngày, dời một sự kiện (có Hoàn tác), chuyển sang xem theo tuần và đánh dấu một ghi chú dán.', scDeskMonth:'Lịch cả tháng nằm dưới các biểu tượng, khớp với lưới của chúng. Bạn có thể đặt tệp vào đúng ngày hạn chót. Ngày đã kín sẽ hiện dấu +N.', scDeskWeek:'Khi xem theo tuần, mỗi mục hiện giờ, địa điểm và dòng ghi chú đầu tiên.', scDeskSticky:'Ghi chú dán kiểu Thủ công, có danh sách việc, gạch đầu dòng, tệp, phông chữ và màu tùy ý.', scDeskEntry:'Thêm hoặc sửa một mục kèm địa điểm và ghi chú. Ngày nhiều việc mở ra thành danh sách, có cả tệp.', scDeskLook:'Chọn Ô kính mờ, Đường kẻ mảnh hoặc Tối giản. Chỉnh độ trong suốt. Chọn sáng hoặc tối.',
@@ -20840,6 +20866,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    deskMovedClass:'この授業だけ移動しました', deskClassWarn:'授業はふつう毎週同じ時間です', classCancelled:'休講', classCancel:'休講にする', classUncancel:'休講を取り消す', classDeleteOne:'この授業を削除', dkeShowInFinder:'Finderで表示', dkeShowInExplorer:'エクスプローラーで表示', dkeMoveBack:'デスクトップに戻す', deskPlaceSize:'日付の大きさ {w} x {h}', deskPlaceAuto:'自動', deskPlaceDone:'完了',
     deskAllDay:'終日', deskEarlier:'早い時間', deskLater:'遅い時間', deskFoldTools:'ボタンをしまう', deskUnfoldTools:'ボタンを表示',
     deskMoveLocked:'授業はコースの予定に合わせて表示されるため、ここでは動かせません。',
     scDeskVideo:'ファイルを日付に置いて、予定を移動（取り消しもOK）、週表示に切り替えて、付箋にチェック。', scDeskMonth:'ひと月分のカレンダーが、アイコンのグリッドに合わせてアイコンの下に。ファイルは締め切りの日に置いておけます。いっぱいの日には +N が出ます。', scDeskWeek:'週表示では、予定ごとに時間、場所、メモの1行目が見えます。', scDeskSticky:'手作り風の付箋。チェックリスト、箇条書き、ファイル、好きなフォントと色。', scDeskEntry:'予定の追加や編集で、場所とメモも書けます。予定の多い日は、ファイルと一緒にリストで開きます。', scDeskLook:'ガラスのボックス、細い線、ミニマルから選べます。透け具合も、ライトかダークかも選べます。',
@@ -21363,6 +21390,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    deskMovedClass:'只移动了这一节课', deskClassWarn:'课程通常每周时间不变', classCancelled:'停课', classCancel:'标为停课', classUncancel:'取消停课标记', classDeleteOne:'删除这节课', dkeShowInFinder:'在访达中显示', dkeShowInExplorer:'在文件资源管理器中显示', dkeMoveBack:'移回桌面', deskPlaceSize:'日期大小 {w} x {h}', deskPlaceAuto:'自动', deskPlaceDone:'完成',
     deskAllDay:'全天', deskEarlier:'更早', deskLater:'更晚', deskFoldTools:'收起按钮', deskUnfoldTools:'显示按钮',
     deskMoveLocked:'课程安排跟随课程设置，无法在这里移动。',
     scDeskVideo:'把文件放到日期上，移动日程（可撤销），切换到周视图，再勾掉便笺上的一项。', scDeskMonth:'整月日历铺在桌面图标下面，和图标的网格对齐。文件可以放在截止日期那一格。排满的日子会显示 +N。', scDeskWeek:'周视图里，每条日程都显示时间、地点和备注的第一行。', scDeskSticky:'手作风便笺，能写清单、加项目符号、附文件，字体和颜色随你挑。', scDeskEntry:'添加或修改日程时，可以写上地点和备注。日程多的日子会以列表打开，文件也在里面。', scDeskLook:'玻璃方块、细线、极简，任选一种。透明度可调，浅色深色都行。',
@@ -21840,6 +21868,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    deskMovedClass:'只移動了這一堂課', deskClassWarn:'課程通常每週時間不變', classCancelled:'停課', classCancel:'標為停課', classUncancel:'取消停課標記', classDeleteOne:'刪除這堂課', dkeShowInFinder:'在 Finder 中顯示', dkeShowInExplorer:'在檔案總管中顯示', dkeMoveBack:'移回桌面', deskPlaceSize:'日期大小 {w} x {h}', deskPlaceAuto:'自動', deskPlaceDone:'完成',
     deskAllDay:'全天', deskEarlier:'更早', deskLater:'更晚', deskFoldTools:'收起按鈕', deskUnfoldTools:'顯示按鈕',
     deskMoveLocked:'課程安排跟隨課程設定，無法在這裡移動。',
     scDeskVideo:'把檔案放到日期上，移動行程（可復原），切換到週檢視，再勾掉便條上的一項。', scDeskMonth:'整個月的行事曆鋪在桌面圖示底下，和圖示的格線對齊。檔案可以放在截止日那一格。排滿的日子會顯示 +N。', scDeskWeek:'週檢視裡，每筆行程都會顯示時間、地點和備註的第一行。', scDeskSticky:'手作風便條，能寫清單、加項目符號、附檔案，字型和顏色隨你挑。', scDeskEntry:'新增或修改行程時，可以寫上地點和備註。行程多的日子會以清單打開，檔案也在裡面。', scDeskLook:'玻璃方塊、細線、極簡，任選一種。透明度可調，淺色深色都行。',
@@ -22318,6 +22347,7 @@ const I18N = {
     
   },
   fr: {
+    deskMovedClass:'Ce cours seul a été déplacé', deskClassWarn:'Un cours garde en général le même horaire chaque semaine', classCancelled:'Annulé', classCancel:'Marquer comme annulé', classUncancel:'Marquer comme maintenu', classDeleteOne:'Supprimer ce cours', dkeShowInFinder:'Afficher dans le Finder', dkeShowInExplorer:'Afficher dans l’Explorateur de fichiers', dkeMoveBack:'Remettre sur le bureau', deskPlaceSize:'Taille d’une date {w} x {h}', deskPlaceAuto:'Automatique', deskPlaceDone:'OK',
     deskAllDay:'journée', deskEarlier:'Heures plus tôt', deskLater:'Heures plus tard', deskFoldTools:'Masquer les boutons', deskUnfoldTools:'Afficher les boutons',
     deskMoveLocked:'Les cours suivent leur matière et restent à leur place.',
     scDeskVideo:'Déposez un fichier sur sa date, déplacez un événement avec Annuler, passez à la semaine et cochez une note adhésive.', scDeskMonth:'Votre mois se place sous vos icônes, sur leur grille. Posez un fichier sur le jour de son échéance. Un jour plein affiche un badge +N.', scDeskWeek:'La vue semaine montre chaque entrée avec son heure, son lieu et la première ligne de ses notes.', scDeskSticky:'Des notes adhésives Fait main avec listes à cocher, puces, fichiers, polices et couleurs à votre goût.', scDeskEntry:'Ajoutez ou modifiez une entrée avec son lieu et ses notes. Un jour chargé s’ouvre en liste, avec ses fichiers.', scDeskLook:'Cases en verre, lignes fines ou minimal, au choix. Réglez la transparence. Choisissez clair ou sombre.',
@@ -22783,6 +22813,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    deskMovedClass:'Nur diese Stunde wurde verschoben', deskClassWarn:'Kurse haben meist jede Woche dieselbe Zeit', classCancelled:'Fällt aus', classCancel:'Als ausgefallen markieren', classUncancel:'Findet doch statt', classDeleteOne:'Diese Stunde löschen', dkeShowInFinder:'Im Finder zeigen', dkeShowInExplorer:'Im Datei-Explorer zeigen', dkeMoveBack:'Zurück auf den Schreibtisch', deskPlaceSize:'Größe eines Tages {w} x {h}', deskPlaceAuto:'Automatisch', deskPlaceDone:'Fertig',
     deskAllDay:'ganztägig', deskEarlier:'Frühere Stunden', deskLater:'Spätere Stunden', deskFoldTools:'Knöpfe ausblenden', deskUnfoldTools:'Knöpfe einblenden',
     deskMoveLocked:'Kurstermine folgen ihrem Kurs und bleiben, wo sie sind.',
     scDeskVideo:'Eine Datei auf ihr Datum legen, einen Termin verschieben (mit Rückgängig), zur Woche wechseln und einen Notizzettel abhaken.', scDeskMonth:'Dein Monat liegt unter deinen Symbolen, genau auf ihrem Raster. Leg eine Datei auf ihren Abgabetag. Ein voller Tag zeigt ein +N.', scDeskWeek:'Die Wochenansicht zeigt jeden Eintrag mit Uhrzeit, Ort und der ersten Zeile der Notizen.', scDeskSticky:'Notizzettel im Stil Handgemacht, mit Checklisten, Aufzählungen, Dateien, eigenen Schriften und Farben.', scDeskEntry:'Einträge mit Ort und Notizen hinzufügen oder bearbeiten. Ein voller Tag öffnet sich als Liste, samt Dateien.', scDeskLook:'Glaskästen, dünne Linien oder schlicht. Stell ein, wie durchsichtig der Kalender ist. Wähl hell oder dunkel.',
@@ -23248,6 +23279,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    deskMovedClass:'Solo se movió esta clase', deskClassWarn:'Las clases suelen tener la misma hora cada semana', classCancelled:'Cancelada', classCancel:'Marcar como cancelada', classUncancel:'Marcar como en pie', classDeleteOne:'Eliminar esta clase', dkeShowInFinder:'Mostrar en el Finder', dkeShowInExplorer:'Mostrar en el Explorador de archivos', dkeMoveBack:'Devolver al escritorio', deskPlaceSize:'Tamaño de un día {w} x {h}', deskPlaceAuto:'Automático', deskPlaceDone:'Listo',
     deskAllDay:'todo el día', deskEarlier:'Horas antes', deskLater:'Horas después', deskFoldTools:'Ocultar los botones', deskUnfoldTools:'Mostrar los botones',
     deskMoveLocked:'Las clases siguen a su curso y se quedan donde están.',
     scDeskVideo:'Suelta un archivo en su fecha, mueve un evento con Deshacer, cambia a la semana y marca una nota adhesiva.', scDeskMonth:'Tu mes queda bajo tus iconos, en su misma cuadrícula. Pon un archivo en el día de su entrega. Un día lleno muestra un +N.', scDeskWeek:'La vista semanal muestra cada entrada con su hora, su lugar y la primera línea de sus notas.', scDeskSticky:'Notas adhesivas con el estilo Artesanal. Listas, viñetas, archivos, y tus propias fuentes y colores.', scDeskEntry:'Añade o edita una entrada con su lugar y sus notas. Un día con mucho se abre como lista, con sus archivos.', scDeskLook:'Elige cuadros de cristal, líneas finas o mínimo. Ajusta la transparencia. Elige claro u oscuro.',
@@ -23713,6 +23745,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    deskMovedClass:'Hanya kelas ini yang dipindah', deskClassWarn:'Kelas biasanya di jam yang sama tiap minggu', classCancelled:'Batal', classCancel:'Tandai batal', classUncancel:'Tandai tetap ada', classDeleteOne:'Hapus kelas ini', dkeShowInFinder:'Tampilkan di Finder', dkeShowInExplorer:'Tampilkan di File Explorer', dkeMoveBack:'Kembalikan ke desktop', deskPlaceSize:'Ukuran tanggal {w} x {h}', deskPlaceAuto:'Otomatis', deskPlaceDone:'Selesai',
     deskAllDay:'seharian', deskEarlier:'Jam lebih awal', deskLater:'Jam lebih akhir', deskFoldTools:'Sembunyikan tombol', deskUnfoldTools:'Tampilkan tombol',
     deskMoveLocked:'Kelas mengikuti jadwal mata kuliahnya dan tetap di tempatnya.',
     scDeskVideo:'Taruh file di tanggalnya, pindahkan acara dengan Urungkan, beralih ke tampilan minggu, lalu centang catatan tempel.', scDeskMonth:'Kalender sebulan ada di bawah ikon Anda, mengikuti grid ikon. File bisa diletakkan di tanggal tenggatnya. Hari yang penuh menampilkan +N.', scDeskWeek:'Tampilan minggu menunjukkan setiap entri dengan jam, tempat, dan baris pertama catatannya.', scDeskSticky:'Catatan tempel gaya Buatan tangan dengan daftar centang, poin, file, serta font dan warna pilihan Anda.', scDeskEntry:'Tambah atau ubah entri lengkap dengan tempat dan catatan. Hari yang padat terbuka sebagai daftar, beserta file-nya.', scDeskLook:'Pilih kotak kaca, garis tipis, atau minimal. Atur tingkat transparansinya. Pilih terang atau gelap.',
@@ -24168,6 +24201,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    deskMovedClass:'Hanya kelas ini dialih', deskClassWarn:'Kelas biasanya pada masa yang sama setiap minggu', classCancelled:'Dibatalkan', classCancel:'Tandakan dibatalkan', classUncancel:'Tandakan tetap ada', classDeleteOne:'Padam kelas ini', dkeShowInFinder:'Tunjuk dalam Finder', dkeShowInExplorer:'Tunjuk dalam File Explorer', dkeMoveBack:'Alih semula ke desktop', deskPlaceSize:'Saiz tarikh {w} x {h}', deskPlaceAuto:'Automatik', deskPlaceDone:'Selesai',
     deskAllDay:'sepanjang hari', deskEarlier:'Jam lebih awal', deskLater:'Jam lebih lewat', deskFoldTools:'Sembunyikan butang', deskUnfoldTools:'Tunjukkan butang',
     deskMoveLocked:'Kelas mengikut jadual kursusnya dan kekal di tempatnya.',
     scDeskVideo:'Letak fail pada tarikhnya, alihkan acara dengan Buat asal, tukar ke paparan minggu, kemudian tandakan nota lekat.', scDeskMonth:'Kalendar sebulan berada di bawah ikon anda, mengikut grid ikon. Fail boleh diletakkan pada tarikh akhirnya. Hari yang penuh menunjukkan +N.', scDeskWeek:'Paparan minggu menunjukkan setiap entri dengan masa, tempat dan baris pertama notanya.', scDeskSticky:'Nota lekat gaya Buatan tangan dengan senarai semak, titik, fail, serta fon dan warna pilihan anda.', scDeskEntry:'Tambah atau sunting entri berserta tempat dan nota. Hari yang sibuk dibuka sebagai senarai, bersama failnya.', scDeskLook:'Pilih kotak kaca, garisan nipis atau minimal. Laraskan ketelusannya. Pilih cerah atau gelap.',
@@ -53658,6 +53692,63 @@ function findEventById(eventId){
   }
   return null;
 }
+/* ---------- ONE DATE OF A CLASS (21 Dec) ----------
+   His ask: "It should not be impossible to move around courses. It should
+   just give you a notice ... But who knows, right? Maybe it is moved. And
+   also, maybe it is cancelled. So you should also be able to 1. delete it,
+   2. strike it through." A class is a weekly row a course made
+   (kind 'course', course_id). One date of it moves as a repeating event's
+   does (left out of the series, a one-off copy with the same course_id on
+   the new date), goes with Undo (left out), or is marked Cancelled
+   (events.cancelled_dates, a list of dates like excluded_dates; migration
+   class_cancelled_dates). Without that column nothing offers Cancelled.
+   Editing a course writes its classes again: the dates left out and
+   cancelled are carried onto the new rows, and the moved copies stay
+   (removeLinkedCalendarEvents with keepChanges). */
+function eventIsClass(ev){ return !!(ev && ev.course_id && ev.kind === 'course'); }
+function eventCancelledOn(ev, dayKey){
+  const list = ev && Array.isArray(ev.cancelled_dates) ? ev.cancelled_dates : null;
+  if(!list || !list.length || !dayKey) return false;
+  return list.includes(dayKey) || list.includes(eventOccurrenceFor(ev, dayKey));
+}
+// Whether Cancelled can be offered: the person's own class, and the column there.
+function classCanCancel(ev){
+  return !!(eventIsClass(ev) && currentUser && !guestMode && ev.user_id === currentUser.id && Array.isArray(ev.cancelled_dates));
+}
+async function classSetCancelled(ev, dayKey, on){
+  if(!classCanCancel(ev)) return { ok: false, reason: 'gone' };
+  const occ = eventOccurrenceFor(ev, dayKey);
+  const next = ev.cancelled_dates.filter(d=> d !== occ);
+  if(on) next.push(occ);
+  const { error } = await supabaseClient.from('events').update({ cancelled_dates: next }).eq('id', ev.id);
+  if(error) return { ok: false, reason: String(error.message || 'error') };
+  ev.cancelled_dates = next;
+  try { renderAll(); } catch(e){ try { renderCalendarTab(); } catch(e2){} }
+  if(IN_DESK) deskRender();
+  return { ok: true, on: !!on };
+}
+// One date of a class goes, with Undo: a weekly row leaves the date out,
+// a moved copy (one date already) goes whole.
+function classDeleteOne(ev, dayKey, render){
+  if(!eventIsClass(ev) || !currentUser || ev.user_id !== currentUser.id) return false;
+  const draw = render || (()=>{ try { renderAll(); } catch(e){ renderCalendarTab(); } if(IN_DESK) deskRender(); });
+  if(!ev.recur_freq){ deleteEventWithUndo(ev); return true; }
+  const id = ev.id, occ = eventOccurrenceFor(ev, dayKey);
+  deleteWithUndo({
+    label: eventLabel(ev),
+    hide: ()=>{ const e = findEventById(id); if(e){ const l = Array.isArray(e.excluded_dates) ? e.excluded_dates : []; if(!l.includes(occ)) e.excluded_dates = l.concat([occ]); } },
+    restore: ()=>{ const e = findEventById(id); if(e) e.excluded_dates = (e.excluded_dates || []).filter(d=> d !== occ); },
+    commit: async ()=>{
+      const e = findEventById(id);
+      const l = (e && Array.isArray(e.excluded_dates) ? e.excluded_dates : []).slice();
+      if(!l.includes(occ)) l.push(occ);
+      const { error } = await supabaseClient.from('events').update({ excluded_dates: l }).eq('id', id);
+      if(error){ console.error('Class not removed:', error); if(e) e.excluded_dates = l.filter(d=> d !== occ); draw(); alert(t('saveFailed')); }
+    },
+    render: draw,
+  });
+  return true;
+}
 async function deleteOccurrence(eventId, dateKey){
   const ev = findEventById(eventId);
   if(!ev) return;
@@ -53782,9 +53873,11 @@ function openQuickView(eventId, dateKey){
   if(ev.location) extraHtml += `<div class="ev-loc" style="margin-top:8px;font-weight:600;">${ICON.pin(14)}${escapeHtml(ev.location)}</div>`;
   if(ev.notes) extraHtml += `<div style="margin-top:8px;">${escapeHtml(ev.notes)}</div>`;
   const initials = initialsForEvent(ev);
+  const ownClass = eventIsClass(ev) && currentUser && !guestMode && ev.user_id === currentUser.id;
+  const cancelled = eventCancelledOn(ev, dateKey);
   content.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
-      <h2 style="margin-bottom:6px;">${escapeHtml(ev.title)}</h2>
+      <h2 style="margin-bottom:6px;"${cancelled ? ' class="ev-cancelled"' : ''}>${escapeHtml(ev.title)}</h2>
       <div style="flex-shrink:0;display:flex;align-items:center;gap:8px;">
         ${calWhoShown(ev) ? `<span style="background:var(--paper-dim);border:1px solid var(--line);border-radius:12px;padding:3px 9px;font-size:12px;font-weight:800;color:var(--ink);">${initials}</span>` : ''}
         <button class="icon-btn close-x" id="quickViewCloseBtn" title="${escapeHtml(t('closeNoteBtn'))}">✕</button>
@@ -53794,7 +53887,20 @@ function openQuickView(eventId, dateKey){
     <div style="font-size:15px;margin-top:4px;">${extraHtml}</div>
     <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
       <button class="export-btn" id="quickViewEditBtn">${t('editEventModalTitle')}</button>
+      ${ownClass && classCanCancel(ev) ? `<button class="export-btn" id="quickViewCancelBtn" aria-pressed="${cancelled ? 'true' : 'false'}">${escapeHtml(t(cancelled ? 'classUncancel' : 'classCancel'))}</button>` : ''}
+      ${ownClass ? `<button class="export-btn btn-danger" id="quickViewDelClassBtn">${escapeHtml(t('classDeleteOne'))}</button>` : ''}
     </div>`;
+  // One date of the person's own class: struck through as Cancelled, or deleted with Undo.
+  const qv = document.getElementById('calQuickViewModal');
+  const cb = document.getElementById('quickViewCancelBtn');
+  if(cb) cb.addEventListener('click', async ()=>{
+    cb.disabled = true;
+    const r = await classSetCancelled(ev, dateKey, !cancelled);
+    if(!r.ok){ cb.disabled = false; alert(t('saveFailed')); return; }
+    openQuickView(eventId, dateKey);
+  });
+  const db = document.getElementById('quickViewDelClassBtn');
+  if(db) db.addEventListener('click', ()=>{ qv.classList.add('hidden'); classDeleteOne(ev, dateKey); });
   document.getElementById('quickViewEditBtn').addEventListener('click', ()=>{
     document.getElementById('calQuickViewModal').classList.add('hidden');
     openCalendarEditModal(eventId, dateKey);
@@ -54098,7 +54204,9 @@ function eventCoverage(ev, startKey, endKey){
 // is. A copy, so the grids can ask without anything being written onto the
 // stored row; it keeps the id, which is how every click finds the real one.
 function eventOnDay(ev, cov){
-  return eventEndOffsetDays(ev) ? Object.assign({}, ev, { _occ: cov.occ, _dayIdx: cov.idx }) : ev;
+  const cx = eventCancelledOn(ev, cov.occ);
+  if(eventEndOffsetDays(ev)) return Object.assign({}, ev, { _occ: cov.occ, _dayIdx: cov.idx }, cx ? { _cancelled: true } : {});
+  return cx ? Object.assign({}, ev, { _cancelled: true }) : ev;
 }
 // The occurrence a drawn day belongs to. A chip on the second day of a trip is
 // the trip, so "delete this occurrence" has to mean the date it started.
@@ -55252,7 +55360,7 @@ function renderMonthGrid(){
       const spanCls = eventEndOffsetDays(ev)
         ? ((ev._dayIdx > 0 ? ' span-in' : '') + (ev._dayIdx < eventSpanDays(ev) ? ' span-out' : '')) : '';
       const bellIcon = mySubscriptions[ev.id] ? ICON.bellOn(11) : ICON.bellOff(11);
-      chips += `<div class="event-chip cal-chip${spanCls}" data-ev="${ev.id}" data-date="${dateKey}" style="background:${bg};color:${textColorFor(bg)}" title="${escapeHtml(tip)}"><span class="chip-bell" data-ev="${ev.id}">${bellIcon}</span><span class="chip-edit" data-ev="${ev.id}" data-date="${dateKey}">${ICON.pencil(11)}</span>${recurPrefix ? '<span class="chip-recur">' + recurPrefix + '</span>' : ''}${escapeHtml(ev.title)}${calWhoShown(ev) ? `<span class="chip-initial">${initialsForEvent(ev)}</span>` : ''}</div>`;
+      chips += `<div class="event-chip cal-chip${spanCls}${ev._cancelled ? ' ev-cancelled' : ''}" data-ev="${ev.id}" data-date="${dateKey}" style="background:${bg};color:${textColorFor(bg)}" title="${escapeHtml(tip)}"><span class="chip-bell" data-ev="${ev.id}">${bellIcon}</span><span class="chip-edit" data-ev="${ev.id}" data-date="${dateKey}">${ICON.pencil(11)}</span>${recurPrefix ? '<span class="chip-recur">' + recurPrefix + '</span>' : ''}${escapeHtml(ev.title)}${calWhoShown(ev) ? `<span class="chip-initial">${initialsForEvent(ev)}</span>` : ''}</div>`;
     });
     const extra = events.length - maxShow;
     if(extra > 0){ chips += `<div class="more-count">+${extra}</div>`; }
@@ -55327,7 +55435,7 @@ function renderMonthAgenda(){
   const evRows = events.map(ev=>{
     const bg = safeColor(ev.color, '#4F7563');
     const timeText = eventDayTimeText(ev);
-    return `<div class="agenda-row" data-ev="${ev.id}" data-date="${dateKey}" style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;">
+    return `<div class="agenda-row${ev._cancelled ? ' ev-cancelled' : ''}" data-ev="${ev.id}" data-date="${dateKey}" style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;">
       <span style="width:14px;display:flex;justify-content:center;flex-shrink:0;"><span style="width:8px;height:8px;border-radius:50%;background:${bg};"></span></span>
       ${timeText ? `<span style="font-size:12px;color:var(--ink-soft);min-width:66px;white-space:nowrap;flex-shrink:0;">${timeText}</span>` : ''}
       <span style="font-size:13px;flex:1;min-width:0;">${escapeHtml(ev.title)}${ev.location ? ` <span class="ev-loc" style="font-size:11.5px;color:var(--ink-soft);">| ${ICON.pin(11)}${escapeHtml(ev.location)}</span>` : ''}</span>
@@ -55706,7 +55814,7 @@ function renderCalGrid(dates){
       const recurPrefix = ev.recur_freq ? '↻ ' : '';
       const bellIcon = mySubscriptions[ev.id] ? ICON.bellOn(11) : ICON.bellOff(11);
       const bar = document.createElement('div');
-      bar.className = 'week-event-bar';
+      bar.className = 'week-event-bar' + (ev._cancelled ? ' ev-cancelled' : '');
       // So the export picker can find it the way it finds a month chip.
       bar.dataset.ev = ev.id;
       bar.style.top = top+'px';
@@ -57202,10 +57310,10 @@ function deskDayItems(key, evs, tds, files, signed, loading, week){
     const tt = week ? eventDayTimeText(ev) : (ev.event_time ? formatTime12h(ev.event_time) : '');
     const time = tt ? `<span class="dk-time">${escapeHtml(tt)}</span>` : '';
     const head = `<span class="dk-dot" style="background:${safeColor(ev.color, '#4F7563')}"></span>${time}<span class="dk-t">${escapeHtml(ev.title)}</span>`;
-    if(!week) items.push({ lines: 1, html: `<div class="dk-item${cls('event', ev.id)}" data-kind="event" data-id="${escapeHtml(ev.id)}"${spot('event', ev.id, ev.title)}>${head}</div>` });
+    if(!week) items.push({ lines: 1, html: `<div class="dk-item${cls('event', ev.id)}${ev._cancelled ? ' dk-cx' : ''}" data-kind="event" data-id="${escapeHtml(ev.id)}"${spot('event', ev.id, ev.title)}>${head}</div>` });
     else {
       const x = extra(ev.location, ev.notes);
-      items.push({ lines: 1 + x.lines, html: `<div class="dk-item dk-witem${cls('event', ev.id)}" data-kind="event" data-id="${escapeHtml(ev.id)}"${spot('event', ev.id, ev.title)}><div class="dk-wl">${head}</div>${x.html}</div>` });
+      items.push({ lines: 1 + x.lines, html: `<div class="dk-item dk-witem${cls('event', ev.id)}${ev._cancelled ? ' dk-cx' : ''}" data-kind="event" data-id="${escapeHtml(ev.id)}"${spot('event', ev.id, ev.title)}><div class="dk-wl">${head}</div>${x.html}</div>` });
     }
   });
   (tds[key] || []).forEach(td=>{
@@ -57318,12 +57426,101 @@ function deskRender(){
     }
   }
   root.innerHTML = html;
+  if(deskPlaceOn) deskPlaceDraw();
   if(week) deskWeekArrowsSync();
   if(deskDrag) deskGhostDraw();
   deskSendState();
   deskWidgetsSoon();
   deskSpotsPost();
 }
+/* ---------- PLACE ON SCREEN (Desk 0.31) ----------
+   His ask, 21 Dec: "you should be able to more or less fully customize the
+   calendar and decide its position ... Keep in mind that it has to go to
+   certain spots tho, because of how the snapping works". Desk settings'
+   Place on screen sends placeMode; the app lets the calendar take the
+   pointer while it lasts. A frame goes round the calendar: dragged, it
+   moves by whole icon slots; its corner sizes a date in slots (1 to 3
+   across, 1 or 2 down). Each change goes to the app as placeTry {c0, r0,
+   cols, rows} (or {auto}), the app lays the grid out again and sends it
+   back, and Done or Cancel ends it (placeDone {save}). An older Desk never
+   sends placeMode, so nothing here shows there. */
+var deskPlaceOn = false, deskPlaceDrag = null, deskPlaceLast = '';
+function deskPlaceSet(on){
+  deskPlaceOn = !!on;
+  deskPlaceDrag = null;
+  deskPlaceLast = '';
+  deskPlaceDraw();
+  return true;
+}
+// Where the calendar is now, in slots of the icon grid.
+function deskPlaceNow(){
+  const g = deskGrid || {};
+  const sw = g.sw || 112, sh = g.sh || 126;
+  return { c0: isFinite(g.c0) ? g.c0 : Math.round(((g.x || 0) - (g.px || 0)) / sw), r0: isFinite(g.r0) ? g.r0 : Math.round(((g.y || 0) - (g.py || 0)) / sh),
+    cols: g.cols || 1, rows: g.rows || 1, sw, sh };
+}
+function deskPlaceBox(){
+  let l = Infinity, tp = Infinity, r = -Infinity, b = -Infinity;
+  document.querySelectorAll('#deskCal .dk-head, #deskCal .dk-cell, #deskCal .dk-wgrid').forEach(el=>{
+    const x = el.getBoundingClientRect();
+    if(!x.width || !x.height) return;
+    l = Math.min(l, x.left); tp = Math.min(tp, x.top); r = Math.max(r, x.right); b = Math.max(b, x.bottom);
+  });
+  return l === Infinity ? null : { l, t: tp, w: r - l, h: b - tp };
+}
+function deskPlaceDraw(){
+  let el = document.querySelector('body > .dk-place');
+  if(!deskPlaceOn){ if(el) el.remove(); return; }
+  const box = deskPlaceBox();
+  if(!box) return;
+  if(!el){
+    el = document.createElement('div');
+    el.className = 'dk-place';
+    el.addEventListener('pointerdown', deskPlaceDown);
+    document.body.appendChild(el);
+  }
+  Object.assign(el.style, { left: box.l + 'px', top: box.t + 'px', width: box.w + 'px', height: box.h + 'px' });
+  const n = deskPlaceNow();
+  const size = t('deskPlaceSize').replace('{w}', String(n.cols)).replace('{h}', String(n.rows));
+  el.innerHTML = `<div class="dk-place-bar"><span>${escapeHtml(size)}</span><button type="button" data-place="auto">${escapeHtml(t('deskPlaceAuto'))}</button><button type="button" class="act-cancel" data-place="cancel">${escapeHtml(t('cancelBtn'))}</button><button type="button" class="act-save" data-place="done">${escapeHtml(t('deskPlaceDone'))}</button></div><div class="dk-place-size" title="${escapeHtml(size)}"></div>`;
+}
+function deskPlaceDown(e){
+  const b = e.target.closest('[data-place]');
+  if(b){
+    e.preventDefault();
+    const what = b.dataset.place;
+    if(what === 'auto'){ deskPlaceLast = ''; deskPost('placeTry', { auto: true }); }
+    else deskPost('placeDone', { save: what === 'done' });
+    return;
+  }
+  if(e.target.closest('.dk-place-bar')) return;
+  e.preventDefault();
+  const box = deskPlaceBox();
+  if(!box) return;
+  deskPlaceDrag = { mode: e.target.closest('.dk-place-size') ? 'size' : 'move', x: e.clientX, y: e.clientY, n: deskPlaceNow(), box };
+  try { e.target.setPointerCapture(e.pointerId); } catch(x){}
+  const move = ev=> deskPlaceMove(ev.clientX, ev.clientY);
+  const up = ()=>{ deskPlaceDrag = null; removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+}
+// A drag's place in whole slots (exported for the checks).
+function deskPlaceFor(d, x, y){
+  const n = d.n, dx = x - d.x, dy = y - d.y;
+  if(d.mode === 'move') return { c0: Math.max(0, n.c0 + Math.round(dx / n.sw)), r0: Math.max(0, n.r0 + Math.round(dy / n.sh)), cols: n.cols, rows: n.rows };
+  const cols = Math.max(1, Math.min(3, Math.round(n.cols * (d.box.w + dx) / d.box.w)));
+  const rows = Math.max(1, Math.min(2, Math.round(n.rows * (d.box.h + dy) / d.box.h)));
+  return { c0: n.c0, r0: n.r0, cols, rows };
+}
+function deskPlaceMove(x, y){
+  if(!deskPlaceDrag) return null;
+  const want = deskPlaceFor(deskPlaceDrag, x, y);
+  const key = JSON.stringify(want);
+  if(key !== deskPlaceLast){ deskPlaceLast = key; deskPost('placeTry', want); }
+  return want;
+}
+addEventListener('keydown', e=>{ if(deskPlaceOn && e.key === 'Escape'){ e.preventDefault(); deskPost('placeDone', { save: false }); } });
 /* ---------- THE WEEK AS A TIME GRID (Desk 0.29) ----------
    His ask, 19 Dec, with a picture of Apple Calendar's week: "week view
    should be more like this", then "and, if possible, scrollable
@@ -57443,7 +57640,7 @@ function deskWeekGridHtml(wdays, evs, tds, files, signed, loading, L, T, W, H){
       if(x.type === 'school') html += `<div class="dk-chip dk-chip-school${x.holiday ? ' holiday' : ''}" style="${pos}"><span class="dk-school-mark"></span><span class="dk-t">${escapeHtml(x.title)}</span></div>`;
       else if(x.type === 'event'){
         const sid = deskItemSpotId('event', x.ev.id, d.key);
-        html += `<div class="dk-chip dk-chip-ev${hv(sid)}" data-kind="event" data-id="${escapeHtml(x.ev.id)}" data-date="${d.key}" style="${pos};--c:${safeColor(x.ev.color, '#4F7563')}"${spotAttr(sid, x.ev.title)}><span class="dk-t">${escapeHtml(x.ev.title)}</span></div>`;
+        html += `<div class="dk-chip dk-chip-ev${hv(sid)}${x.ev._cancelled ? ' dk-cx' : ''}" data-kind="event" data-id="${escapeHtml(x.ev.id)}" data-date="${d.key}" style="${pos};--c:${safeColor(x.ev.color, '#4F7563')}"${spotAttr(sid, x.ev.title)}><span class="dk-t">${escapeHtml(x.ev.title)}</span></div>`;
       } else if(x.type === 'todo'){
         const sid = deskItemSpotId('todo', x.td.id, d.key);
         html += `<div class="dk-chip dk-chip-td${hv(sid)}" data-kind="todo" data-id="${escapeHtml(x.td.id)}" data-date="${d.key}" style="${pos}"${spotAttr(sid, x.td.title)}><span class="dk-box-mark"></span><span class="dk-t">${escapeHtml(x.td.title)}</span></div>`;
@@ -57484,7 +57681,7 @@ function deskWeekGridHtml(wdays, evs, tds, files, signed, loading, L, T, W, H){
           inner = `<div class="dk-bt"><span class="dk-t">${escapeHtml(ev.title)}</span></div><div class="dk-bm">${svgIcon(ICON_PATHS.clock, 10)}<span class="dk-t">${escapeHtml(range)}</span></div>`;
           if(lines >= 3 && ev.location) inner += `<div class="dk-bm">${svgIcon(ICON_PATHS.pin, 10)}<span class="dk-t">${escapeHtml(ev.location)}</span></div>`;
         }
-        body += `<div class="dk-blk${hv(sid)}${lines < 2 ? ' dk-blk-short' : ''}" data-kind="event" data-id="${escapeHtml(ev.id)}" data-date="${d.key}" style="${pos};--c:${safeColor(ev.color, '#4F7563')}"${spotAttr(sid, ev.title)}>${inner}</div>`;
+        body += `<div class="dk-blk${hv(sid)}${lines < 2 ? ' dk-blk-short' : ''}${ev._cancelled ? ' dk-cx' : ''}" data-kind="event" data-id="${escapeHtml(ev.id)}" data-date="${d.key}" style="${pos};--c:${safeColor(ev.color, '#4F7563')}"${spotAttr(sid, ev.title)}>${inner}</div>`;
       } else {
         const td = x.td, sid = deskItemSpotId('todo', td.id, d.key);
         body += `<div class="dk-blk dk-blk-td dk-blk-short${hv(sid)}" data-kind="todo" data-id="${escapeHtml(td.id)}" data-date="${d.key}" style="${pos}"${spotAttr(sid, td.title)}><div class="dk-bt"><span class="dk-box-mark"></span><span class="dk-t">${escapeHtml(td.title)}</span><span class="dk-bti">${escapeHtml(formatTime12h(td.due_time))}</span></div></div>`;
@@ -57724,9 +57921,14 @@ function deskEntryInfo(kind, id, day){
   }
   const ev = deskFindEvent(id);
   if(!ev) return null;
-  return { kind: 'event', id, title: ev.title || '', date: ev.event_date, day, time: hm(ev.event_time), endTime: hm(ev.event_end_time),
+  const out = { kind: 'event', id, title: ev.title || '', date: ev.event_date, day, time: hm(ev.event_time), endTime: hm(ev.event_end_time),
     endDate: ev.event_end_date || '', location: ev.location || '', notes: ev.notes || '', fromMac: ev.ext_source === 'mac',
     editable: !!(mine && ev.user_id === currentUser.id && !ev.course_id && !ev.topik_key), repeating: !!ev.recur_freq };
+  // One date of the person's own class (Desk 0.31): delete it, or mark it Cancelled.
+  if(DESK_V7 && mine && eventIsClass(ev) && ev.user_id === currentUser.id){
+    out.cls = { cancelled: eventCancelledOn(ev, day || ev.event_date), canCancel: classCanCancel(ev) };
+  }
+  return out;
 }
 // The date under a point, and the drawn entry there if the point is on one.
 function deskHitAt(x, y){
@@ -57821,6 +58023,12 @@ function deskEntryDelete(e){
     deleteTodo(td.id);
   } else {
     const ev = deskFindEvent(e && e.id);
+    // One date of a class (Desk 0.31): that date only, with Undo.
+    if(ev && eventIsClass(ev) && ev.user_id === currentUser.id){
+      if(!classDeleteOne(ev, (e && e.date) || ev.event_date, ()=>{ try { renderAll(); } catch(x){} deskRender(); })) return { ok: false, reason: 'gone' };
+      deskRender();
+      return { ok: true };
+    }
     if(!ev || ev.user_id !== currentUser.id || ev.recur_freq) return { ok: false, reason: 'gone' };
     deleteEventWithUndo(ev);
   }
@@ -57845,6 +58053,11 @@ function deskEntryUndo(){
    date is left out of the series (excluded_dates, as the site's "This
    occurrence only" delete does) and a one-off copy goes on the new date. */
 var deskDrag = null;     // { sid, kind, id, from, title, color, x, y, over }
+// A class or a course's exam date the person owns, with a Desk that shows
+// the class notice (bridge 7).
+function deskClassMovable(ev){
+  return !!(DESK_V7 && ev && ev.course_id && !ev.topik_key && currentUser && !guestMode && ev.user_id === currentUser.id);
+}
 var deskMoveLast = null; // what Undo puts back
 function deskDragStart(spotId){
   deskDrag = null;
@@ -57854,7 +58067,9 @@ function deskDragStart(spotId){
   try { id = decodeURIComponent(id); } catch(e){}
   const info = deskEntryInfo(m[1], id, m[2]);
   if(!info) return { ok: false, reason: 'notFound' };
-  if(!info.editable){
+  // A course's own dates move too with Desk 0.31 (TOPIK dates stay put).
+  const classMove = deskClassMovable(m[1] === 'event' ? deskFindEvent(id) : null);
+  if(!info.editable && !classMove){
     const ev = m[1] === 'event' ? deskFindEvent(id) : null;
     deskDragLocked = ev && (ev.course_id || ev.topik_key) ? t('deskMoveLocked') : '';
     return { ok: false, reason: 'locked' };
@@ -58027,8 +58242,9 @@ async function deskMoveEntry(kind, id, from, to, opt){
     return { ok: true, undo: true, text: t('deskMovedTo').replace('{name}', name(td.title)).replace('{date}', where(to)) };
   }
   const ev = deskFindEvent(id);
-  if(!ev || ev.user_id !== currentUser.id || ev.course_id || ev.topik_key) return { ok: false, reason: 'gone' };
+  if(!ev || ev.user_id !== currentUser.id || ev.topik_key || (ev.course_id && !deskClassMovable(ev))) return { ok: false, reason: 'gone' };
   const owner = ev.user_id;
+  const isClass = eventIsClass(ev);
   const put = row=>{
     const list = allEvents[owner] = allEvents[owner] || [];
     const at = list.findIndex(x=> x.id === row.id);
@@ -58045,11 +58261,28 @@ async function deskMoveEntry(kind, id, from, to, opt){
     const patch = { event_date: dateKeyAddDays(ev.event_date, shift) };
     if(ev.event_end_date) patch.event_end_date = dateKeyAddDays(ev.event_end_date, shift);
     if(times){ before.event_time = ev.event_time || null; before.event_end_time = ev.event_end_time || null; Object.assign(patch, times); }
+    // A moved class that was marked Cancelled stays cancelled on its new date.
+    if(Array.isArray(ev.cancelled_dates) && ev.cancelled_dates.includes(ev.event_date)){
+      before.cancelled_dates = ev.cancelled_dates.slice();
+      patch.cancelled_dates = ev.cancelled_dates.filter(d=> d !== ev.event_date).concat([patch.event_date]);
+    }
     const { data, error } = await supabaseClient.from('events').update(patch).eq('id', ev.id).select();
     if(error || !data || !data[0]) return { ok: false, reason: String(error && error.message || 'error') };
     put(data[0]);
-    deskMoveLast = { kind: 'event', id: ev.id, owner, before };
+    // A course's midterm or final: the course keeps the new date too, so the
+    // next time its dates are written the exam stays where it was put.
+    let course = null;
+    if(ev.course_id && ev.kind === 'deadline' && shift){
+      const c = findCourseById(ev.course_id);
+      const field = c && c.midterm_date === ev.event_date ? 'midterm_date' : c && c.final_date === ev.event_date ? 'final_date' : '';
+      if(c && field && c.user_id === currentUser.id){
+        const r = await supabaseClient.from('courses').update({ [field]: patch.event_date }).eq('id', c.id);
+        if(!r.error){ course = { id: c.id, field, was: c[field] }; c[field] = patch.event_date; }
+      }
+    }
+    deskMoveLast = { kind: 'event', id: ev.id, owner, before, course };
     try { renderAll(); } catch(e){ deskRender(); }
+    if(isClass) return { ok: true, undo: true, text: t('deskMovedClass'), warn: t('deskClassWarn') };
     return { ok: true, undo: true, text: t('deskMovedTo').replace('{name}', name(ev.title)).replace('{date}', where(patch.event_date)) };
   }
   // One date of a repeating event.
@@ -58061,6 +58294,8 @@ async function deskMoveEntry(kind, id, from, to, opt){
   const copy = Object.assign({}, ev);
   ['id', 'created_at', 'updated_at', '_occ', '_dayIdx', 'ext_source', 'ext_id', 'ext_calendar', 'ext_updated'].forEach(k=> delete copy[k]);
   Object.assign(copy, { event_date: start, recur_freq: null, recur_interval: 1, recur_end_type: 'never', recur_end_date: null, excluded_dates: [] });
+  // A class marked Cancelled on that date stays cancelled where it goes.
+  if(Array.isArray(ev.cancelled_dates)) copy.cancelled_dates = ev.cancelled_dates.includes(occ) ? [start] : [];
   const span = eventEndOffsetDays(ev);
   copy.event_end_date = span ? dateKeyAddDays(start, span) : null;
   if(times) Object.assign(copy, times);
@@ -58076,6 +58311,9 @@ async function deskMoveEntry(kind, id, from, to, opt){
   put(made);
   deskMoveLast = { kind: 'occurrence', id: ev.id, owner, copyId: made.id, excludedBefore };
   try { renderAll(); } catch(e){ deskRender(); }
+  // His words: a notice "(part of that notice text being red) to tell you
+  // that you moved something which should be fixed every week".
+  if(isClass) return { ok: true, undo: true, text: t('deskMovedClass'), warn: t('deskClassWarn') };
   return { ok: true, undo: true, text: t('deskMovedThisOnly') };
 }
 // The toast's Undo: everything as it was before the last move.
@@ -58094,6 +58332,11 @@ async function deskMoveUndo(){
     const list = allEvents[u.owner] || [];
     const at = list.findIndex(x=> x.id === u.id);
     if(at >= 0) list[at] = data[0];
+    if(u.course){
+      const r = await supabaseClient.from('courses').update({ [u.course.field]: u.course.was }).eq('id', u.course.id);
+      const c = findCourseById(u.course.id);
+      if(!r.error && c) c[u.course.field] = u.course.was;
+    }
   } else {
     const del = await supabaseClient.from('events').delete().eq('id', u.copyId);
     if(del.error) return { ok: false };
@@ -58125,7 +58368,7 @@ function deskDayInfo(date, keep){
     (evs[date] || []).slice().sort((a, b)=> calDaySortKey(a).localeCompare(calDaySortKey(b))).forEach(ev=>{
       const info = deskEntryInfo('event', ev.id, date);
       items.push({ kind: 'event', id: ev.id, title: ev.title || '', time: hm(ev.event_time), timeText: ev.event_time ? formatTime12h(ev.event_time) : '',
-        color: safeColor(ev.color, '#4F7563'), editable: !!(info && info.editable) });
+        color: safeColor(ev.color, '#4F7563'), editable: !!(info && info.editable), cancelled: !!ev._cancelled });
     });
     const list = (tds[date] || []).slice();
     (Array.isArray(keep) ? keep : []).forEach(id=>{
@@ -58138,7 +58381,7 @@ function deskDayInfo(date, keep){
   // The files linked to the date (Desk 0.19), signed in or not: they are
   // this computer's. Opening, naming and taking one off go to Desk.
   deskFiles.filter(f=> f.key && f.date === date).forEach(f=> items.push({ kind: 'file', id: String(f.key), title: deskFileTitle(f),
-    file: String(f.name), label: String(f.label || ''), missing: !!f.missing, dir: !!f.dir, icon: deskFileIcons[f.key] || '', editable: true }));
+    file: String(f.name), label: String(f.label || ''), missing: !!f.missing, dir: !!f.dir, icon: deskFileIcons[f.key] || '', editable: true, stored: !!f.stored }));
   return { mode: 'day', date, items, signedIn: !!(currentUser && !guestMode) };
 }
 // What Desk's entry window shows for a click on the calendar: an entry
@@ -58166,6 +58409,12 @@ async function deskEntryAct(a){
     case 'save': return deskEntrySave(a.e);
     case 'delete': return deskEntryDelete(a.e);
     case 'undo': return deskEntryUndo();
+    case 'classCancel': {
+      if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
+      const ev = deskFindEvent(a.id);
+      if(!ev) return { ok: false, reason: 'gone' };
+      return classSetCancelled(ev, a.date, !!a.on);
+    }
     case 'toNote': {
       if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
       if(!/^\d{4}-\d\d-\d\d$/.test(a.date || '')) return { ok: false };
@@ -58231,6 +58480,7 @@ function deskEntryBoot(){
   if(!root) return;
   root.addEventListener('click', dkeClick);
   root.addEventListener('keydown', dkeKey);
+  root.addEventListener('change', (ev)=>{ if(ev.target && ev.target.id === 'dkeCx') dkeClassCancel(ev.target.checked); });
   document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape' && !e.defaultPrevented){ e.preventDefault(); dkeEscape(); } });
   try { new ResizeObserver(dkeSize).observe(root); } catch(e){}
   try { systemDarkMq && systemDarkMq.addEventListener('change', ()=> applyDarkMode(dkeDark(), false)); } catch(e){}
@@ -58277,7 +58527,7 @@ function dkeRender(focus){
       // A school date is the GSIS calendar's: read only.
       if(it.kind === 'school') return `<div class="dke-row dke-ro">${mark}<span class="dke-open"><span class="dke-t">${escapeHtml(it.title)}</span></span></div>`;
       const edit = it.editable ? `<button type="button" class="linkbtn act-icon" data-dke="open" data-i="${i}" title="${escapeHtml(t('editBtn'))}" aria-label="${escapeHtml(t('editBtn'))}">${ICON.pencil(15)}</button>` : '';
-      return `<div class="dke-row${it.done ? ' done' : ''}">${mark}<button type="button" class="dke-open" data-dke="open" data-i="${i}">${time}<span class="dke-t">${escapeHtml(it.title)}</span></button>${edit}</div>`;
+      return `<div class="dke-row${it.done ? ' done' : ''}${it.cancelled ? ' dke-cx' : ''}">${mark}<button type="button" class="dke-open" data-dke="open" data-i="${i}">${time}<span class="dke-t">${escapeHtml(it.title)}</span></button>${edit}</div>`;
     };
     // The date's files under their own heading, so a row reads as a file.
     const entries = st.items.map((it, i)=> it.kind === 'file' ? '' : rowOf(it, i)).join('');
@@ -58310,15 +58560,21 @@ function dkeRender(focus){
     // One entry goes at once, with Undo (a repeating event is deleted on the
     // site, which asks: this one or all).
     const del = editing && editable && !repeatingEvent ? `<button type="button" class="export-btn btn-danger" data-dke="delete">${escapeHtml(t('dkeDelete'))}</button>` : '';
-    const acts = editable
+    // One date of the person's own class (Desk 0.31): Cancelled strikes it
+    // through, Delete this class takes that date away with Undo.
+    const cls = editing && e.cls ? e.cls : null;
+    const classRow = cls ? `<div class="dke-class">${cls.canCancel ? `<label class="dke-check"><input type="checkbox" id="dkeCx"${cls.cancelled ? ' checked' : ''}>${escapeHtml(t('classCancelled'))}</label>` : ''}</div>` : '';
+    const acts = cls
+      ? `<button type="button" class="export-btn btn-danger" data-dke="delete">${escapeHtml(t('classDeleteOne'))}</button><span class="dke-gap"></span><button type="button" class="export-btn" data-dke="site">${escapeHtml(t('dkeOpenSite'))}</button><button type="button" class="export-btn" data-dke="cancel">${escapeHtml(t('closeNoteBtn'))}</button>`
+      : editable
       ? `${del}<span class="dke-gap"></span><button type="button" class="export-btn act-cancel" data-dke="cancel">${escapeHtml(t('cancelBtn'))}</button><button type="button" class="export-btn act-save" data-dke="save"${st.busy ? ' disabled' : ''}>${escapeHtml(t('dkeSave'))}</button>`
       : `<span class="dke-gap"></span><button type="button" class="export-btn" data-dke="site">${escapeHtml(t('dkeOpenSite'))}</button><button type="button" class="export-btn" data-dke="cancel">${escapeHtml(t('closeNoteBtn'))}</button>`;
     const head = editing ? dkeDateTitle(e.date || st.date) : dkeDateTitle(st.date);
     html = `<div class="dke">
       <div class="dke-head">${back}<h2>${escapeHtml(head)}</h2>${close}</div>
       ${seg}
-      <div class="field"><label for="dkeTitle" class="req">${escapeHtml(t('eventTitle'))}</label><input type="text" id="dkeTitle" maxlength="500" autocomplete="off" aria-required="true" value="${escapeHtml(editing ? e.title || '' : (st.draft || ''))}"${dis}></div>
-      ${dateField}${times}${place}${notesField}${done}${siteOnly}${msg}
+      <div class="field"><label for="dkeTitle" class="req">${escapeHtml(t('eventTitle'))}</label><input type="text" id="dkeTitle"${cls && cls.cancelled ? ' class="dke-cx-title"' : ''} maxlength="500" autocomplete="off" aria-required="true" value="${escapeHtml(editing ? e.title || '' : (st.draft || ''))}"${dis}></div>
+      ${dateField}${times}${place}${notesField}${done}${classRow}${cls ? '' : siteOnly}${msg}
       <div class="dke-acts">${acts}</div></div>`;
   }
   root.innerHTML = html;
@@ -58346,6 +58602,16 @@ function dkeFileRow(it, i, st){
     : it.label && it.label !== it.file ? `<span class="dke-fname">${escapeHtml(it.file)}</span>` : '';
   const edit = `<button type="button" class="linkbtn act-icon" data-dke="flabel" data-i="${i}" title="${escapeHtml(t('dkeFileLabel'))}" aria-label="${escapeHtml(t('dkeFileLabel'))}">${ICON.pencil(15)}</button>`;
   const rm = `<button type="button" class="dke-rm" data-dke="fremove" data-i="${i}" title="${escapeHtml(t('dkeFileRemove'))}" aria-label="${escapeHtml(t('dkeFileRemove'))}">\u2715</button>`;
+  // Moved into the date (Desk 0.31): it lives in Desk's folder for the date,
+  // so it is shown where it is, or goes back to the desktop (in place of the
+  // red mark: taking it off the date has to put it somewhere).
+  if(it.stored){
+    const win = window.trackerDesk && window.trackerDesk.platform === 'windows';
+    const showKey = win ? 'dkeShowInExplorer' : 'dkeShowInFinder';
+    const reveal = `<button type="button" class="dke-fbtn" data-dke="freveal" data-i="${i}"${it.missing ? ' disabled' : ''} title="${escapeHtml(t(showKey))}" aria-label="${escapeHtml(t(showKey))}">${svgIcon(ICON_PATHS.folder, 15)}</button>`;
+    const back = `<button type="button" class="dke-fbtn" data-dke="fback" data-i="${i}"${it.missing ? ' disabled' : ''} title="${escapeHtml(t('dkeMoveBack'))}" aria-label="${escapeHtml(t('dkeMoveBack'))}">${svgIcon(ICON_PATHS.upload, 15)}</button>`;
+    return `<div class="dke-row dke-file${it.missing ? ' gone' : ''}">${pic}<button type="button" class="dke-open" data-dke="fopen" data-i="${i}"${it.missing ? ' disabled' : ''} title="${escapeHtml(it.file)}"><span class="dke-fwords"><span class="dke-t">${escapeHtml(it.title)}</span>${sub}</span></button>${edit}${reveal}${back}</div>`;
+  }
   return `<div class="dke-row dke-file${it.missing ? ' gone' : ''}">${pic}<button type="button" class="dke-open" data-dke="fopen" data-i="${i}"${it.missing ? ' disabled' : ''} title="${escapeHtml(it.file)}"><span class="dke-fwords"><span class="dke-t">${escapeHtml(it.title)}</span>${sub}</span></button>${edit}${rm}</div>`;
 }
 async function dkeFileAct(action, i, extra){
@@ -58355,7 +58621,7 @@ async function dkeFileAct(action, i, extra){
   const r = await dkeAct(Object.assign({ action, key: it.id, date: st.date }, extra || {}));
   st.busy = false;
   if(!r || !r.ok){ dkeFail(r); return; }
-  if(action !== 'fileOpen'){ st.editFile = -1; dkeShowDay(st.date, st.keep); }
+  if(action !== 'fileOpen' && action !== 'fileReveal'){ st.editFile = -1; dkeShowDay(st.date, st.keep); }
 }
 function dkeFileSave(){
   const st = dkeState;
@@ -58418,6 +58684,17 @@ async function dkeSave(){
   st.busy = false;
   if(st.fromDay) dkeShowDay(st.date, st.keep); else deskPost('entryClose', {});
 }
+// Cancelled on or off for one date of a class (Desk 0.31).
+async function dkeClassCancel(on){
+  const st = dkeState;
+  if(!st || st.mode !== 'edit' || !st.entry || !st.entry.cls || st.busy) return;
+  st.busy = true;
+  const r = await dkeAct({ action: 'classCancel', id: st.entry.id, date: st.entry.day || st.date, on: !!on });
+  st.busy = false;
+  if(!r || !r.ok){ dkeFail(r); return; }
+  st.entry.cls.cancelled = !!r.on;
+  dkeRender(false);
+}
 async function dkeShowDay(date, keep){
   const d = await dkeAct({ action: 'day', date, keep: keep || [] });
   if(!d){ deskPost('entryClose', {}); return; }
@@ -58428,7 +58705,7 @@ async function dkeDelete(){
   if(!st || st.mode !== 'edit' || st.busy) return;
   const e = st.entry;
   st.busy = true;
-  const r = await dkeAct({ action: 'delete', e: { kind: e.kind, id: e.id } });
+  const r = await dkeAct({ action: 'delete', e: { kind: e.kind, id: e.id, date: e.day || st.date } });
   if(!r || !r.ok){ dkeFail(r); return; }
   // The app says "Deleted ..." with Undo, as the site does.
   deskPost('entryDeleted', { title: e.title || '' });
@@ -58479,6 +58756,8 @@ function dkeClick(ev){
   else if(what === 'open') dkeOpenItem(i);
   else if(what === 'fopen') dkeFileAct('fileOpen', i);
   else if(what === 'fremove') dkeFileAct('fileRemove', i);
+  else if(what === 'freveal') dkeFileAct('fileReveal', i);
+  else if(what === 'fback') dkeFileAct('fileBack', i);
   else if(what === 'fsave') dkeFileSave();
   else if(what === 'fcancel' && st){ st.editFile = -1; dkeRender(false); }
   else if(what === 'flabel' && st && !st.busy){ st.editFile = i; st.msg = ''; dkeRender(false); }
@@ -58669,6 +58948,7 @@ window.trackerDeskShell = Object.freeze({ receive: (m)=>{
   else if(m.type === 'files') deskSetFiles(m.data);
   else if(m.type === 'shown'){ document.documentElement.classList.toggle('desk-off', !(m.data && m.data.on)); deskSpotsPost(); }
   else if(m.type === 'signinHidden') deskSetSignInHidden(m.data && m.data.hidden);
+  else if(m.type === 'placeMode') deskPlaceSet(m.data && m.data.on);
   else if(m.type === 'entryOpen') dkeOpen(m.data);
   else if(m.type === 'entryResult') dkeResult(m.data);
   else if(m.type === 'entryRefresh'){ if(dkeState && dkeState.mode === 'day') dkeShowDay(dkeState.date, dkeState.keep); }
@@ -72285,13 +72565,31 @@ function nextWeekdayDate(targetDow, fromDateStr){
   d.setDate(d.getDate() + diff);
   return todayStr(d);
 }
-async function removeLinkedCalendarEvents(courseId){
-  await supabaseClient.from('events').delete().eq('course_id', courseId);
+// opt.keepChanges (a course edited, its classes written again): the dates
+// its classes were moved to stay (one-off rows of kind 'course'), and the
+// answer carries the dates left out and cancelled, for linkCourseToCalendar.
+async function removeLinkedCalendarEvents(courseId, opt){
+  const keep = !!(opt && opt.keepChanges);
+  const old = [];
+  Object.keys(allEvents).forEach(uid=> (allEvents[uid] || []).forEach(e=>{ if(e.course_id === courseId) old.push(e); }));
+  let q = supabaseClient.from('events').delete().eq('course_id', courseId);
+  if(keep) q = q.or('recur_freq.not.is.null,kind.neq.course');
+  await q;
+  const kept = x=> keep && x.kind === 'course' && !x.recur_freq;
   Object.keys(allEvents).forEach(uid=>{
-    allEvents[uid] = (allEvents[uid]||[]).filter(x=>x.course_id!==courseId);
+    allEvents[uid] = (allEvents[uid]||[]).filter(x=> x.course_id !== courseId || kept(x));
   });
+  if(!keep) return null;
+  const skip = new Set(), cancel = new Set();
+  let hasCancel = false;
+  old.forEach(e=>{
+    if(e.kind !== 'course' || !e.recur_freq) return;
+    (Array.isArray(e.excluded_dates) ? e.excluded_dates : []).forEach(d=> skip.add(d));
+    if(Array.isArray(e.cancelled_dates)){ hasCancel = true; e.cancelled_dates.forEach(d=> cancel.add(d)); }
+  });
+  return { skip: Array.from(skip), cancel: Array.from(cancel), hasCancel };
 }
-async function linkCourseToCalendar(course){
+async function linkCourseToCalendar(course, carry){
   const startTime = courseSlotStart(course.time_slot) || '09:00';
   const endTime = courseSlotEnd(course.time_slot) || '10:00';
   const blendedColor = blendColors(courseParticipants(course).map(uid=>colorForUser(uid)));
@@ -72306,6 +72604,15 @@ async function linkCourseToCalendar(course){
     recur_freq: 'week', recur_interval: 1,
     recur_end_type: until ? 'date' : 'never', recur_end_date: until || null
   }));
+  // The dates of the old classes that were left out or cancelled, onto the
+  // new row that meets that weekday.
+  if(carry) rows.forEach((r, i)=>{
+    const dow = meets[i].day % 7;
+    const onDay = d=> new Date(d + 'T00:00:00Z').getUTCDay() === dow;
+    const skip = carry.skip.filter(onDay);
+    if(skip.length) r.excluded_dates = skip;
+    if(carry.hasCancel) r.cancelled_dates = carry.cancel.filter(onDay);
+  });
   if(course.midterm_date){
     rows.push({
       user_id: course.user_id, title: `${course.title} – ${t('midtermLabel')}`, kind: 'deadline', course_id: course.id,
@@ -72644,8 +72951,8 @@ async function saveCourseEdit(courseId, container){
     const ownerUid = data[0].user_id;
     if(!allCourses[ownerUid]) allCourses[ownerUid] = [];
     allCourses[ownerUid].push(data[0]);
-    await removeLinkedCalendarEvents(courseId);
-    await linkCourseToCalendar(data[0]);
+    const carry = await removeLinkedCalendarEvents(courseId, { keepChanges: true });
+    await linkCourseToCalendar(data[0], carry);
   }
   expandedCourseEdit.delete(courseId);
   renderCourses();
@@ -89401,8 +89708,8 @@ async function trMoveCourse(id, sm){
     alert(t('saveFailed'));
     return;
   }
-  await removeLinkedCalendarEvents(id);
-  await linkCourseToCalendar(c);
+  const carry = await removeLinkedCalendarEvents(id, { keepChanges: true });
+  await linkCourseToCalendar(c, carry);
   renderCalendarTab();
 }
 
