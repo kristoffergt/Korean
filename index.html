@@ -8849,11 +8849,12 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 .dk-cx{opacity:.6;}
 /* Place on screen (Desk 0.31): a frame round the calendar to drag and to
    size by its corner, in whole icon slots, then Done. */
-.dk-place{position:fixed;box-sizing:border-box;border:2px dashed var(--dk-today);border-radius:10px;background:rgba(79,117,99,.08);cursor:move;z-index:20;touch-action:none;}
+.dk-place{position:fixed;box-sizing:border-box;border:2px dashed var(--dk-today);border-radius:10px;background:rgba(79,117,99,.08);cursor:move;z-index:2147483000;touch-action:none;pointer-events:auto;}
 .dk-place-size{position:absolute;right:-9px;bottom:-9px;width:18px;height:18px;border-radius:50%;background:var(--dk-today);border:2px solid #fff;cursor:nwse-resize;box-shadow:0 1px 4px rgba(0,0,0,.3);}
 .dk-place-bar{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:12px;background:var(--dk-tip-bg);box-shadow:0 4px 14px rgba(0,0,0,.2);color:var(--dk-tip-ink);font-size:12.5px;cursor:default;white-space:nowrap;}
 .dk-place-bar button{font:inherit;font-size:12.5px;padding:5px 12px;border-radius:8px;border:1px solid currentColor;background:none;color:inherit;cursor:pointer;}
 .dk-place-bar button.act-save{background:#4F7563;border-color:#4F7563;color:#fff;}
+.dk-place-bar button.act-cancel{background:#B33B34;border-color:#B33B34;color:#fff;}
 .dk-place-bar button:hover{transform:scale(1.04);}
 .dk-wghost{z-index:6;box-shadow:0 6px 18px rgba(0,0,0,.25);outline:1.5px solid var(--c,var(--dk-today));}
 .dk-wcol{padding:0;}
@@ -57065,7 +57066,10 @@ function deskReadGridFromQuery(){
     const q = new URLSearchParams(location.search);
     const n = (k, d)=>{ const v = parseFloat(q.get(k)); return isFinite(v) ? v : d; };
     if(!q.get('sw') && !q.get('slot')) return null;
-    return { sw: n('sw', n('slot', 112)), sh: n('sh', n('slot', 126)), cols: n('cols', 1), rows: n('rows', 1), head: n('head', 126), slotsY: n('slotsY', 0), x: n('x', 0), y: n('y', 0) };
+    const g = { sw: n('sw', n('slot', 112)), sh: n('sh', n('slot', 126)), cols: n('cols', 1), rows: n('rows', 1), head: n('head', 126), slotsY: n('slotsY', 0), x: n('x', 0), y: n('y', 0) };
+    // Desk 0.31: where the icon lattice starts and the calendar's edges in slots.
+    ['px', 'py', 'slotsX', 'c0', 'r0'].forEach(k=>{ const v = parseFloat(q.get(k)); if(isFinite(v)) g[k] = v; });
+    return g;
   } catch(e){ return null; }
 }
 function deskSetGrid(g){
@@ -57469,15 +57473,16 @@ function deskPlaceBox(){
   return l === Infinity ? null : { l, t: tp, w: r - l, h: b - tp };
 }
 function deskPlaceDraw(){
-  let el = document.querySelector('body > .dk-place');
-  if(!deskPlaceOn){ if(el) el.remove(); return; }
+  const root = document.getElementById('deskCal');
+  let el = document.querySelector('#deskCal > .dk-place');
+  if(!deskPlaceOn || !root){ if(el) el.remove(); return; }
   const box = deskPlaceBox();
   if(!box) return;
   if(!el){
     el = document.createElement('div');
     el.className = 'dk-place';
     el.addEventListener('pointerdown', deskPlaceDown);
-    document.body.appendChild(el);
+    root.appendChild(el);
   }
   Object.assign(el.style, { left: box.l + 'px', top: box.t + 'px', width: box.w + 'px', height: box.h + 'px' });
   const n = deskPlaceNow();
