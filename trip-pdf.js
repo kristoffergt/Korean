@@ -1230,6 +1230,7 @@
    * @property {string} code, title
    * @property {string|null} tag          "In my courses" / "Taken"
    * @property {string|null} prof, profAlt
+   * @property {{avg:number, text:string}|null} rate, profRate   the course's and the professor's stars
    * @property {string[]} when
    * @property {{code:string, cross:boolean}[]} fields
    */
@@ -1289,6 +1290,16 @@
       for (var k in (extra || {})) n[k] = extra[k];
       return n;
     }
+    // Five stars filled as far as the average goes, then "4.3 (12)".
+    function rating(x) {
+      if (!x) return null;
+      var five = function (fill) { return [0, 1, 2, 3, 4].map(function (i) { return '<path transform="translate(' + i * 11 + ' 0)" d="' + STAR_D + '" fill="' + fill + '"/>'; }).join(''); };
+      var w = Math.max(0, Math.min(5, x.avg)) * 11;
+      return { columns: [
+        { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 10"><defs><clipPath id="r"><rect x="0" y="0" width="' + w + '" height="10"/></clipPath></defs>' + five('#D5D5D9') + '<g clip-path="url(#r)">' + five(C.ink) + '</g></svg>', width: 35, height: 6.5, font: base, margin: [0, 1.8, 0, 0] },
+        { width: 'auto', stack: compact([T(x.text, { size: 7.5, color: C.muted, tnum: true, margin: [4, 0, 0, 0] })]) }
+      ], margin: [0, 2, 0, 0] };
+    }
     function cell(stack, extra) {
       var n = { stack: compact(stack) };
       if (!n.stack.length) n = { text: '' };
@@ -1332,8 +1343,8 @@
         var row = [
           r.star ? star(8, { margin: [0, 2.5, 0, 0] }) : { text: '' },
           cell([T(r.code, { size: 8.5, tnum: true, noWrap: true })]),
-          cell([T(r.title, { size: 9.5, w: '700', lh: 1.25 }), T(r.tag, { size: 7.5, color: C.muted, margin: [0, 1, 0, 0] })]),
-          cell([T(r.prof, { size: 8.5 }), T(r.profAlt, { size: 8, color: C.muted })]),
+          cell([T(r.title, { size: 9.5, w: '700', lh: 1.25 }), T(r.tag, { size: 7.5, color: C.muted, margin: [0, 1, 0, 0] }), rating(r.rate)]),
+          cell([T(r.prof, { size: 8.5 }), T(r.profAlt, { size: 8, color: C.muted }), rating(r.profRate)]),
           cell(when.length ? when : [T('–', { size: 8.5, color: C.muted })]),
           cell([T(fieldRuns, { size: 8, lh: 1.35 }), hasCross ? T(W.cross, { size: 7, color: C.muted }) : null])
         ];
