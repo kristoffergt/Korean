@@ -1866,7 +1866,7 @@ h1{font-family:'Noto Serif KR',serif;font-weight:700;font-size:clamp(15px,2vw + 
 .vp-warn{color:var(--seal);font-weight:600;}
 .vp-cand{min-width:0;}
 .vp-find{flex:1 1 100%;position:relative;}
-.vp-find input{width:100%;font-size:13px;padding:5px 8px;}
+.vp-find input{width:100%;font-size:13px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-family:inherit;box-sizing:border-box;}
 .vp-note{font-size:12px;color:var(--ink-soft);font-style:italic;}
 .vp-at{font-size:11.5px;color:var(--ink-soft);font-variant-numeric:tabular-nums;padding-top:2px;}
 .vp-acts-off .vp-act{opacity:.4;}
@@ -7578,7 +7578,8 @@ body.dark .cl-pv-page{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 24px rgba
 .note-sub-remove{color:var(--danger);}
 .note-sub-remove:hover{filter:brightness(1.15);background:var(--paper);}
 .note-sub-new{padding:6px 0 4px;}
-.note-sub-new input{width:100%;max-width:280px;box-sizing:border-box;font-size:12.5px;}
+.note-sub-new input{width:100%;max-width:280px;font-size:12.5px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-family:inherit;box-sizing:border-box;}
+.vp-find input:focus, .note-sub-new input:focus{outline:2px solid var(--ink);outline-offset:1px;border-color:var(--ink);}
 .note-drop-empty{padding:6px 0 6px 28px;}
 .note-sub.note-flash > .note-sub-header{animation:noteFlash 1.2s ease-out;}
 @keyframes noteFlash{0%{background:color-mix(in srgb, var(--on) 28%, transparent);}100%{background:transparent;}}
@@ -8288,7 +8289,10 @@ html:has(.modal-overlay:not(.hidden)){overflow:hidden;}
 .modal-overlay :where(.modal, .modal-box, .wg-page-body){overscroll-behavior:contain;}
 /* ---- Send as message: the sheet, the card in the chat, the quick view. */
 #shareSheetModal,#shareQuickViewModal{z-index:1010;}
-.share-note{width:100%;box-sizing:border-box;margin:10px 0;}
+.share-note{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font-family:inherit;font-size:14px;}
+.share-note::placeholder{color:var(--ink-soft);}
+.share-note:hover:not(:focus){border-color:var(--ink-soft);}
+.share-note:focus{outline:2px solid var(--ink);outline-offset:1px;border-color:var(--ink);}
 .share-targets{display:flex;flex-direction:column;gap:4px;}
 .share-target{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;border:1px solid var(--line);
   border-radius:12px;background:var(--paper);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;}
@@ -37908,6 +37912,11 @@ var SHARE_KIND_KEYS = { todo:'shareKindTodo', todos:'shareKindTodos', event:'sha
   birthday:'shareKindBirthday', book:'shareKindBook', article:'shareKindArticle', job:'shareKindJob',
   writing:'shareKindWriting', grammar:'shareKindGrammar', note:'shareKindNote', notebook:'shareKindNotebook',
   trip:'shareKindTrip', expense:'shareKindExpense', prof:'shareKindProf' };
+// The kind over a card's title. None on the card of the Professors page
+// itself, where it said "Professor" over "Professors".
+function shareKindHtml(c){
+  return c.kind === 'prof' && !c.prof ? '' : `<span class="cm-card-kind">${escapeHtml(shareKindLabel(c.kind))}</span>`;
+}
 function shareKindLabel(kind){ return t(SHARE_KIND_KEYS[kind] || 'shareKindNotebook'); }
 function shareDateText(d){
   if(!d) return '';
@@ -38220,7 +38229,7 @@ function shareCardPreviewHtml(draft){
   const fields = (card.fields || []).slice(0, 3).map(f=> `<span class="cm-card-field"><span class="cm-card-flabel">${escapeHtml(f.label)}</span> ${escapeHtml(f.value)}</span>`).join('');
   const items = (draft.items || []).slice(0, 6).map(l=> `<span class="share-prev-item">${escapeHtml(l)}</span>`).join('')
     + ((draft.items || []).length > 6 ? `<span class="share-prev-item">…</span>` : '');
-  return `<div class="cm-card share-preview"><span class="cm-card-kind">${escapeHtml(shareKindLabel(card.kind))}</span>
+  return `<div class="cm-card share-preview">${shareKindHtml(card)}
     <span class="cm-card-title">${escapeHtml(card.title)}</span>${card.sub ? `<span class="cm-card-sub">${escapeHtml(card.sub)}</span>` : ''}${fields}${items}</div>`;
 }
 function renderShareTargets(){
@@ -38310,7 +38319,7 @@ function messageCardHtml(msg){
   const c = msg.card;
   if(!c || typeof c !== 'object') return '';
   const id = escapeHtml(msg.id);
-  const kind = escapeHtml(shareKindLabel(c.kind));
+  const kind = shareKindHtml(c);
   const title = escapeHtml(c.title || '');
   const sub = c.sub ? `<span class="cm-card-sub">${escapeHtml(c.sub)}</span>` : '';
   const fieldList = Array.isArray(c.fields) ? c.fields : [];
@@ -38320,11 +38329,11 @@ function messageCardHtml(msg){
     const items = checklistItems(msg.body, msg.checklist_split);
     const dup = items.length === 1 && String(items[0]).indexOf(c.title || '') === 0;
     const qv = (c.body || fieldList.length > 1) ? `<button type="button" class="cm-card-qv" data-card-open="${id}">${escapeHtml(t('shareQuickView'))}</button>` : '';
-    return `<div class="cm-card-head"><span class="cm-card-kind">${kind}</span>${dup ? '' : `<span class="cm-card-title">${title}</span>`}${sub}${qv}</div>`;
+    return `<div class="cm-card-head">${kind}${dup ? '' : `<span class="cm-card-title">${title}</span>`}${sub}${qv}</div>`;
   }
   const fields = fieldList.slice(0, 3).map(f=> `<span class="cm-card-field"><span class="cm-card-flabel">${escapeHtml(f.label || '')}</span> ${escapeHtml(f.value || '')}</span>`).join('');
   const more = fieldList.length > 3 ? `<span class="cm-card-field">+${fieldList.length - 3}</span>` : '';
-  return `<button type="button" class="cm-card" data-card-open="${id}"><span class="cm-card-kind">${kind}</span><span class="cm-card-title">${title}</span>${sub}${fields}${more}<span class="cm-card-open">${escapeHtml(t(c.kind === 'prof' ? 'profSeeRatings' : 'shareQuickView'))}</span></button>`;
+  return `<button type="button" class="cm-card" data-card-open="${id}">${kind}<span class="cm-card-title">${title}</span>${sub}${fields}${more}<span class="cm-card-open">${escapeHtml(t(c.kind === 'prof' ? 'profSeeRatings' : 'shareQuickView'))}</span></button>`;
 }
 // ---- The menu: right-click on a computer, a held finger on a phone.
 function closeShareMenu(){
