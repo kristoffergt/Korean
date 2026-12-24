@@ -2158,6 +2158,17 @@ button.tab-popped > *{animation:tabPop 0.34s cubic-bezier(.34,1.56,.64,1);}
   .sub-dock.sd-shut{opacity:calc(1 - 2 * var(--corner-tuck, 0));}
   body.corner-tucked .sub-dock.sd-shut{pointer-events:none;}
 }
+/* THE BARS LEAVE AS ONE (24 Dec, his phone: a window up, the app's bar gone,
+   the tab strip and the chat button still standing there: "why do they move
+   so separately like that"). body.bars-away is set together with the message
+   that sends the app's bar down (appChromeCheck): the same distance, the same
+   0.22 s, the same curve as RootView.swift. The transition is on only while
+   they travel, since these properties follow the scroll frame by frame. */
+@media (max-width: 640px){
+  body.bars-moving :is(#subDock, #tabDock, #chatDock:not(.chat-full) #chatLauncher){transition:translate .22s ease-in-out, opacity .22s ease-in-out !important;}
+  body.bars-away :is(#subDock, #tabDock, #chatDock:not(.chat-full) #chatLauncher){translate:0 160px !important;opacity:0 !important;pointer-events:none !important;}
+}
+@media (prefers-reduced-motion: reduce){ body.bars-moving :is(#subDock, #tabDock, #chatDock #chatLauncher){transition:none !important;} }
 /* Promoted only while the follower is running -- a layer kept on the
    compositor for the whole session is memory for nothing, and a bar that is
    not moving composites fine from its own paint. */
@@ -2748,15 +2759,22 @@ body.trip-dragging .trip-dayhead-row > .sw-acts{visibility:hidden;}
    grab bar is not drawn and the sheet's parts are plain blocks. */
 .trip-sheet-grab{display:none;}
 #travelPlanSection.trip-sheet-on .trip-plan-grid{position:relative;display:block;overflow:hidden;}
-#travelPlanSection.trip-sheet-on .trip-map-card{position:absolute;inset:0;margin:0;border:none;border-radius:0;}
+#travelPlanSection.trip-sheet-on .trip-map-card{position:absolute;inset:0 0 var(--trip-map-foot, 0px);margin:0;border:none;border-radius:0;}
 #travelPlanSection.trip-sheet-on .trip-map{height:100%;}
-#travelPlanSection.trip-sheet-on .trip-day-card{position:absolute;left:0;right:0;bottom:calc(var(--dock-bottom, 0px) + var(--dock-space, 0px) + var(--subdock-space, 0px) + 8px);z-index:2;margin:0;padding:0;height:var(--trip-sheet-h, 50%);display:flex;flex-direction:column;border-radius:20px;box-shadow:0 -6px 24px rgba(0,0,0,.18);transition:height .28s cubic-bezier(.2,.9,.3,1);}
+#travelPlanSection.trip-sheet-on .trip-day-card{position:fixed;left:0;right:0;bottom:0;z-index:12;margin:0;padding:0;background:var(--paper-dim);border:none;border-top:1px solid var(--line);height:var(--trip-sheet-h, 50%);display:flex;flex-direction:column;border-radius:20px 20px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);transition:height .28s cubic-bezier(.2,.9,.3,1);}
 #travelPlanSection.trip-sheet-on .trip-day-card.sheet-dragging{transition:none;}
+#travelPlanSection.trip-sheet-on .trip-day-card.sheet-full{box-shadow:none;}
 #travelPlanSection.trip-sheet-on .trip-sheet-grab{display:flex;justify-content:center;align-items:center;flex:0 0 auto;width:100%;height:24px;margin:0;padding:0;border:none;background:none;cursor:grab;touch-action:none;}
 #travelPlanSection.trip-sheet-on .trip-sheet-grab:hover, #travelPlanSection.trip-sheet-on .trip-sheet-grab:focus{background:none;}
 .trip-sheet-grab-bar{width:40px;height:5px;border-radius:3px;background:var(--line);}
 #travelPlanSection.trip-sheet-on .trip-sheet-grab:hover .trip-sheet-grab-bar{background:var(--ink-soft);}
-#travelPlanSection.trip-sheet-on .trip-sheet-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 16px;}
+#travelPlanSection.trip-sheet-on .trip-sheet-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 16px calc(var(--dock-bottom, 0px) + var(--dock-space, 0px) + var(--subdock-space, 0px) + 28px);}
+/* Below its full height a finger moves the sheet; at its full height it scrolls the list. */
+@media (pointer: coarse){ #travelPlanSection.trip-sheet-on .trip-day-card:not(.sheet-full) .trip-sheet-body{overflow-y:hidden;touch-action:pan-x;} }
+/* The map and the sheet are the page: nothing behind them scrolls, no snow on their edges. */
+html:has(#panelTravel:not(.hidden) #travelPlanSection.trip-sheet-on:not(.hidden)){overflow:hidden;}
+body:has(#panelTravel:not(.hidden) #travelPlanSection.trip-sheet-on:not(.hidden)) #appFooter{display:none;}
+#travelPlanSection.trip-sheet-on :is(.trip-map-card, .trip-day-card)::before{display:none !important;}
 #travelPlanSection.trip-sheet-on .trip-sheet-top{touch-action:pan-x;}
 /* In the sheet the trip's head is one compact line: no cover picture. */
 #travelPlanSection.trip-sheet-on .trip-head{background-image:none !important;min-height:0;margin:0 0 8px;border:none;border-radius:0;background-color:transparent;}
@@ -2771,7 +2789,10 @@ body.trip-dragging .trip-dayhead-row > .sw-acts{visibility:hidden;}
 /* Above the map the trip switcher is one row that scrolls sideways. */
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #expVacationsCard{padding:10px 12px;margin-bottom:10px;}
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #expVacationsCard > div:first-child{margin-bottom:8px !important;}
-#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #hExpVacations{font-size:15px;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #hExpVacations{display:none;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #expVacationsCard > div:first-child > span{flex-wrap:nowrap !important;overflow-x:auto;scrollbar-width:none;min-width:0;margin:0 -12px;padding:2px 12px;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #expVacationsCard > div:first-child > span::-webkit-scrollbar{display:none;}
+#panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) #expVacationsCard > div:first-child .export-btn{flex:none;}
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card{width:124px;height:72px;border-radius:12px;}
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-main{padding:8px 10px;}
 #panelTravel:has(#travelPlanSection.trip-sheet-on:not(.hidden)) .trip-card-name{font-size:13px;-webkit-line-clamp:1;}
@@ -4394,6 +4415,10 @@ body.tour-chat-lift #chatDock{translate:0 calc(-1 * var(--tour-lift, 0px));trans
 #chatDock.chat-full #chatLauncher{display:none;}
 /* Only with the app itself on screen: never over sign-in, the two-step code,
    the account restore, choosing a name or a shared page. */
+/* The dock's box runs the whole width on a phone: only what is in it takes a
+   finger, or the page beside the button cannot be pressed or swiped. */
+#chatDock:not(.chat-full){pointer-events:none;}
+#chatDock:not(.chat-full) > *{pointer-events:auto;}
 body:has(#appScreen.hidden) #chatDock{display:none !important;}
 /* A guest reads (loadGuestChat): no composer, tools, message menus or
    reactions to pick; a line in the composer's place goes to sign-in. */
@@ -7890,8 +7915,13 @@ label.file-upload-btn:hover{background:none;color:var(--ink);text-decoration-col
     padding:calc(env(safe-area-inset-top) + 10px + var(--ios-top-gap, 0px)) 18px calc(env(safe-area-inset-bottom) + 24px) !important;
     background:var(--paper);animation:phonePageIn 360ms cubic-bezier(0.32,0.72,0,1);scrollbar-width:none;}
   .phone-page > .modal-box::-webkit-scrollbar{display:none;}
+  .phone-page .log-form > .field.wide, .phone-page .field.wide :is(input:not([type=checkbox]):not([type=radio]), textarea, select){width:100%;box-sizing:border-box;}
+  .phone-page .field .trip-cover-pick{width:100%;}
   .phone-page > .modal-box > h2{justify-content:flex-start !important;font-size:24px;margin-bottom:14px;}
-  .phone-page > .modal-box > h2 .close-x{display:none;}
+  .phone-page > .modal-box > h2 .close-x, #calQuickViewModal .close-x{display:none;}
+  #calQuickViewModal .qv-title{display:flex;align-items:flex-start;gap:6px;min-width:0;}
+  #calQuickViewModal .qv-title h2{font-size:24px;}
+  #calExportModal.phone-page > .modal-box > h2{cursor:default;touch-action:auto;}
   /* The page has its back arrow; a Close button at its foot says it twice. */
   .phone-page .modal-box div:has(> #closeFriendsBtn:only-child){display:none;}
   .phone-page-back{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;margin-left:-8px;padding:0;
@@ -11522,7 +11552,7 @@ body.dark .home-sticky-wrap.sn-handmade::before,body.dark .home-sticky-wrap.sn-h
 </div>
 
 <!-- QUICK VIEW MODAL (for overlapping week-view items) -->
-<div class="modal-overlay hidden" id="calQuickViewModal">
+<div class="modal-overlay hidden phone-page" id="calQuickViewModal">
   <div class="modal-box" id="calQuickViewContent"></div>
 </div>
 
@@ -30646,14 +30676,20 @@ function appChromeCheck(){
     || !!document.querySelector('#notifBellPanel.bell-page:not(.hidden)');
   if(hide === appChromeHidden) return;
   appChromeHidden = hide;
-  appPost('chrome', { barHidden: hide });
+  if(IN_APP) appPost('chrome', { barHidden: hide });
+  clearTimeout(barsMovingTimer);
+  document.body.classList.add('bars-moving');
+  document.body.classList.toggle('bars-away', hide);
+  barsMovingTimer = setTimeout(()=> document.body.classList.remove('bars-moving'), 260);
 }
+var barsMovingTimer = 0;
 function appWatchChrome(){
   new MutationObserver(()=>{
     if(appChromeQueued) return;
     appChromeQueued = true;
     requestAnimationFrame(appChromeCheck);
   }).observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
+  if(!IN_APP) return;
   const app = document.getElementById('appScreen');
   if(app) new MutationObserver(()=>{ appSendTabs(); appSyncSoon(); }).observe(app, { attributes: true, attributeFilter: ['class'] });
 }
@@ -32940,6 +32976,12 @@ document.getElementById('notifBellBack').setAttribute('aria-label', 'Back');
 document.getElementById('notifBellBack').addEventListener('click', ()=> document.getElementById('notifBellPanel').classList.add('hidden'));
 // Each full-screen page gets a back arrow before its title, doing what its ✕
 // does (the ✕ itself is not shown on a phone).
+// Every window with a title and a ✕ is a page on a phone (24 Dec, his rule:
+// "it should go to a new full screen for this"). Left as they are: a plain
+// question (no ✕), the picture viewers, and Settings, which has its own pages.
+document.querySelectorAll('.modal-overlay').forEach(m=>{
+  if(m.id !== 'accountSettingsModal' && !m.hasAttribute('data-keep') && m.querySelector(':scope > .modal-box > h2 > .close-x')) m.classList.add('phone-page');
+});
 document.querySelectorAll('.phone-page').forEach(m=>{
   const h = m.querySelector('.modal-box > h2');
   const x = m.querySelector('.close-x');
@@ -32955,6 +32997,7 @@ document.getElementById('notifBellSearch').addEventListener('input', (e)=>{
   notifSearchQuery = e.target.value;
   renderNotifBellPanel();
 });
+if(!IN_APP) appWatchChrome();   // the app starts its own in appHello
 setInterval(()=>{ if(currentUser) refreshNotifBell(); }, 60000);
 // Pushes new notifications in immediately instead of waiting up to 60s for
 // the poll -- RLS on the notifications table already scopes this to rows
@@ -54335,7 +54378,7 @@ function openQuickView(eventId, dateKey){
   const cancelled = eventCancelledOn(ev, dateKey);
   content.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
-      <h2 style="margin-bottom:6px;"${cancelled ? ' class="ev-cancelled"' : ''}>${escapeHtml(ev.title)}</h2>
+      <div class="qv-title"><button type="button" class="icon-btn phone-page-back" id="quickViewBackBtn" aria-label="${escapeHtml(t('closeNoteBtn'))}">${ICON.chevL(22)}</button><h2 style="margin-bottom:6px;"${cancelled ? ' class="ev-cancelled"' : ''}>${escapeHtml(ev.title)}</h2></div>
       <div style="flex-shrink:0;display:flex;align-items:center;gap:8px;">
         ${calWhoShown(ev) ? `<span style="background:var(--paper-dim);border:1px solid var(--line);border-radius:12px;padding:3px 9px;font-size:12px;font-weight:800;color:var(--ink);">${initials}</span>` : ''}
         <button class="icon-btn close-x" id="quickViewCloseBtn" title="${escapeHtml(t('closeNoteBtn'))}">✕</button>
@@ -54363,6 +54406,7 @@ function openQuickView(eventId, dateKey){
     document.getElementById('calQuickViewModal').classList.add('hidden');
     openCalendarEditModal(eventId, dateKey);
   });
+  document.getElementById('quickViewBackBtn').addEventListener('click', ()=> qv.classList.add('hidden'));
   document.getElementById('quickViewCloseBtn').addEventListener('click', ()=>{
     document.getElementById('calQuickViewModal').classList.add('hidden');
   });
@@ -56737,6 +56781,7 @@ function openCalExportModal(keepExclusions){
   const modal = document.getElementById('calExportModal');
   calExportPicking = calExportPickMode() === 'calendar';
   modal.classList.toggle('pickmode', calExportPicking);
+  modal.classList.toggle('phone-page', !calExportPicking);
   buildCalExportList();
   syncCalExportKindBoxes();
   document.getElementById('calExportRangeLabel').textContent = calExportRangeText();
@@ -56814,6 +56859,7 @@ function calExportResetDrag(){
   head.addEventListener('pointerdown', (e)=>{
     // The ✕ lives on this row and is a control, not a handle.
     if(e.button !== 0 || e.target.closest('button')) return;
+    if(isMobileDevice() && !calExportPicking) return;   // a page of its own there
     from = { px: e.clientX, py: e.clientY, x: calExportDrag.x, y: calExportDrag.y };
     head.setPointerCapture(e.pointerId);
     document.body.classList.add('modal-dragging');
@@ -100932,25 +100978,31 @@ var tripSheet = { on: false, snap: 'half', drag: null };
 function tripSheetWanted(){
   return isMobileDevice() && tripPlanOnScreen() && !document.getElementById('tripMapCard').classList.contains('hidden');
 }
-// The sheet stands on the bottom bars (its foot is where they start), so
-// each height is room that can be seen: the peek shows the trip's head and
-// today's card, half leaves the map half the room, full leaves a strip of it.
+// The sheet stands on the bottom of the screen, behind the floating bars; its
+// list ends above them. The peek shows the trip's head and today's card over
+// the bars, half leaves the map the upper half, full goes over the trip cards
+// and the map up to the top bar.
 function tripSheetHeights(){
-  const grid = document.querySelector('#tripPlanWrap .trip-plan-grid');
   const card = document.getElementById('tripDayCard');
-  const stage = grid.getBoundingClientRect().height || window.innerHeight;
-  const room = stage - (parseFloat(getComputedStyle(card).bottom) || 0);
+  const bar = document.getElementById('topBar');
+  const room = window.innerHeight - Math.max(0, bar ? bar.getBoundingClientRect().bottom : 0);
+  const bars = Math.max(0, parseFloat(getComputedStyle(document.getElementById('tripSheetBody')).paddingBottom) - 28 || 0);
   const grab = document.getElementById('tripSheetGrab');
   const head = document.getElementById('tripHead');
   const today = document.getElementById('tripToday');
-  const want = grab.offsetHeight + head.offsetHeight + (today.classList.contains('hidden') ? 0 : today.offsetHeight + 10) + 6;
-  const peek = Math.max(110, Math.min(room * 0.6, want));
-  return { peek, half: Math.max(peek, room * 0.55), full: Math.max(peek, room - 48), stage };
+  const want = bars + grab.offsetHeight + head.offsetHeight + (today.classList.contains('hidden') ? 0 : today.offsetHeight + 10) + 14;
+  const peek = Math.max(bars + 80, Math.min(room * 0.55, want));
+  return { peek, half: Math.max(peek, room * 0.6), full: Math.max(peek, room), room };
 }
 function tripSheetApply(){
   const card = document.getElementById('tripDayCard');
   const h = tripSheetHeights();
-  card.style.setProperty('--trip-sheet-h', Math.round(h[tripSheet.snap] || h.half) + 'px');
+  const now = h[tripSheet.snap] || h.half;
+  card.style.setProperty('--trip-sheet-h', Math.round(now) + 'px');
+  card.classList.toggle('sheet-full', tripSheet.snap === 'full');
+  // The map ends just under the sheet's round corners, so its middle and
+  // Google's own line stay in sight. At full it keeps the size it had.
+  if(tripSheet.snap !== 'full') document.getElementById('travelPlanSection').style.setProperty('--trip-map-foot', Math.round(now - 20) + 'px');
   const grab = document.getElementById('tripSheetGrab');
   const label = t(tripSheet.snap === 'full' ? 'tripSheetLess' : 'tripSheetMore');
   grab.setAttribute('aria-label', label);
@@ -100965,8 +101017,7 @@ function tripSheetLayout(){
   const r = grid.getBoundingClientRect();
   grid.style.marginLeft = (-Math.round(r.left)) + 'px';
   grid.style.marginRight = (-Math.round(window.innerWidth - r.right)) + 'px';
-  const top = r.top + window.scrollY;
-  grid.style.height = Math.max(380, Math.round(window.innerHeight - top)) + 'px';
+  grid.style.height = Math.max(200, Math.round(window.innerHeight - r.top - window.scrollY)) + 'px';
 }
 function tripSheetSync(){
   if(!tripSheet || !document.getElementById('tripDayCard')) return;   // start-up, before its line ran
@@ -100975,15 +101026,22 @@ function tripSheetSync(){
   const wrap = document.getElementById('tripPlanWrap');
   const grid = wrap.querySelector('.trip-plan-grid');
   const sheetTop = document.getElementById('tripSheetTop');
-  const parts = ['tripHead', 'tripToday', 'tripDays'].map(id=> document.getElementById(id));
+  const parts = ['tripHead', 'tripBkMove', 'tripToday', 'tripDays'].map(id=> document.getElementById(id));
   if(want !== tripSheet.on){
     tripSheet.on = want;
     section.classList.toggle('trip-sheet-on', want);
-    if(want) parts.forEach(el=> sheetTop.appendChild(el));
+    if(want){
+      parts.forEach(el=> sheetTop.appendChild(el));
+      // The page no longer scrolls; it starts from its top, with the top bar at its full height.
+      window.scrollTo(0, 0);
+      setTimeout(()=>{ if(tripSheet.on && !tripSheet.drag) tripSheetSync(); }, 400);
+    }
     else {
       parts.forEach(el=> wrap.insertBefore(el, grid));
       grid.style.marginLeft = grid.style.marginRight = grid.style.height = '';
       document.getElementById('tripDayCard').style.removeProperty('--trip-sheet-h');
+      document.getElementById('tripDayCard').classList.remove('sheet-full');
+      section.style.removeProperty('--trip-map-foot');
     }
     if(typeof tripMaps !== 'undefined' && tripMaps.map) tripMaps.map.setOptions({ gestureHandling: want ? 'greedy' : 'cooperative' });
   }
@@ -101004,16 +101062,27 @@ function tripSheetReveal(){
   });
   card.addEventListener('touchstart', e=>{
     if(!tripSheet.on || e.touches.length !== 1 || tripDrag || tripDayDrag) return;
-    if(!e.target.closest('.trip-sheet-grab, .trip-sheet-top')) return;
-    if(e.target.closest('a, input, select, textarea, button:not(.trip-sheet-grab), .trip-days')) return;
+    if(e.target.closest('input:focus, textarea:focus, .trip-suggest')) return;
+    // The grab bar always moves the sheet. The rest does below its full
+    // height, and at full once the list is at its top and the finger goes down.
+    const grip = !!e.target.closest('.trip-sheet-grab');
+    const full = tripSheet.snap === 'full';
+    if(!grip && full && document.getElementById('tripSheetBody').scrollTop > 0) return;
     const y = e.touches[0].clientY;
-    tripSheet.drag = { y0: y, y, t: performance.now(), v: 0, h0: card.getBoundingClientRect().height, moved: false };
+    tripSheet.drag = { downOnly: full && !grip, x0: e.touches[0].clientX, y0: y, y, t: performance.now(), v: 0, h0: card.getBoundingClientRect().height, moved: false };
   }, { passive: true });
   document.addEventListener('touchmove', e=>{
     const d = tripSheet.drag;
     if(!d) return;
+    if(tripDrag || tripDayDrag || e.touches.length !== 1){ if(!d.moved) tripSheet.drag = null; if(!d.moved) return; }
     const y = e.touches[0].clientY;
-    if(!d.moved && Math.abs(y - d.y0) < 6) return;
+    if(!d.moved){
+      const dx = Math.abs(e.touches[0].clientX - d.x0), dy = y - d.y0;
+      // Sideways is a row's swipe or the day chips; up at full height is the list.
+      if(dx > 4 && dx >= Math.abs(dy)){ tripSheet.drag = null; return; }
+      if(d.downOnly && dy < 0){ tripSheet.drag = null; return; }
+      if(Math.abs(dy) < 6){ if(dy && e.cancelable) e.preventDefault(); return; }
+    }
     if(!d.moved){ d.moved = true; card.classList.add('sheet-dragging'); }
     if(e.cancelable) e.preventDefault();
     const now = performance.now();
@@ -101041,6 +101110,8 @@ function tripSheetReveal(){
   };
   document.addEventListener('touchend', end);
   document.addEventListener('touchcancel', end);
+  // Writing a stop: the sheet goes up, so the field is above the keyboard.
+  document.getElementById('tripAddInput').addEventListener('focus', ()=>{ if(tripSheet.on && tripSheet.snap !== 'full' && matchMedia('(pointer: coarse)').matches){ tripSheet.snap = 'full'; tripSheetApply(); } });
   let timer = 0;
   window.addEventListener('resize', ()=>{ clearTimeout(timer); timer = setTimeout(()=>{ if(document.getElementById('tripPlanWrap')) tripSheetSync(); }, 150); });
 })();
