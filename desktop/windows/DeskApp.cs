@@ -381,7 +381,7 @@ internal sealed class DeskApp : ApplicationContext
             files.Sync();
             return;
         }
-        var r = MessageBox.Show(L("A file you drop on a date moves into a free spot of that date, and the date shows its name. Desk moves only icons dropped on a date."),
+        var r = MessageBox.Show(L("When you drop a file on a date, Desk moves it to a free spot there and adds its name to the date. It only moves icons you drop on a date."),
             L("Snap files to dates"), MessageBoxButtons.OKCancel, MessageBoxIcon.None);
         if (r != DialogResult.OK) return;
         Prefs.FilesOn = true;

@@ -134,7 +134,7 @@ internal static class DeskStore
         {
             Caption = "Desk",
             Heading = F("Put {0} into the date?", name),
-            Text = F("It moves off the desktop into Documents > Desk > {0}. The date shows it.", date),
+            Text = F("It moves off the desktop into Documents > Desk > {0}. You can still open it from the calendar.", date),
             Buttons = { move, keep },
             DefaultButton = move,
             Verification = new TaskDialogVerificationCheckBox(L("Don't ask again")),

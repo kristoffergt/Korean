@@ -1011,7 +1011,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         let a = NSAlert()
         a.messageText = L("Snap files to dates")
-        a.informativeText = L("A file you drop on a date moves into a free spot of that date, and the date shows its name. Desk asks Finder where the icons sit and moves only icons dropped on a date. macOS will ask to let Desk control Finder.")
+        a.informativeText = L("When you drop a file on a date, Desk moves it to a free spot there and adds its name to the date. Desk asks Finder where your icons are and only moves the ones you drop on a date. macOS will ask to let Desk control Finder.")
         a.addButton(withTitle: L("Turn on"))
         a.addButton(withTitle: L("Cancel"))
         NSApp.activate()

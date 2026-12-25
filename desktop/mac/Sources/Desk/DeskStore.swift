@@ -300,7 +300,7 @@ final class DeskStore {
     static func askAlert(name: String, date: String) -> NSAlert {
         let a = NSAlert()
         a.messageText = String(format: L("Put %@ into the date?"), name)
-        a.informativeText = String(format: L("It moves off the desktop into Documents > Desk > %@. The date shows it."), date)
+        a.informativeText = String(format: L("It moves off the desktop into Documents > Desk > %@. You can still open it from the calendar."), date)
         a.addButton(withTitle: L("Put it in the date"))
         a.addButton(withTitle: L("Keep it on the desktop"))
         a.showsSuppressionButton = true
