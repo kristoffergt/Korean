@@ -109,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let self else { return }
             self.openEntry(date: date, entry: entry, time: time, at: p)
         }
+        clicks.onDrop = { [weak self] in self?.files.dropped() }
         // The wheel over one of the calendar's own click windows (a block in the week).
         spots.onScroll = { [weak self] dy, p in self?.clicks.scrolled(dy, at: p, own: true) }
         // Sticky notes behind the icons: a double-click on one (not on an icon) brings it forward.
@@ -623,6 +624,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 var m = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: stub)))) as? [String: [Double]] ?? [:]
                 m["Term paper.docx"] = [on[0] + 6, on[1] + 4]
                 write(m)
+                self.files.dropped()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 9) {
                     note("2 paper dropped on the full date")
                     self.calendar.call("return deskEntryOpenFor('badge:' + d)", ["d": date]) { v in

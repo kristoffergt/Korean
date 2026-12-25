@@ -154,6 +154,19 @@ final class FileDates {
       set out to ""
       set bad to 0
       set why to ""
+      -- All in one question (0.35 s for 43 items); one by one (1.0 s) only
+      -- when Finder cannot place one of them.
+      try
+        set {nms, pts} to {name, desktop position} of every item of desktop
+        if (count of nms) is (count of pts) then
+          repeat with k from 1 to count of nms
+            set p to item k of pts
+            set out to out & (item k of nms) & tab & ((item 1 of p) as integer) & tab & ((item 2 of p) as integer) & linefeed
+          end repeat
+          return out & "#bad" & tab & 0 & tab & (count of nms) & tab
+        end if
+      end try
+      set out to ""
       set nms to name of every item of desktop
       repeat with nm in nms
         try
@@ -205,11 +218,40 @@ final class FileDates {
         if line != loggedFailure { loggedFailure = line; Log.write(line) }
     }
 
+    /// Reads left to make right after a drop, until one finds an icon moved.
+    private var quick = 0
+    private var dropAt = Date.distantPast
+
+    /// The mouse was let go after a drag over the desktop: look now, not at
+    /// the next 4-second read. Finder may need a moment to place the icon,
+    /// so a read that finds nothing moved is followed by another.
+    func dropped() {
+        guard timer != nil else { return }
+        quick = 3
+        dropAt = Date()
+        readSoon(0.08)
+    }
+
+    private func readSoon(_ wait: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            MainActor.assumeIsolated { self?.read() }
+        }
+    }
+
+    /// A read is over: again soon when a drop has not been seen yet.
+    private func readDone(moved: Bool) {
+        running = false
+        guard quick > 0 else { return }
+        if moved { Log.write("files: drop seen after \(Int(Date().timeIntervalSince(dropAt) * 1000)) ms") }
+        quick = moved ? 0 : quick - 1
+        if quick > 0 { readSoon(0.2) }
+    }
+
     private func read() {
         // Paused while Show desktop's cover hides the icons.
         guard !running, calendar.window.isVisible, !DesktopCover.isUp else { return }
         running = true
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .userInitiated).async {
             // Asking Finder through osascript never brought up the prompt
             // (15 Dec: macOS answered "not decided" every 4 seconds and the
             // switch did nothing). Desk asks macOS itself first.
@@ -233,6 +275,7 @@ final class FileDates {
     private func got(_ text: String, ok: Bool, error: String) {
         guard ok else {
             running = false
+            quick = 0
             // -1743: the person said no to Desk controlling Finder.
             if error.contains("-1743") {
                 Log.write("files: Finder refused (-1743), switch off")
@@ -318,7 +361,7 @@ final class FileDates {
             let points: [[String: Any]] = final.map { ["name": $0.key, "x": $0.value.x, "y": $0.value.y] }
             self.calendar.call("return typeof deskDatesAt === 'function' ? deskDatesAt(points) : null", ["points": points]) { [weak self] v in
                 guard let self else { return }
-                self.running = false
+                self.readDone(moved: !moved.isEmpty)
                 guard let list = v as? [[String: Any]] else { return }
                 var dated: [String: String] = [:]
                 for f in list { if let n = f["name"] as? String, let d = f["date"] as? String { dated[n] = d } }

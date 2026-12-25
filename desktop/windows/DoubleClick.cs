@@ -22,6 +22,9 @@ internal sealed class DoubleClickWatcher
     uint lastTime;
     POINT lastPt;
     bool haveLast;
+    POINT downPt;
+    /// A drag that ended on the desktop (a file dropped on a date, perhaps).
+    public Action? OnDrop;
 
     public DoubleClickWatcher(CalendarController calendar, Action<string, JsonObject?, string?, Point> onHit)
     {
@@ -59,6 +62,7 @@ internal sealed class DoubleClickWatcher
         else if (code >= 0 && wParam.ToInt32() == WM_LBUTTONDOWN)
         {
             var m = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+            downPt = m.pt;
             var dx = GetSystemMetrics(SM_CXDOUBLECLK) / 2;
             var dy = GetSystemMetrics(SM_CYDOUBLECLK) / 2;
             if (haveLast && unchecked(m.time - lastTime) <= GetDoubleClickTime()
@@ -73,6 +77,15 @@ internal sealed class DoubleClickWatcher
                 haveLast = true;
                 lastTime = m.time;
                 lastPt = m.pt;
+            }
+        }
+        else if (code >= 0 && wParam.ToInt32() == WM_LBUTTONUP)
+        {
+            var m = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+            if (Math.Abs(m.pt.X - downPt.X) + Math.Abs(m.pt.Y - downPt.Y) > 6)
+            {
+                var p = m.pt;
+                ui.Post(_ => { if (Prefs.FilesOn && Prefs.CalendarShown && DesktopWindows.IsDesktopList(WindowFromPoint(p), out string _)) OnDrop?.Invoke(); }, null);
             }
         }
         return CallNextHookEx(hook, code, wParam, lParam);

@@ -73,9 +73,27 @@ internal sealed class FileDates
     {
         if (running || !calendar.PageReady) return;
         running = true;
+        sawMove = false;
         try { await ReadOnce(); }
         catch (Exception e) { Log.Write("files: read failed, " + e.Message); }
         finally { running = false; }
+        if (quick <= 0) return;
+        quick = sawMove ? 0 : quick - 1;
+        if (quick > 0) { await Task.Delay(200); Read(); }
+    }
+
+    /// Reads left to make right after a drop, until one finds an icon moved.
+    int quick;
+    bool sawMove;
+
+    /// The mouse was let go after a drag over the desktop: look now, not at
+    /// the next 4-second read.
+    public async void Dropped()
+    {
+        if (!timer.Enabled) return;
+        quick = 3;
+        await Task.Delay(80);
+        Read();
     }
 
     static double Dist(PointF a, PointF b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
@@ -109,6 +127,7 @@ internal sealed class FileDates
             if (last.TryGetValue(i.Raw.Name, out var was)) { if (Dist(was, i.Centre) > 3) moved.Add(i); }
             else if (haveBaseline) moved.Add(i);
         }
+        sawMove = moved.Count > 0;
         last = new();
         foreach (var i in icons) last.TryAdd(i.Raw.Name, i.Centre);
         if (!haveBaseline) Log.Write($"files: first read, {icons.Count} icons, nothing moved");

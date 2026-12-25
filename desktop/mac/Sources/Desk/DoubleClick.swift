@@ -20,6 +20,10 @@ final class DoubleClickWatcher {
     private let icons: () -> [CGRect]
     private let onHit: (String, [String: Any]?, String?, NSPoint) -> Void
     private var scrollMonitor: Any?
+    /// A drag over the calendar with Finder in front ended (a file dropped
+    /// on a date, perhaps).
+    var onDrop: (() -> Void)?
+    private var press: Timer?
 
     init(calendar: CalendarController, icons: @escaping () -> [CGRect], onHit: @escaping (String, [String: Any]?, String?, NSPoint) -> Void) {
         self.calendar = calendar
@@ -30,8 +34,9 @@ final class DoubleClickWatcher {
     func start() {
         guard monitor == nil else { return }
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in
-            guard e.clickCount == 2 else { return }
             let p = NSEvent.mouseLocation
+            MainActor.assumeIsolated { self?.watchDrag(from: p) }
+            guard e.clickCount == 2 else { return }
             MainActor.assumeIsolated { self?.pressed(at: p) }
         }
         // The wheel and the trackpad over the desktop (0.30): the week's hours
@@ -48,8 +53,28 @@ final class DoubleClickWatcher {
     func stop() {
         if let m = monitor { NSEvent.removeMonitor(m) }
         monitor = nil
+        press?.invalidate(); press = nil
         if let m = scrollMonitor { NSEvent.removeMonitor(m) }
         scrollMonitor = nil
+    }
+
+    /// The button itself is asked until it is up: the release that ends a
+    /// drag and drop does not always reach a monitor.
+    private func watchDrag(from start: NSPoint) {
+        press?.invalidate()
+        guard Prefs.filesOn, Prefs.calendarShown else { press = nil; return }
+        press = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] t in
+            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+            t.invalidate()
+            let end = NSEvent.mouseLocation
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.press = nil
+                guard hypot(end.x - start.x, end.y - start.y) > 6, self.calendar.window.frame.contains(end),
+                      Self.finderInFront() else { return }
+                self.onDrop?()
+            }
+        }
     }
 
     private func refuse(_ why: String, _ p: NSPoint) {

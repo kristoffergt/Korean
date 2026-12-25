@@ -89,7 +89,7 @@ internal sealed class DeskApp : ApplicationContext
         widgets = new WidgetStore(calendar, go => site.Open(go));
         widgets.WantShown = () => SetAllHidden(false, "widget switch");
         calendar.SnapshotArrived += widgets.Receive;
-        clicks = new DoubleClickWatcher(calendar, OpenEntry);
+        clicks = new DoubleClickWatcher(calendar, OpenEntry) { OnDrop = () => files.Dropped() };
         calendar.StateChanged += s =>
         {
             notes.PageState(s);
