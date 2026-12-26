@@ -238,11 +238,11 @@ final class DeskStore {
 
     /// Opens it (Finder opens it, as a double-click there would).
     func open(_ id: String) -> Bool {
-        guard let it = items.first(where: { $0.id == id }) else { return false }
+        guard let it = items.first(where: { $0.id == id }), !it.missing else { return false }
         if Self.testRoot != nil { Log.write("store: test open \(it.name)"); return true }
         let u = url(it)
         DispatchQueue.global().async {
-            let r = Self.osascript("on run argv\ntell application \"Finder\" to open ((POSIX file (item 1 of argv)) as alias)\nend run", [u.path])
+            let r = Self.osascript("on run argv\ntell application \"Finder\"\nactivate\nopen ((POSIX file (item 1 of argv)) as alias)\nend tell\nend run", [u.path])
             if !r.ok { Log.write("store: Finder did not open \(it.name): \(r.err)") }
         }
         return true
@@ -344,7 +344,9 @@ final class DeskStore {
         if let c = Prefs.fileIntoChoice { return c }
         let a = askAlert(name: name, date: date)
         NSApp.activate()
-        let r = a.runModal()
+        // Escape keeps it on the desktop, this once: "Don't ask again" is not saved.
+        let r = a.runEsc()
+        if r == .cancel { return "link" }
         let choice = r == .alertFirstButtonReturn ? "move" : "link"
         if a.suppressionButton?.state == .on {
             Prefs.fileIntoChoice = choice

@@ -68,7 +68,7 @@ enum LoginItem {
         a.addButton(withTitle: L("Move to Applications"))
         a.addButton(withTitle: L("Not now"))
         NSApp.activate()
-        guard a.runModal() == .alertFirstButtonReturn else {
+        guard a.runEsc() == .alertFirstButtonReturn else {
             Log.write("login item: move to Applications declined (\(here.path))")
             return false
         }

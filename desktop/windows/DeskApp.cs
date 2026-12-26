@@ -237,6 +237,8 @@ internal sealed class DeskApp : ApplicationContext
     /// A double-click on a date: add there, or edit the entry under the point.
     void OpenEntry(string date, JsonObject? entry, string? time, Point p)
     {
+        // A file's or a folder's name in the date: it opens.
+        if (entry?["kind"]?.GetValue<string>() == "file" && entry["id"]?.GetValue<string>() is string key) { _ = OpenFile(key); return; }
         var payload = new JsonObject { ["mode"] = entry == null ? "add" : "edit", ["date"] = date, ["signedIn"] = calendar.SignedIn };
         if (entry != null) payload["entry"] = entry.DeepClone();
         // A double-click on the week's hours (0.30): the new entry starts at that time.
@@ -244,10 +246,31 @@ internal sealed class DeskApp : ApplicationContext
         EntryWebForm.Open(payload, p, calendar, OpenSite, () => EntryForm.Show(date, entry, p, calendar, OpenSite));
     }
 
+    /// A file's or a folder's name in a date was clicked: it opens straight
+    /// away (26 Dec). A second press right after is the same double-click.
+    /// False when it is gone: the date's list opens instead.
+    (string Key, DateTime At) fileOpened;
+    async Task<bool> OpenFile(string key)
+    {
+        if (fileOpened.Key == key && (DateTime.UtcNow - fileOpened.At).TotalSeconds < 1) return true;
+        fileOpened = (key, DateTime.UtcNow);
+        Log.Write($"calendar: open {key}");
+        try { return (await files.Act(new JsonObject { ["action"] = "fileOpen", ["key"] = key }))["ok"]?.GetValue<bool>() == true; }
+        catch (Exception e) { Log.Write($"calendar: open failed, {e.Message}"); return false; }
+    }
+
+    /// The key of the file a "more:<date>:<key>" region names, or null.
+    static string? FileKey(string id)
+    {
+        var p = id.Split(':', 3);
+        return p.Length == 3 && p[0] == "more" && p[2] != "" ? Uri.UnescapeDataString(p[2]) : null;
+    }
+
     /// An entry on the calendar opens for editing; a date's "+3" or count opens its list.
     async void OpenFromSpot(string id, Control at, Rectangle r)
     {
         var p = at.PointToScreen(new Point(r.Left, r.Bottom));
+        if (FileKey(id) is string file && await OpenFile(file)) return;
         var v = await calendar.Call("return typeof deskEntryOpenFor === 'function' ? deskEntryOpenFor(id) : null", new JsonObject { ["id"] = id });
         if (v is not JsonObject payload) return;
         var date = payload["date"]?.GetValue<string>() ?? "";

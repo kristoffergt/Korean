@@ -367,7 +367,7 @@ final class NotesStore {
         a.addButton(withTitle: L("Cancel"))
         a.buttons.first?.hasDestructiveAction = true
         NSApp.activate()
-        guard a.runModal() == .alertFirstButtonReturn else { return }
+        guard a.runEsc() == .alertFirstButtonReturn else { return }
         Log.write("notes: deleted \(ids.count) closed")
         for id in ids { delete(id); finishUndo() }
         Toast.hide()

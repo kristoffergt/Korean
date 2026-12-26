@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let f = self?.files, f.iconsKnown else { return nil }
             return f.iconRects
         }
+        files.onIcons = { [weak self] in self?.spots?.place() }
         spots.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
         spots.onMoved = { [weak self] r in self?.entryMoved(r) }
         bar.onAction = { [weak self] id, view, rect in self?.spotPressed(id, view: view, rect: rect) }
@@ -542,6 +543,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                         shelf.draw(to: base.appendingPathComponent("desk-shelf-folded.png"))
                         Prefs.shelfFolded = false
                         self.files.push {
+                            // The folder just moved in: its name takes a click, which opens it.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                                let ids = self.spots.frames.keys.filter { $0.hasPrefix("more:" + today + ":") }.sorted()
+                                note("fileSpots", ids)
+                                if let id = ids.first, let v = self.calendar.window.contentView { self.spotPressed(id, view: v, rect: .zero); self.spotPressed(id, view: v, rect: .zero) }
+                            }
                             self.calendar.call("return deskEntryOpenFor('more:' + d)", ["d": today]) { v in
                                 guard let payload = v as? [String: Any] else { note("dayList", "none"); return }
                                 note("dayList", (payload["items"] as? [[String: Any]] ?? []).map { ["kind": $0["kind"] ?? "", "title": $0["title"] ?? "", "stored": $0["stored"] ?? false] })
@@ -892,6 +899,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     /// A double-click on a date: add there, or edit the entry under the point.
     private func openEntry(date: String, entry: [String: Any]?, time: String? = nil, at p: NSPoint) {
+        // A file's or a folder's name in the date: it opens.
+        if entry?["kind"] as? String == "file", let key = entry?["id"] as? String { openFile(key); return }
         var payload: [String: Any] = ["mode": entry == nil ? "add" : "edit", "date": date, "signedIn": calendar.signedIn]
         if let entry { payload["entry"] = entry }
         // A double-click on the week's hours (0.30): the new entry starts at that time.
@@ -900,6 +909,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let self else { return }
             EntryPanel.show(date: date, entry: entry, at: p, calendar: self.calendar) { [weak self] in self?.openSite() }
         }
+    }
+
+    /// A file's or a folder's name in a date was clicked: it opens straight
+    /// away (his ask, 26 Dec: "you're supposed to be able to open the folders
+    /// you put in the calendar directly from the desktop"). A second press
+    /// right after is the same double-click. One that is gone opens the
+    /// date's list instead, where it can be taken off.
+    private var fileOpened: (key: String, at: Date)?
+    private func openFile(_ key: String, otherwise: (() -> Void)? = nil) {
+        if let f = fileOpened, f.key == key, Date().timeIntervalSince(f.at) < 1 { return }
+        fileOpened = (key, Date())
+        Log.write("calendar: open \(key)")
+        files.act(["action": "fileOpen", "key": key]) { r in
+            if r["ok"] as? Bool != true { Log.write("calendar: \(key) did not open"); otherwise?() }
+        }
+    }
+
+    /// The entry window for what the page says a region holds.
+    private func openFromSpot(_ id: String, at: NSRect) {
+        calendar.call("return typeof deskEntryOpenFor === 'function' ? deskEntryOpenFor(id) : null", ["id": id]) { [weak self] v in
+            guard let self, let payload = v as? [String: Any] else { return }
+            let entry = payload["entry"] as? [String: Any]
+            let date = payload["date"] as? String ?? ""
+            EntryWeb.open(payload, at: NSPoint(x: at.minX, y: at.minY), calendar: self.calendar, onSignIn: { [weak self] in self?.openSite() }) { [weak self] in
+                guard let self, payload["mode"] as? String == "edit" else { return }
+                EntryPanel.show(date: date, entry: entry, at: NSPoint(x: at.minX, y: at.minY), calendar: self.calendar) { [weak self] in self?.openSite() }
+            }
+        }
+    }
+
+    /// The key of the file a "more:<date>:<key>" region names, or nil.
+    static func fileKey(_ id: String) -> String? {
+        let p = id.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+        guard p.count == 3, p[0] == "more", !p[2].isEmpty else { return nil }
+        return String(p[2]).removingPercentEncoding
     }
 
     // MARK: the calendar's buttons (DeskSpots)
@@ -925,15 +969,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         case _ where id.hasPrefix("item:") || id.hasPrefix("more:") || id.hasPrefix("badge:"):
             // An entry opens for editing; a date's "+3" or count opens its list.
             let at = view.window.map { $0.convertToScreen(view.convert(rect, to: nil)) } ?? .zero
-            calendar.call("return typeof deskEntryOpenFor === 'function' ? deskEntryOpenFor(id) : null", ["id": id]) { [weak self] v in
-                guard let self, let payload = v as? [String: Any] else { return }
-                let entry = payload["entry"] as? [String: Any]
-                let date = payload["date"] as? String ?? ""
-                EntryWeb.open(payload, at: NSPoint(x: at.minX, y: at.minY), calendar: self.calendar, onSignIn: { [weak self] in self?.openSite() }) { [weak self] in
-                    guard let self, payload["mode"] as? String == "edit" else { return }
-                    EntryPanel.show(date: date, entry: entry, at: NSPoint(x: at.minX, y: at.minY), calendar: self.calendar) { [weak self] in self?.openSite() }
-                }
+            if let key = Self.fileKey(id) {
+                openFile(key) { [weak self] in self?.openFromSpot(id, at: at) }
+                return
             }
+            openFromSpot(id, at: at)
         case "widgets":
             // The menu's Widgets list (a tick per kind, then each open one's
             // settings), opened under the button.
@@ -1017,7 +1057,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         a.addButton(withTitle: L("Turn on"))
         a.addButton(withTitle: L("Cancel"))
         NSApp.activate()
-        guard a.runModal() == .alertFirstButtonReturn else { return }
+        guard a.runEsc() == .alertFirstButtonReturn else { return }
         Prefs.filesOn = true
         FileDates.askForNotifications()
         files.sync()
@@ -1033,7 +1073,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             a.addButton(withTitle: L("Open Settings"))
             a.addButton(withTitle: L("Cancel"))
             NSApp.activate()
-            if a.runModal() == .alertFirstButtonReturn,
+            if a.runEsc() == .alertFirstButtonReturn,
                let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
                 NSWorkspace.shared.open(u)
             }
@@ -1046,7 +1086,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let a = NSAlert()
             a.messageText = err
             NSApp.activate()
-            a.runModal()
+            a.runEsc()
         }
     }
 
@@ -1055,7 +1095,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         a.messageText = L("Finder did not allow it.")
         a.informativeText = L("You can allow Desk in System Settings > Privacy & Security > Automation.")
         NSApp.activate()
-        a.runModal()
+        a.runEsc()
     }
 
     @objc private func newNote() {

@@ -8918,6 +8918,9 @@ html.desk-cal #deskCal{display:block;position:fixed;inset:0;pointer-events:none;
 .dk-item.dk-file{color:var(--dk-soft);}
 .dk-item.dk-file .ui-icon{flex:none;}
 .dk-item.dk-file.gone{opacity:.55;}
+.dk-fdots{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:14px;border-radius:4px;opacity:.6;}
+.dk-item.dk-file.hover .dk-fdots{opacity:1;}
+.dk-fdots.hover{opacity:1;background:var(--dk-line);color:var(--dk-ink);}
 .dk-item span.dk-t{overflow:hidden;text-overflow:ellipsis;}
 .dk-more{font-size:10.5px;color:var(--dk-soft);}
 /* The GSIS academic calendar's dates (the site's .cal-school look). */
@@ -12362,6 +12365,8 @@ var DESK_NAV = IN_DESK && DESK_VIEW === 'calendar' && Number(window.trackerDesk.
 // Desk 0.31 (bridge 7): classes move one date at a time with a notice, files
 // and folders go into dates, the calendar is placed on screen by hand.
 var DESK_V7 = IN_DESK && Number(window.trackerDesk.version) >= 7;
+// Desk 0.35 (bridge 8): a file's or a folder's name in a date opens it.
+var DESK_FILE_OPEN = IN_DESK && Number(window.trackerDesk.version) >= 8;
 if(DESK_VIEW === 'entry') document.documentElement.classList.add('desk-entry');
 // The Mac app's calendar switched off: the page still runs (sign-in, sticky
 // notes) and draws nothing.
@@ -57644,6 +57649,12 @@ function deskSetFileIcons(map){
   });
   return true;
 }
+// The dots after a file's words: they open the date's list.
+function deskFileDots(f, date, n){
+  if(!DESK_FILE_OPEN || !DESK_ITEMS || !f.key) return '';
+  const sid = 'badge:' + date + ':' + encodeURIComponent(String(f.key));
+  return `<span class="dk-fdots${deskHoverId === sid ? ' hover' : ''}" data-spot="${escapeHtml(sid)}" data-label="${escapeHtml(tCount('dkeDayCount', n))}">${svgIcon(ICON_PATHS.dots, 12)}</span>`;
+}
 // The words a date shows for one file.
 function deskFileTitle(f){ return String(f.label || f.name || ''); }
 // Which of a date's slots hold an icon: a Set of 'col,row' inside the date.
@@ -57872,12 +57883,14 @@ function deskDayItems(key, evs, tds, files, signed, loading, week){
       items.push({ lines: 1 + x.lines, html: `<div class="dk-item dk-witem${cls('todo', td.id)}" data-kind="todo" data-id="${escapeHtml(td.id)}"${spot('todo', td.id, td.title)}><div class="dk-wl">${head}</div>${x.html}</div>` });
     }
   });
-  // A file linked to the date (Desk 0.19) opens the day's list, where it
-  // opens, takes a name of its own or comes off the date.
+  // A file's words open the file (Desk 0.35); the dots after them open the
+  // day's list, where it takes a name of its own or comes off the date. An
+  // older Desk opens the list from the words. With no words of its own a
+  // "badge:" region is always the list.
   (files[key] || []).forEach(f=>{
     const sid = f.key ? 'more:' + key + ':' + encodeURIComponent(String(f.key)) : '';
     const live = DESK_ITEMS && sid ? ` data-spot-group="${escapeHtml(sid)}" data-spot="${escapeHtml(sid)}" data-spot-tight="1" data-label="${escapeHtml(deskFileTitle(f))}"` : '';
-    items.push({ lines: 1, html: `<div class="dk-item dk-file${f.missing ? ' gone' : ''}${live && deskHoverId === sid ? ' hover' : ''}"${live}>${svgIcon(f.dir ? ICON_PATHS.folder : ICON_PATHS.doc, 11)}<span class="dk-t">${escapeHtml(deskFileTitle(f))}</span></div>` });
+    items.push({ lines: 1, html: `<div class="dk-item dk-file${f.missing ? ' gone' : ''}${live && deskHoverId === sid ? ' hover' : ''}"${live}>${svgIcon(f.dir ? ICON_PATHS.folder : ICON_PATHS.doc, 11)}<span class="dk-t">${escapeHtml(deskFileTitle(f))}</span>${deskFileDots(f, key, (evs[key] || []).length + (tds[key] || []).length + files[key].length)}</div>` });
   });
   return { items, holiday: school.some(e=> e.holiday) };
 }
@@ -58194,7 +58207,7 @@ function deskWeekGridHtml(wdays, evs, tds, files, signed, loading, L, T, W, H){
         html += `<div class="dk-chip dk-chip-td${hv(sid)}" data-kind="todo" data-id="${escapeHtml(x.td.id)}" data-date="${d.key}" style="${pos}"${spotAttr(sid, x.td.title)}><span class="dk-box-mark"></span><span class="dk-t">${escapeHtml(x.td.title)}</span></div>`;
       } else {
         const f = x.f, sid = f.key ? 'more:' + d.key + ':' + encodeURIComponent(String(f.key)) : '';
-        html += `<div class="dk-chip dk-chip-file${f.missing ? ' gone' : ''}${sid ? hv(sid) : ''}" style="${pos}"${sid ? spotAttr(sid, deskFileTitle(f)) : ''}>${svgIcon(f.dir ? ICON_PATHS.folder : ICON_PATHS.doc, 11)}<span class="dk-t">${escapeHtml(deskFileTitle(f))}</span></div>`;
+        html += `<div class="dk-chip dk-chip-file${f.missing ? ' gone' : ''}${sid ? hv(sid) : ''}" style="${pos}"${sid ? spotAttr(sid, deskFileTitle(f)) : ''}>${svgIcon(f.dir ? ICON_PATHS.folder : ICON_PATHS.doc, 11)}<span class="dk-t">${escapeHtml(deskFileTitle(f))}</span>${deskFileDots(f, d.key, list.length)}</div>`;
       }
     });
     if(list.length > n){
@@ -58479,6 +58492,17 @@ function deskEntryInfo(kind, id, day){
   return out;
 }
 // The date under a point, and the drawn entry there if the point is on one.
+// The file whose words are under a point, for a double-click that no click
+// window took (Desk 0.35).
+function deskFileAt(x, y){
+  if(!DESK_FILE_OPEN) return null;
+  const el = Array.from(document.querySelectorAll('#deskCal .dk-file[data-spot],#deskCal .dk-chip-file[data-spot]')).find(e=>{
+    const r = e.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top - 1 && y <= r.bottom + 1;
+  });
+  const m = el && /^more:[\d-]+:(.+)$/.exec(el.dataset.spot);
+  return m ? { kind: 'file', id: decodeURIComponent(m[1]) } : null;
+}
 function deskHitAt(x, y){
   // The week's grid (Desk 0.29): the entry under the point, and on the
   // hours the time there too (to the quarter hour below), so a double-click
@@ -58494,6 +58518,7 @@ function deskHitAt(x, y){
       if(sr && el.closest('.dk-wscroll') && (y < sr.top || y > sr.bottom)) return;
       if(x >= r.left && x <= r.right && y >= r.top - 1 && y <= r.bottom + 1) entry = deskEntryInfo(el.dataset.kind, el.dataset.id, el.dataset.date);
     });
+    if(!entry) entry = deskFileAt(x, y);
     const out = { date: p.date, entry };
     if(p.part === 'grid' && !entry) out.time = deskHm(Math.floor(p.min / 15) * 15);
     return out;
@@ -58506,7 +58531,7 @@ function deskHitAt(x, y){
     const r = el.getBoundingClientRect();
     if(x >= r.left && x <= r.right && y >= r.top - 1 && y <= r.bottom + 1) entry = deskEntryInfo(el.dataset.kind, el.dataset.id, date);
   });
-  return { date, entry };
+  return { date, entry: entry || deskFileAt(x, y) };
 }
 function deskHm(min){
   const m = Math.max(0, Math.min(1439, Math.round(min)));

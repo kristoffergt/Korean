@@ -90,7 +90,10 @@ final class FileDates {
     private var timer: Timer?
     private var running = false
     /// The icons last read, in the page's coordinates (for the double-click check).
-    private(set) var iconRects: [CGRect] = []
+    private(set) var iconRects: [CGRect] = [] { didSet { if iconRects != oldValue { onIcons?() } } }
+    /// The icons sit elsewhere now: the calendar's click windows are laid
+    /// again (one left out for an icon since gone stayed out, 26 Dec).
+    var onIcons: (() -> Void)?
     /// Whether iconRects says where every icon is (the switch is on and Finder has been read).
     var iconsKnown: Bool { timer != nil && haveBaseline }
     /// Where each icon was at the last read (page coordinates). Empty until
@@ -395,7 +398,8 @@ final class FileDates {
                     // A link it had (another date) goes: the item is in this date now.
                     self.links.removeAll { $0.name == name }
                     self.last[name] = nil
-                    self.lastPoints[name] = nil
+                    // Its icon has left the desktop: the date takes clicks there now.
+                    if let p = self.lastPoints.removeValue(forKey: name) { self.iconRects.removeAll { $0.contains(p) } }
                     self.save()
                 } else {
                     Toast.show(DeskStore.shared.refused

@@ -18,7 +18,8 @@ enum Bridge {
     /// 7: a class moves one date at a time with a notice (its red part in
     ///    'warn'), one date of a class is deleted or marked Cancelled, files
     ///    and folders move into dates, the calendar is placed on screen.
-    static let version = 7
+    /// 8: a file's or a folder's name in a date opens it (0.35).
+    static let version = 8
     static var source: String {
         """
         (function () {
@@ -112,7 +113,7 @@ final class WebUI: NSObject, WKUIDelegate, NSWindowDelegate {
         let a = NSAlert()
         a.messageText = message
         NSApp.activate()
-        a.runModal()
+        a.runEsc()
         completionHandler()
     }
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
@@ -122,6 +123,26 @@ final class WebUI: NSObject, WKUIDelegate, NSWindowDelegate {
         a.addButton(withTitle: L("OK"))
         a.addButton(withTitle: L("Cancel"))
         NSApp.activate()
-        completionHandler(a.runModal() == .alertFirstButtonReturn)
+        completionHandler(a.runEsc() == .alertFirstButtonReturn)
+    }
+}
+
+extension NSAlert {
+    /// runModal that Escape closes whatever the buttons say (AppKit gives
+    /// Escape only to a button called Cancel). Escape answers .cancel, which
+    /// is never the first button.
+    @discardableResult
+    func runEsc() -> NSApplication.ModalResponse {
+        var out = false
+        let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard e.keyCode == 53, let w = self?.window, e.window === w || w.isKeyWindow else { return e }
+            out = true
+            NSApp.stopModal(withCode: .cancel)
+            return nil
+        }
+        defer { if let m { NSEvent.removeMonitor(m) } }
+        let r = runModal()
+        if out { window.orderOut(nil) }
+        return out ? .cancel : r
     }
 }

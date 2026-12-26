@@ -88,7 +88,7 @@ internal static class DeskStore
     public static bool Open(string id)
     {
         var it = Items.FirstOrDefault(x => x.Id == id);
-        if (it == null) return false;
+        if (it == null || it.Missing) return false;
         try { Process.Start(new ProcessStartInfo(PathOf(it)) { UseShellExecute = true }); return true; }
         catch (Exception e) { Log.Write($"store: open {it.Name} failed, {e.Message}"); return false; }
     }
@@ -137,12 +137,15 @@ internal static class DeskStore
             Text = F("It moves off the desktop into Documents > Desk > {0}. You can still open it from the calendar.", date),
             Buttons = { move, keep },
             DefaultButton = move,
+            // Escape closes it: the file stays on the desktop.
+            AllowCancel = true,
             Verification = new TaskDialogVerificationCheckBox(L("Don't ask again")),
             Icon = TaskDialogIcon.Information,
         };
         var r = TaskDialog.ShowDialog(page, TaskDialogStartupLocation.CenterScreen);
         var choice = r == move ? "move" : "link";
-        if (page.Verification.Checked)
+        // Escape or the cross answers this once only.
+        if (page.Verification.Checked && (r == move || r == keep))
         {
             Prefs.FileIntoChoice = choice;
             Log.Write($"store: from now on a file dropped on a date is {(choice == "move" ? "moved into it" : "linked")}");

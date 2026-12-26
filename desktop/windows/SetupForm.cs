@@ -353,6 +353,8 @@ internal sealed class SetupForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        // Escape closes the window as its cross does.
+        if (!recording && keyData == Keys.Escape) { Close(); return true; }
         if (!recording) return base.ProcessCmdKey(ref msg, keyData);
         var key = keyData & Keys.KeyCode;
         if (key == Keys.Escape) { StopRecording(); return true; }
