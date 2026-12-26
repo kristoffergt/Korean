@@ -101,7 +101,13 @@ final class DeskStore {
         end if
         set k to "file"
         if class of src is folder then set k to "dir"
-        move src to dest
+        try
+          move src to dest
+        on error e number n
+          -- The name it had, if a free one was given above.
+          if final is not nm then set name of src to nm
+          error e number n
+        end try
         return final & tab & k
       end tell
     end run
@@ -153,28 +159,53 @@ final class DeskStore {
         return name
     }
 
+    /// The person said no to Desk reaching the Desktop or Documents folder.
+    private(set) var refused = false
+
+    /// Moves one item itself, by a rename: whole or not at all, nothing
+    /// copied, downloaded or written over. Finder refuses any FOLDER between
+    /// Desktop and Documents when iCloud keeps them (-8013 "needs to be
+    /// downloaded", also for one that is all on this Mac, 26 Dec). macOS asks
+    /// once for each of the two folders.
+    nonisolated private static func renameItem(_ name: String, from: URL, base: URL, parts: [String]) -> (final: (name: String, dir: Bool)?, code: Int32) {
+        let fm = FileManager.default
+        var dest = base
+        for p in parts { dest.appendPathComponent(p, isDirectory: true) }
+        do { try fm.createDirectory(at: dest, withIntermediateDirectories: true) }
+        catch { return (nil, (error as NSError).code == NSFileWriteNoPermissionError ? EPERM : EIO) }
+        let src = from.appendingPathComponent(name)
+        var st = stat()
+        guard lstat(src.path, &st) == 0 else { return (nil, errno) }
+        let n = freeName(name, in: dest)
+        guard renamex_np(src.path, dest.appendingPathComponent(n).path, UInt32(RENAME_EXCL)) == 0 else { return (nil, errno) }
+        return ((n, st.st_mode & S_IFMT == S_IFDIR), 0)
+    }
+
     /// Moves one item from `from` into `parts` under `base`; done(nil) when
     /// it failed, else the name it has there and whether it is a folder.
     private func move(name: String, from: URL, intoBase base: URL, parts: [String], done: @escaping ((name: String, dir: Bool)?) -> Void) {
         let test = Self.testRoot != nil
         DispatchQueue.global(qos: .userInitiated).async {
             var final: (name: String, dir: Bool)?
-            if test {
-                let fm = FileManager.default
-                var dest = base
-                for p in parts { dest.appendPathComponent(p, isDirectory: true) }
-                try? fm.createDirectory(at: dest, withIntermediateDirectories: true)
-                let n = Self.freeName(name, in: dest)
-                var isDir: ObjCBool = false
-                _ = fm.fileExists(atPath: from.appendingPathComponent(name).path, isDirectory: &isDir)
-                do { try fm.moveItem(at: from.appendingPathComponent(name), to: dest.appendingPathComponent(n)); final = (n, isDir.boolValue) }
-                catch { Log.write("store: test move failed, \(error.localizedDescription)") }
-            } else {
+            var refused = false
+            func rename() {
+                let r = Self.renameItem(name, from: from, base: base, parts: parts)
+                final = r.final
+                refused = r.code == EPERM || r.code == EACCES
+                if r.final == nil { Log.write("store: the rename of \(name) failed, \(String(cString: strerror(r.code)))") }
+            }
+            if test { rename() } else {
                 let r = Self.osascript(Self.moveScript, [from.path, name, base.path] + parts)
                 let f = r.out.components(separatedBy: "\t")
-                if r.ok, let n = f.first, !n.isEmpty { final = (n, f.count > 1 && f[1] == "dir") } else { Log.write("store: Finder did not move \(name): \(r.err.trimmingCharacters(in: .whitespacesAndNewlines))") }
+                if r.ok, let n = f.first, !n.isEmpty { final = (n, f.count > 1 && f[1] == "dir") } else {
+                    Log.write("store: Finder did not move \(name): \(r.err.trimmingCharacters(in: .whitespacesAndNewlines))")
+                    if r.err.contains("-8013") {
+                        rename()
+                        if final != nil { Log.write("store: Desk moved \(name) itself") }
+                    }
+                }
             }
-            DispatchQueue.main.async { done(final) }
+            DispatchQueue.main.async { self.refused = refused; done(final) }
         }
     }
 

@@ -398,7 +398,9 @@ final class FileDates {
                     self.lastPoints[name] = nil
                     self.save()
                 } else {
-                    Toast.show(L("Desk could not move it. It stays on the desktop."), action: L("OK")) {}
+                    Toast.show(DeskStore.shared.refused
+                        ? L("Desk could not move it. You can allow Desk in System Settings > Privacy & Security > Files and Folders.")
+                        : L("Desk could not move it. It stays on the desktop."), action: L("OK")) {}
                 }
                 self.push()
                 self.askNext()
