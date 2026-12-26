@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- Raise this number only for a change people should reload for: sw.js offers the Reload bar when it goes up. Anything else arrives with the next open. -->
+<meta name="app-version" content="1">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Productivity Tracker</title>
 <meta name="description" content="A free planner for to-dos, a calendar, notes, trips, job applications, and Korean study, with widgets, an iPhone app, and a desktop app for Mac and Windows.">
@@ -85990,7 +85992,7 @@ async function openPublicSharePage(token){
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) ctl.reload(); });
   if('serviceWorker' in navigator){
     navigator.serviceWorker.addEventListener('message', (e)=>{
-      if(!e.data || e.data.type !== 'wk-shell-updated') return;
+      if(!e.data || (e.data.type !== 'wk-shell-updated' && e.data.type !== 'wk-shell-minor')) return;
       const typing = Array.from(document.querySelectorAll('#psRail textarea')).some(x=> x.value.trim());
       if(!typing) window.location.reload();
     });
@@ -104444,7 +104446,8 @@ function closeAppSearch(){ document.getElementById('appSearchModal').classList.a
     let shellUpdateDeclined = false;
     navigator.serviceWorker.addEventListener('message', (e)=>{
       if(e.data && e.data.type === 'pt-open-notif'){ openNotificationById(Number(e.data.id)); return; }
-      if(!e.data || e.data.type !== 'wk-shell-updated' || shellUpdateDeclined) return;
+      const minor = !!e.data && e.data.type === 'wk-shell-minor';
+      if(!e.data || (e.data.type !== 'wk-shell-updated' && !minor) || shellUpdateDeclined) return;
       // Found on coming back to the app, with nothing being typed: the reader
       // has not started anything yet, so take the new version now rather
       // than offering it. Anywhere else the offer stands, as before.
@@ -104456,7 +104459,9 @@ function closeAppSearch(){ document.getElementById('appSearchModal').classList.a
       // The iPhone app shows no Reload bar (17 Dec, his call: an app updates
       // by itself). The worker has stored the new copy, so the next return to
       // the app after 30 s away (above) or the next launch brings it in.
-      if(IN_APP) return;
+      // A small change (the page's app-version number is the same): no bar,
+      // the next open has it.
+      if(IN_APP || minor) return;
       showShellUpdateBar();
     });
     // Hung under the top bar, measured, because the bar condenses on scroll

@@ -56,17 +56,41 @@ function isAppDocument(url) {
   return url.pathname === root || url.pathname === root + 'index.html';
 }
 
-// Whether two responses for the same URL are the same document. The etag is
-// what the host actually varies (GitHub Pages sends one per content hash);
-// last-modified and the length are there for a host that does not.
-function sameDoc(a, b) {
-  if (!a || !b) return false;
-  const tag = (r) => r.headers.get('etag') || '';
-  if (tag(a) && tag(b)) return tag(a) === tag(b);
-  const mod = (r) => r.headers.get('last-modified') || '';
-  if (mod(a) && mod(b)) return mod(a) === mod(b);
-  const len = (r) => r.headers.get('content-length') || '';
-  return len(a) !== '' && len(a) === len(b);
+// A stored document carries two marks: x-doc-id, a hash of its content, and
+// x-doc-ver, the number in its <meta name="app-version">. The host's own etag
+// cannot tell one version from the next: GitHub Pages makes it from the time
+// of the push, so a push that only carried the desktop app offered every
+// visitor a reload onto the page they already had (26 Dec).
+async function docMarks(r) {
+  const id = r.headers.get('x-doc-id');
+  if (id) return { id, ver: r.headers.get('x-doc-ver') || '' };
+  return (await readDoc(r.clone())).marks;
+}
+async function readDoc(r) {
+  const buf = await r.arrayBuffer();
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+  const id = Array.from(hash.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+  const head = new TextDecoder().decode(buf.slice(0, 4096));
+  const m = head.match(/<meta name="app-version" content="(\d+)"/);
+  return { buf, marks: { id, ver: m ? m[1] : '' } };
+}
+// Stores a document fetched just now, with its marks, and answers them.
+async function storeDoc(cache, key, res) {
+  const { buf, marks } = await readDoc(res);
+  const headers = new Headers(res.headers);
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  headers.set('x-doc-id', marks.id);
+  headers.set('x-doc-ver', marks.ver);
+  await cache.put(new Request(key), new Response(buf, { status: 200, headers }));
+  return marks;
+}
+// What to tell a page showing `was` when `now` is live: nothing for the same
+// content, 'wk-shell-updated' (which offers a reload) when the version number
+// went up, else 'wk-shell-minor', which offers nothing.
+function changeType(was, now) {
+  if (was.id === now.id) return '';
+  return was.ver && now.ver !== was.ver ? 'wk-shell-updated' : 'wk-shell-minor';
 }
 
 async function tellClients(msg) {
@@ -134,6 +158,10 @@ self.addEventListener('fetch', (e) => {
         // compares the URL rather than the mode.
         c.match(req, { ignoreSearch: true }).then((cached) => {
           const key = url.origin + url.pathname;
+          // Copied before `cached` is handed to the browser: its body can be
+          // read only once, and a copy taken after that fails.
+          const kept = cached && cached.clone();
+          const shown = cached && cached.clone();
           // no-cache: revalidate with the host rather than taking the
           // browser's own copy, which GitHub Pages lets it keep for 10 min.
           const fresh = fetch(key + url.search, { cache: 'no-cache', credentials: 'same-origin' })
@@ -144,8 +172,16 @@ self.addEventListener('fetch', (e) => {
               if (res && res.ok) {
                 // Stored BEFORE the page hears of it, or a reload pressed at
                 // once is served the old copy again.
-                const stored = c.put(new Request(key), res.clone());
-                if (cached && !sameDoc(cached, res)) stored.then(() => tellClients({ type: 'wk-shell-updated' }));
+                const copy = res.clone();
+                const etag = (x) => x.headers.get('etag') || '';
+                e.waitUntil((async () => {
+                  if (cached && cached.headers.get('x-doc-id') && etag(copy) && etag(copy) === etag(cached)) return;
+                  const was = cached && await docMarks(kept);
+                  const now = await storeDoc(c, key, copy);
+                  if (!cached) { noteServed(e.resultingClientId, now); return; }
+                  const type = changeType(was, now);
+                  if (type) await tellClients({ type });
+                })().catch(() => {}));
               }
               return res;
             })
@@ -155,13 +191,15 @@ self.addEventListener('fetch', (e) => {
           // with the precached shell as the offline fallback it always had.
           if (!cached) {
             return fresh.then((res) => {
-              const out = res || c.match('index.html');
-              Promise.resolve(out).then((r) => noteServed(e.resultingClientId, r));
-              return out;
+              if (res) return res;
+              return c.match('index.html').then((r) => {
+                if (r) e.waitUntil(docMarks(r.clone()).then((m) => noteServed(e.resultingClientId, m)));
+                return r;
+              });
             });
           }
           e.waitUntil(fresh);
-          noteServed(e.resultingClientId, cached);
+          e.waitUntil(docMarks(shown).then((m) => noteServed(e.resultingClientId, m)));
           return cached;
         })
       )
@@ -203,26 +241,21 @@ self.addEventListener('fetch', (e) => {
 // is showing. Kept in a cache rather than a variable: the worker is stopped
 // whenever it is idle and a variable would not survive that.
 const SERVED_CACHE = 'pt-served-doc';
-function docId(r) {
-  if (!r) return '';
-  return r.headers.get('etag') || r.headers.get('last-modified') || r.headers.get('content-length') || '';
-}
-function noteServed(clientId, res) {
-  if (!clientId || !res) return;
-  const id = docId(res);
-  if (!id) return;
-  caches.open(SERVED_CACHE).then((c) => c.put('./__served/' + clientId, new Response(id)));
+function noteServed(clientId, marks) {
+  if (!clientId || !marks) return;
+  return caches.open(SERVED_CACHE).then((c) => c.put('./__served/' + clientId, new Response(marks.id + '|' + marks.ver)));
 }
 async function checkShell(client, path) {
   const c = await caches.open(SERVED_CACHE);
   const hit = await c.match('./__served/' + client.id);
-  const served = hit ? await hit.text() : '';
+  const served = hit ? (await hit.text()).split('|') : [];
   let res;
   try { res = await fetch(path, { cache: 'no-cache', credentials: 'same-origin' }); } catch (_) { return; }
   if (!res || !res.ok) return;
-  const shell = await caches.open(CACHE);
-  await shell.put(new Request(new URL(path, self.location).href), res.clone());
-  if (served && docId(res) && served !== docId(res)) client.postMessage({ type: 'wk-shell-updated', resume: true });
+  const now = await storeDoc(await caches.open(CACHE), new URL(path, self.location).href, res);
+  // A record without the bar is from before the marks: nothing to compare.
+  const type = served.length === 2 ? changeType({ id: served[0], ver: served[1] }, now) : '';
+  if (type) client.postMessage({ type, resume: true });
   // Forget windows that are gone.
   const live = new Set((await self.clients.matchAll({ type: 'window' })).map((w) => w.id));
   (await c.keys()).forEach((k) => { const id = k.url.split('/__served/')[1]; if (id && !live.has(id)) c.delete(k); });
@@ -240,8 +273,7 @@ self.addEventListener('message', (e) => {
       try {
         const res = await fetch(path, { cache: 'reload', credentials: 'same-origin' });
         if (res && res.ok) {
-          const shell = await caches.open(CACHE);
-          await shell.put(new Request(new URL(path, self.location).href), res);
+          await storeDoc(await caches.open(CACHE), new URL(path, self.location).href, res);
         }
       } catch (_) { /* offline: the reload still happens */ }
       if (port) port.postMessage({ done: true });
