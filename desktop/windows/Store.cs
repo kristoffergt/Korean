@@ -109,15 +109,31 @@ internal static class DeskStore
         Save();
     }
 
-    /// Gone from Desk's folder (moved or deleted in Explorer): shown as gone.
+    /// Dragged out of its date or deleted in Explorer: off the calendar. One
+    /// renamed there is followed (one name gone, one new in the folder). Only
+    /// a folder that cannot be read keeps its items, greyed.
     public static void Check()
     {
         var changed = false;
-        foreach (var it in Items)
+        foreach (var day in Items.GroupBy(x => x.Date).ToList())
         {
-            var p = PathOf(it);
-            var missing = !(File.Exists(p) || Directory.Exists(p));
-            if (missing != it.Missing) { it.Missing = missing; changed = true; }
+            HashSet<string>? names = null;
+            try
+            {
+                names = new DirectoryInfo(Folder(day.Key)).EnumerateFileSystemInfos()
+                    .Where(f => (f.Attributes & FileAttributes.Hidden) == 0).Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            }
+            catch { }
+            var gone = day.Where(x => names != null && !names.Contains(x.Name)).ToList();
+            var fresh = names?.Where(n => day.All(x => !x.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).ToList();
+            foreach (var it in day)
+            {
+                if (it.Missing != (names == null)) { it.Missing = names == null; changed = true; }
+                if (!gone.Contains(it)) continue;
+                changed = true;
+                if (gone.Count == 1 && fresh!.Count == 1) { Log.Write($"store: {it.Name} is called {fresh[0]} now"); it.Name = fresh[0]; }
+                else { Log.Write($"store: {it.Name} is no longer in {it.Date}, off the calendar"); Items.Remove(it); }
+            }
         }
         if (changed) Save();
     }

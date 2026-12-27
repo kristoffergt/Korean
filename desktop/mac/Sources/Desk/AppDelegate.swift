@@ -559,6 +559,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                                         // Move one back to the desktop through the day list's own action.
                                         guard let first = store.onDate(today).first, let files = FileDates.shared else { return }
                                         files.act(["action": "fileBack", "key": "s:" + first.id]) { r in
+                                            // One dragged out by hand and put into another date, one renamed by hand.
+                                            let fm = FileManager.default, day = DeskStore.folder(today)
+                                            try? fm.moveItem(at: day.appendingPathComponent("Term paper.docx"), to: desk.appendingPathComponent("Term paper.docx"))
+                                            store.moveIn(name: "Term paper.docx", from: desk, date: "2026-01-05") { _ in
+                                                try? fm.moveItem(at: DeskStore.folder("shelf").appendingPathComponent("Receipt.pdf"), to: DeskStore.folder("shelf").appendingPathComponent("Bill.pdf"))
+                                                store.refresh(force: true)
+                                                note("tidying", store.items.count)
+                                                DispatchQueue.main.asyncAfter(deadline: .now() + 7) { note("tidied", store.items.map { "\($0.date) \($0.name)\($0.missing ? " gone" : "")" }.sorted()) }
+                                            }
                                             note("back", ["ok": r["ok"] ?? false, "desktop": ((try? FileManager.default.contentsOfDirectory(atPath: desk.path)) ?? []).sorted(), "left": store.onDate(today).map(\.name)])
                                             self.calendar.call("return t('deskMovedClass') + '|' + t('deskClassWarn')") { v in
                                                 let parts = (v as? String ?? "Moved this class only|Classes usually keep the same time every week").components(separatedBy: "|")

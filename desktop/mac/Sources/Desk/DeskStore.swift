@@ -113,6 +113,45 @@ final class DeskStore {
     end run
     """
 
+    /// A folder opened, or an item shown selected, in a column window that
+    /// starts at Desk's own folder: every date stays in a column on the left
+    /// (his ask, 27 Dec: "an easy way back to all the dates"). Finder's back
+    /// arrow cannot be given a history by a script. The same window is used
+    /// again; one of his in another view is left alone.
+    nonisolated private static let showScript = """
+    on run argv
+      set root to (POSIX file (item 1 of argv)) as alias
+      set p to (POSIX file (item 2 of argv)) as alias
+      tell application "Finder"
+        set w to missing value
+        try
+          set us to URL of target of every Finder window
+          set base to URL of root
+          repeat with i from 1 to count of us
+            if (item i of us as text) starts with base then
+              if current view of Finder window i is column view then
+                set w to Finder window id (id of Finder window i)
+                exit repeat
+              end if
+            end if
+          end repeat
+        end try
+        if w is missing value then
+          set w to make new Finder window to root
+          set current view of w to column view
+        end if
+        if item 3 of argv is "open" then
+          set target of w to p
+        else
+          set target of w to (container of p)
+          select p
+        end if
+        set index of w to 1
+        activate
+      end tell
+    end run
+    """
+
     nonisolated private static let listScript = """
     on run argv
       set out to ""
@@ -120,8 +159,9 @@ final class DeskStore {
         repeat with p in argv
           try
             set f to (POSIX file (p as text)) as alias
+            set nms to name of every item of f
             set out to out & (p as text) & linefeed
-            repeat with nm in (name of every item of f)
+            repeat with nm in nms
               set out to out & tab & nm & linefeed
             end repeat
           end try
@@ -218,6 +258,8 @@ final class DeskStore {
             Log.write("store: \(name) moved into \(Self.folderName(date))\(final.name == name ? "" : " as \(final.name)")")
             self.save()
             done(it)
+            // It may have come out of another date.
+            self.refresh(force: true)
         }
     }
 
@@ -242,7 +284,8 @@ final class DeskStore {
         if Self.testRoot != nil { Log.write("store: test open \(it.name)"); return true }
         let u = url(it)
         DispatchQueue.global().async {
-            let r = Self.osascript("on run argv\ntell application \"Finder\"\nactivate\nopen ((POSIX file (item 1 of argv)) as alias)\nend tell\nend run", [u.path])
+            let r = it.dir ? Self.osascript(Self.showScript, [Self.root.path, u.path, "open"])
+                : Self.osascript("on run argv\ntell application \"Finder\"\nactivate\nopen ((POSIX file (item 1 of argv)) as alias)\nend tell\nend run", [u.path])
             if !r.ok { Log.write("store: Finder did not open \(it.name): \(r.err)") }
         }
         return true
@@ -254,7 +297,7 @@ final class DeskStore {
         if Self.testRoot != nil { Log.write("store: test reveal \(it.name)"); return true }
         let u = url(it)
         DispatchQueue.global().async {
-            let r = Self.osascript("on run argv\ntell application \"Finder\"\nreveal ((POSIX file (item 1 of argv)) as alias)\nactivate\nend tell\nend run", [u.path])
+            let r = Self.osascript(Self.showScript, [Self.root.path, u.path, "show"])
             if !r.ok { Log.write("store: Finder did not show \(it.name): \(r.err)") }
         }
         return true
@@ -266,18 +309,25 @@ final class DeskStore {
         save()
     }
 
-    /// Which items are still where Desk put them (moved or deleted in
-    /// Finder: shown as gone; a shelf item dragged out: off the shelf).
+    /// When an item was first not found in its folder.
+    private var absent: [String: Date] = [:]
+
+    /// Which items are still where Desk put them. One dragged out of its
+    /// date (or off the shelf) or deleted in Finder leaves the calendar (27
+    /// Dec: a folder moved to the 23rd was still drawn on the 24th); one
+    /// renamed there is followed. Only a folder that could not be read keeps
+    /// its items, greyed.
     func refresh(force: Bool = false, then: (() -> Void)? = nil) {
         guard !items.isEmpty, force || Date().timeIntervalSince(lastRefresh) > 50 else { then?(); return }
         lastRefresh = Date()
         let folders = Array(Set(items.map { Self.folder($0.date).path }))
         let test = Self.testRoot != nil
+        let asked = Set(items.map(\.id))
         DispatchQueue.global(qos: .utility).async {
             var found: [String: Set<String>] = [:]
             var ok = true
             if test {
-                for f in folders { found[f] = Set((try? FileManager.default.contentsOfDirectory(atPath: f)) ?? []) }
+                for f in folders { if let l = try? FileManager.default.contentsOfDirectory(atPath: f) { found[f] = Set(l.filter { !$0.hasPrefix(".") }) } }
             } else {
                 let r = Self.osascript(Self.listScript, folders)
                 ok = r.ok
@@ -290,15 +340,32 @@ final class DeskStore {
             DispatchQueue.main.async {
                 guard ok else { then?(); return }
                 let before = self.items
+                var again = false
+                // One moved in while the folders were read is not judged.
                 self.items = self.items.compactMap { it in
+                    guard asked.contains(it.id) else { return it }
                     var it = it
-                    let there = found[Self.folder(it.date).path]?.contains(it.name) == true
-                    // Dragged off the shelf: gone from it.
-                    if it.date == "shelf" { return there ? it : nil }
-                    it.missing = !there
-                    return it
+                    guard let names = found[Self.folder(it.date).path] else { it.missing = true; return it }
+                    it.missing = false
+                    if names.contains(it.name) { self.absent[it.id] = nil; return it }
+                    // Finder's list can lag behind a move just made: it is
+                    // gone when a second look, 5 s later, says so too.
+                    guard let first = self.absent[it.id] else { self.absent[it.id] = Date(); again = true; return it }
+                    if Date().timeIntervalSince(first) < 5 { again = true; return it }
+                    // One name gone and one new in the same folder: renamed.
+                    let mine = before.filter { $0.date == it.date }
+                    let new = names.subtracting(mine.map(\.name))
+                    if new.count == 1, let n = new.first, mine.filter({ !names.contains($0.name) }).count == 1 {
+                        Log.write("store: \(it.name) is called \(n) now")
+                        it.name = n
+                        self.absent[it.id] = nil
+                        return it
+                    }
+                    Log.write("store: \(it.name) is no longer in \(Self.folderName(it.date)), off the calendar")
+                    return nil
                 }
                 if self.items != before { self.save() }
+                if again { DispatchQueue.main.asyncAfter(deadline: .now() + 5.2) { [weak self] in self?.refresh(force: true) } }
                 then?()
             }
         }
