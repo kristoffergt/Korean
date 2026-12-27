@@ -2,7 +2,8 @@ namespace Desk;
 
 internal static class Program
 {
-    /// Started by Windows at login (the Run key adds --login): no card then.
+    /// Started by Windows at login (the Run key adds --login), or again by
+    /// an update that installed itself (--quiet): no card then.
     public static bool AtLogin;
     const string MutexName = @"Local\com.kristoffergt.desk";
     const string ShowEventName = @"Local\com.kristoffergt.desk.running";
@@ -11,7 +12,7 @@ internal static class Program
     static int Main(string[] args)
     {
         var selfTest = args.Contains("--selftest");
-        AtLogin = args.Contains("--login");
+        AtLogin = args.Contains("--login") || args.Contains("--quiet");
         ApplicationConfiguration.Initialize();
         if (selfTest)
         {

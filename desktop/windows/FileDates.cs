@@ -32,7 +32,7 @@ internal sealed class FileDates
     Dictionary<string, PointF> last = new();
     readonly Dictionary<string, PointF> placed = new();
     string loggedLattice = "";
-    string mornedOn = "";
+    string mornedOn = Prefs.Text("fileMorned"), evenedOn = Prefs.Text("fileEvened");
     /// A bubble from the tray icon (title, text).
     public Action<string, string>? Notify;
     /// How far outside a date an icon may land and still be taken into it.
@@ -66,6 +66,13 @@ internal sealed class FileDates
             last = new(); placed.Clear(); haveBaseline = false;
             calendar.Send("files", new JsonArray());
         }
+        // Files kept before 0.37 have today as the day they were added, written once.
+        if (!Prefs.Flag("filesAdded"))
+        {
+            DeskStore.Migrate();
+            Prefs.FileLinks = links;
+            Prefs.SetFlag("filesAdded", true);
+        }
         if (on && timer.Enabled) _ = Push();
     }
 
@@ -85,12 +92,17 @@ internal sealed class FileDates
     /// Reads left to make right after a drop, until one finds an icon moved.
     int quick;
     bool sawMove;
+    /// Where the pointer let go, in the page (a class there takes the file).
+    PointF? dropPoint;
+    DateTime dropAt;
 
     /// The mouse was let go after a drag over the desktop: look now, not at
     /// the next 4-second read.
-    public async void Dropped()
+    public async void Dropped(Point at)
     {
         if (!timer.Enabled) return;
+        dropPoint = calendar.PagePoint(at);
+        dropAt = DateTime.UtcNow;
         quick = 3;
         await Task.Delay(80);
         Read();
@@ -174,7 +186,14 @@ internal sealed class FileDates
         foreach (var f in res.OfType<JsonObject>())
             if (f["name"]?.GetValue<string>() is string n && f["date"] is JsonValue dv && dv.TryGetValue<string>(out var d)) dated[n] = d;
         lastPoints = final;
-        Reconcile(dated, moved.Select(m => m.Raw.Name).ToHashSet(), beside, final);
+        (string id, string title)? course = null;
+        if (moved.Count > 0 && dropPoint is { } dp && (DateTime.UtcNow - dropAt).TotalSeconds < 5)
+        {
+            dropPoint = null;
+            if (await calendar.Call("return typeof deskClassAt === 'function' ? deskClassAt(x, y) : null", new JsonObject { ["x"] = dp.X, ["y"] = dp.Y }) is JsonObject c
+                && c["id"]?.GetValue<string>() is string cid) course = (cid, c["title"]?.GetValue<string>() ?? "");
+        }
+        Reconcile(dated, moved.Select(m => m.Raw.Name).ToHashSet(), beside, final, course);
         await Push();
     }
 
@@ -225,23 +244,30 @@ internal sealed class FileDates
     /// a full date is linked to the date it was dropped on.
     // Desk 0.31: dropped on a date, waiting for "Put it into the date?".
     readonly HashSet<string> asking = new();
-    readonly Queue<(string name, string date)> waiting = new();
+    readonly Queue<(string name, string date, (string id, string title)? course)> waiting = new();
     bool askOpen;
 
-    void Reconcile(Dictionary<string, string> dated, HashSet<string> dropped, Dictionary<string, string> beside, Dictionary<string, PointF> present)
+    void Reconcile(Dictionary<string, string> dated, HashSet<string> dropped, Dictionary<string, string> beside, Dictionary<string, PointF> present, (string id, string title)? course = null)
     {
         // A file or folder just dropped on a date may go INTO it (asked
         // first unless "Don't ask again" kept an answer); until then it is
         // neither linked nor moved.
         dated = new(dated); beside = new(beside);
-        if (Prefs.FileIntoChoice != "link")
+        if (course != null)
+            foreach (var name in dropped)
+            {
+                if (asking.Contains(name) || PathFor(name) == null) continue;
+                asking.Add(name);
+                waiting.Enqueue((name, beside.TryGetValue(name, out var d) || dated.TryGetValue(name, out d) ? d : "", course));
+            }
+        else if (Prefs.FileIntoChoice != "link")
             foreach (var name in dropped)
             {
                 if (!(beside.TryGetValue(name, out var d) || dated.TryGetValue(name, out d)) || asking.Contains(name)) continue;
                 if (links.FirstOrDefault(x => x.Name == name) is { } l0 && l0.Date == d) continue;
                 if (PathFor(name) == null) continue;
                 asking.Add(name);
-                waiting.Enqueue((name, d));
+                waiting.Enqueue((name, d, null));
             }
         foreach (var name in asking) { dated.Remove(name); beside.Remove(name); }
         // After this read is done (the question is a modal dialog).
@@ -254,7 +280,7 @@ internal sealed class FileDates
             var l = links.FirstOrDefault(x => x.Name == name);
             if (l != null)
             {
-                if (l.Date != date) { Log.Write($"files: {name} moves from {l.Date} to {date}"); l.Date = date; l.Label = null; }
+                if (l.Date != date) { Log.Write($"files: {name} moves from {l.Date} to {date}"); l.Date = date; l.Label = null; l.Done = false; l.Added = DeskStore.Today; }
                 return;
             }
             var path = PathFor(name);
@@ -277,13 +303,26 @@ internal sealed class FileDates
     async void AskNext()
     {
         if (askOpen || waiting.Count == 0) return;
-        var (name, date) = waiting.Dequeue();
+        var (name, date, course) = waiting.Dequeue();
         askOpen = true;
-        var choice = DeskStore.Ask(name, date);
+        var choice = course is { } k ? DeskStore.AskCourse(name, k.id, k.title) : DeskStore.Ask(name, date);
         askOpen = false;
         asking.Remove(name);
         var path = PathFor(name);
-        if (choice == "move" && path != null)
+        if (choice == "course" && path != null && course is { } c)
+        {
+            if (DeskStore.MoveToCourse(path, c.id, c.title) is string at)
+            {
+                links.RemoveAll(x => x.Name == name);
+                last.Remove(name);
+                lastPoints.Remove(name);
+                Save();
+                Toast.Show(Strings.F("Moved to the course folder: {0}", name.Length > 40 ? name[..39] + "\u2026" : name), Strings.L("Undo"), () => { if (DeskStore.MoveFromCourse(at)) haveBaseline = false; });
+            }
+            else Toast.Show(Strings.L("Desk could not move it. It stays on the desktop."), Strings.L("OK"), () => { });
+        }
+        else if (date == "") { }
+        else if (choice == "move" && path != null)
         {
             if (DeskStore.MoveIn(path, date) != null)
             {
@@ -298,7 +337,7 @@ internal sealed class FileDates
         {
             Prefs.FileHidden = Prefs.FileHidden.Where(h => !h.EndsWith("|" + name)).ToList();
             var l = links.FirstOrDefault(x => x.Name == name);
-            if (l != null) { l.Date = date; l.Label = null; }
+            if (l != null) { l.Date = date; l.Label = null; l.Done = false; l.Added = DeskStore.Today; }
             else { l = new FileLink { Id = Guid.NewGuid().ToString(), Name = name, Path = path, Date = date }; Check(l); links.Add(l); }
             Log.Write($"files: {name} linked to {date} (kept on the desktop)");
             Save();
@@ -315,7 +354,7 @@ internal sealed class FileDates
         DeskStore.Check();
         var list = new JsonArray(links.Select(l =>
         {
-            var o = new JsonObject { ["key"] = l.Id, ["name"] = l.Name, ["date"] = l.Date, ["dir"] = l.Dir, ["missing"] = l.Missing };
+            var o = new JsonObject { ["key"] = l.Id, ["name"] = l.Name, ["date"] = l.Date, ["dir"] = l.Dir, ["missing"] = l.Missing, ["done"] = l.Done, ["added"] = l.Added };
             if (l.Label != null) o["label"] = l.Label;
             if (lastPoints.TryGetValue(l.Name, out var p)) { o["x"] = p.X; o["y"] = p.Y; }
             return (JsonNode)o;
@@ -323,12 +362,12 @@ internal sealed class FileDates
         // Items moved into dates (Desk 0.31): no icon on the desktop any more.
         foreach (var it in DeskStore.Items.Where(x => x.Date != "shelf"))
         {
-            var o = new JsonObject { ["key"] = "s:" + it.Id, ["name"] = it.Name, ["date"] = it.Date, ["dir"] = it.Dir, ["missing"] = it.Missing, ["stored"] = true };
+            var o = new JsonObject { ["key"] = "s:" + it.Id, ["name"] = it.Name, ["date"] = it.Date, ["dir"] = it.Dir, ["missing"] = it.Missing, ["stored"] = true, ["done"] = it.Done, ["added"] = it.Added };
             if (it.Label != null) o["label"] = it.Label;
             list.Add(o);
         }
         var icons = new JsonArray(lastPoints.Values.Select(p => (JsonNode)new JsonObject { ["x"] = p.X, ["y"] = p.Y }).ToArray());
-        var want = await calendar.Call("if (typeof deskSetFiles !== 'function') return null; return deskSetFiles(list, icons);",
+        var want = await calendar.Call("if (typeof deskSetFiles !== 'function') return null; return deskSetFiles(list, icons, {courses: true});",
             new JsonObject { ["list"] = list, ["icons"] = icons }) as JsonArray;
         if (want == null || want.Count == 0) return;
         var m = new JsonObject();
@@ -361,6 +400,8 @@ internal sealed class FileDates
     public async Task<JsonObject> Act(JsonObject a)
     {
         var key = a["key"]?.GetValue<string>() ?? "";
+        if (a["action"]?.GetValue<string>() == "fileCourse")
+            return new JsonObject { ["ok"] = a["course"]?["id"]?.GetValue<string>() is string cid && cid != "" && DeskStore.OpenCourse(cid, a["course"]?["title"]?.GetValue<string>() ?? "") };
         // An item moved into the date (Desk 0.31): it lives in Desk's folder.
         if (key.StartsWith("s:"))
         {
@@ -370,6 +411,10 @@ internal sealed class FileDates
             switch (a["action"]?.GetValue<string>())
             {
                 case "fileOpen": return new JsonObject { ["ok"] = DeskStore.Open(id) };
+                case "fileTick":
+                    DeskStore.SetDone(id, a["done"]?.GetValue<bool>() == true);
+                    await Push();
+                    return new JsonObject { ["ok"] = true };
                 case "fileReveal": return new JsonObject { ["ok"] = DeskStore.Reveal(id) };
                 case "fileLabel":
                     var lb = (a["label"]?.GetValue<string>() ?? "").Trim();
@@ -400,6 +445,12 @@ internal sealed class FileDates
                     return new JsonObject { ["ok"] = true };
                 }
                 catch (Exception e) { Log.Write($"files: open {l.Name} failed, {e.Message}"); return new JsonObject { ["ok"] = false }; }
+            case "fileTick":
+                l.Done = a["done"]?.GetValue<bool>() == true;
+                Log.Write($"files: {l.Name} on {l.Date} {(l.Done ? "done" : "open again")}");
+                Save();
+                await Push();
+                return new JsonObject { ["ok"] = true };
             case "fileLabel":
                 var label = (a["label"]?.GetValue<string>() ?? "").Trim();
                 if (label.Length > 200) label = label[..200];
@@ -588,14 +639,28 @@ internal sealed class FileDates
         calendar.Recalibrated();
     }
 
-    /// At 8 in the morning: a bubble naming today's files.
+    /// What is still to do on a date: ticked, gone and shelved files are not.
+    List<string> OpenOn(string date) => links.Where(l => l.Date == date && !l.Missing && !l.Done).Select(l => l.Label ?? l.Name)
+        .Concat(DeskStore.Items.Where(i => i.Date == date && !i.Missing && !i.Done).Select(i => i.Label ?? i.Name))
+        .OrderBy(n => n, StringComparer.CurrentCulture).ToList();
+
+    /// From 8 in the morning: a bubble naming today's files; from 18:00 one
+    /// naming tomorrow's (Desk 0.37). Once a day each, also after a restart.
     void Morning()
     {
         var now = DateTime.Now;
         var today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (now.Hour >= 18 && evenedOn != today)
+        {
+            evenedOn = today;
+            Prefs.SetText("fileEvened", today);
+            var next = OpenOn(now.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            if (next.Count > 0) { Notify?.Invoke(Strings.L("Due tomorrow"), string.Join(" | ", next)); return; }
+        }
         if (now.Hour < 8 || mornedOn == today) return;
         mornedOn = today;
-        var names = Prefs.FileDates.Where(kv => kv.Value == today).Select(kv => kv.Key).OrderBy(n => n, StringComparer.CurrentCulture).ToList();
+        Prefs.SetText("fileMorned", today);
+        var names = OpenOn(today);
         if (names.Count > 0) Notify?.Invoke(Strings.L("Due today"), string.Join(" | ", names));
     }
 }
@@ -612,4 +677,7 @@ internal sealed class FileLink
     public string? Label { get; set; }
     public bool Missing { get; set; }
     public bool Dir { get; set; }
+    /// As StoredItem's (Desk 0.37).
+    public bool Done { get; set; }
+    public string Added { get; set; } = DeskStore.Today;
 }

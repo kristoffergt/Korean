@@ -139,7 +139,10 @@ final class FileDates {
             iconRects = []
             last = [:]; placed = [:]; haveBaseline = false
             calendar.send("files", [Any]())
+            scheduleReminders()
         }
+        DeskStore.shared.keepAdded()
+        if Prefs.fileLinks.contains(where: { $0.added == nil }) { Prefs.fileLinks = links }
         if on, timer != nil { push() }
     }
 
@@ -224,12 +227,15 @@ final class FileDates {
     /// Reads left to make right after a drop, until one finds an icon moved.
     private var quick = 0
     private var dropAt = Date.distantPast
+    /// Where the pointer let go, in the page (a class there takes the file).
+    private var dropPoint: CGPoint?
 
     /// The mouse was let go after a drag over the desktop: look now, not at
     /// the next 4-second read. Finder may need a moment to place the icon,
     /// so a read that finds nothing moved is followed by another.
-    func dropped() {
+    func dropped(at p: NSPoint) {
         guard timer != nil else { return }
+        dropPoint = calendar.pagePoint(p)
         quick = 3
         dropAt = Date()
         readSoon(0.08)
@@ -369,8 +375,17 @@ final class FileDates {
                 var dated: [String: String] = [:]
                 for f in list { if let n = f["name"] as? String, let d = f["date"] as? String { dated[n] = d } }
                 self.lastPoints = final
-                self.reconcile(dated: dated, dropped: Set(moved.map(\.name)), beside: overflow, present: final)
-                self.push()
+                let names = Set(moved.map(\.name))
+                let go = { (course: (id: String, title: String)?) in
+                    self.reconcile(dated: dated, dropped: names, beside: overflow, present: final, course: course)
+                    self.push()
+                }
+                guard !names.isEmpty, let p = self.dropPoint, Date().timeIntervalSince(self.dropAt) < 5 else { go(nil); return }
+                self.dropPoint = nil
+                self.calendar.call("return typeof deskClassAt === 'function' ? deskClassAt(x, y) : null", ["x": p.x, "y": p.y]) { v in
+                    let c = v as? [String: Any]
+                    go((c?["id"] as? String).map { ($0, c?["title"] as? String ?? "") })
+                }
             }
         }
     }
@@ -379,33 +394,42 @@ final class FileDates {
 
     /// Dropped on a date and waiting for "Put it in the date?".
     private var asking: Set<String> = []
-    private var waiting: [(String, String)] = []
+    private var waiting: [(name: String, date: String, course: (id: String, title: String)?)] = []
     private var askOpen = false
 
     /// One question at a time; the answer moves the item in (Finder, into
     /// ~/Documents/Desk/<date>) or links it as before.
     private func askNext() {
         guard !askOpen, !waiting.isEmpty else { return }
-        let (name, date) = waiting.removeFirst()
+        let (name, date, course) = waiting.removeFirst()
         askOpen = true
-        let choice = DeskStore.ask(name: name, date: date)
+        let choice = course.map { DeskStore.askCourse(name: name, course: DeskStore.courseFolder(id: $0.id, title: $0.title)) } ?? DeskStore.ask(name: name, date: date)
         askOpen = false
-        if choice == "move" {
+        if choice == "course", let course {
+            DeskStore.shared.moveToCourse(name: name, id: course.id, title: course.title) { [weak self] final in
+                guard let self else { return }
+                self.asking.remove(name)
+                if let final {
+                    self.gone(name)
+                    Toast.show(String(format: L("Moved to the course folder: %@"), name.count > 40 ? String(name.prefix(39)) + "\u{2026}" : name), action: L("Undo")) { [weak self] in
+                        DeskStore.shared.moveFromCourse(name: final, id: course.id, title: course.title) { ok in
+                            if ok { self?.haveBaseline = false } else { self?.sayNotMoved() }
+                        }
+                    }
+                } else { self.sayNotMoved() }
+                self.push()
+                self.askNext()
+            }
+        } else if date.isEmpty {
+            asking.remove(name)
+            askNext()
+        } else if choice == "move" {
             DeskStore.shared.moveIn(name: name, from: Self.desktopDir, date: date) { [weak self] it in
                 guard let self else { return }
                 self.asking.remove(name)
                 if it != nil {
-                    // A link it had (another date) goes: the item is in this date now.
-                    self.links.removeAll { $0.name == name }
-                    self.last[name] = nil
-                    // Its icon has left the desktop: the date takes clicks there now.
-                    if let p = self.lastPoints.removeValue(forKey: name) { self.iconRects.removeAll { $0.contains(p) } }
-                    self.save()
-                } else {
-                    Toast.show(DeskStore.shared.refused
-                        ? L("Desk could not move it. You can allow Desk in System Settings > Privacy & Security > Files and Folders.")
-                        : L("Desk could not move it. It stays on the desktop."), action: L("OK")) {}
-                }
+                    self.gone(name)
+                } else { self.sayNotMoved() }
                 self.push()
                 self.askNext()
             }
@@ -416,17 +440,34 @@ final class FileDates {
         }
     }
 
+    /// The item has left the desktop: a link it had goes, and the date takes
+    /// clicks where its icon was.
+    private func gone(_ name: String) {
+        links.removeAll { $0.name == name }
+        last[name] = nil
+        if let p = lastPoints.removeValue(forKey: name) { iconRects.removeAll { $0.contains(p) } }
+        save()
+    }
+
+    private func sayNotMoved() {
+        Toast.show(DeskStore.shared.refused
+            ? L("Desk could not move it. You can allow Desk in System Settings > Privacy & Security > Files and Folders.")
+            : L("Desk could not move it. It stays on the desktop."), action: L("OK")) {}
+    }
+
     /// Linked as a drop always was (the answer "Keep it on the desktop").
     private func linkNow(_ name: String, _ date: String) {
         Prefs.fileHidden = Prefs.fileHidden.filter { !$0.hasSuffix("|" + name) }
         if let i = links.firstIndex(where: { $0.name == name }) {
             links[i].date = date
             links[i].label = nil
+            links[i].done = false
+            links[i].added = DeskStore.today
         } else {
             let url = Self.desktopDir.appendingPathComponent(name)
             let bm = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
             links.append(FileLink(id: UUID().uuidString.lowercased(), name: name, path: url.path, bookmark: bm, date: date,
-                                  label: nil, missing: false, dir: url.pathExtension.isEmpty))
+                                  label: nil, missing: false, dir: url.pathExtension.isEmpty, done: false, added: DeskStore.today))
         }
         Log.write("files: \(name) linked to \(date) (kept on the desktop)")
         save()
@@ -437,7 +478,11 @@ final class FileDates {
 
     /// Where each icon was at the last read (page points, after any snap).
     private var lastPoints: [String: CGPoint] = [:]
-    private var links: [FileLink] = Prefs.fileLinks
+    private var links: [FileLink] = Prefs.fileLinks.map { l in
+        var l = l
+        if l.added == nil { l.added = DeskStore.today }
+        return l
+    }
     /// The last link taken off a date, for Undo.
     private var removed: (link: FileLink, hidden: String)?
 
@@ -447,7 +492,6 @@ final class FileDates {
         for l in links where !l.missing { map[l.label ?? l.name] = l.date }
         if map != Prefs.fileDates {
             Prefs.fileDates = map
-            scheduleMornings(map)
         }
     }
 
@@ -501,7 +545,7 @@ final class FileDates {
     /// After a read: each icon on a date is linked to it (unless taken off
     /// that date), a dropped icon clears what was taken off, and a file put
     /// beside a full date is linked to the date it was dropped on.
-    private func reconcile(dated: [String: String], dropped: Set<String>, beside: [String: String], present: [String: CGPoint]) {
+    private func reconcile(dated: [String: String], dropped: Set<String>, beside: [String: String], present: [String: CGPoint], course: (id: String, title: String)? = nil) {
         var hidden = Set(Prefs.fileHidden)
         let hiddenBefore = hidden
         let before = links
@@ -509,12 +553,17 @@ final class FileDates {
         // (asked first, unless "Don't ask again" kept an answer). Until the
         // answer it is left alone: neither linked nor moved.
         var dated = dated, beside = beside
-        if Prefs.fileIntoChoice != "link" {
+        if let course {
+            for name in dropped where !asking.contains(name) {
+                asking.insert(name)
+                waiting.append((name, beside[name] ?? dated[name] ?? "", course))
+            }
+        } else if Prefs.fileIntoChoice != "link" {
             for name in dropped {
                 guard let date = beside[name] ?? dated[name], !asking.contains(name) else { continue }
                 if let l = links.first(where: { $0.name == name }), l.date == date { continue }
                 asking.insert(name)
-                waiting.append((name, date))
+                waiting.append((name, date, nil))
             }
         }
         for name in asking { dated[name] = nil; beside[name] = nil }
@@ -525,6 +574,8 @@ final class FileDates {
                     Log.write("files: \(name) moves from \(links[i].date) to \(date)")
                     links[i].date = date
                     links[i].label = nil
+                    links[i].done = false
+                    links[i].added = DeskStore.today
                 }
                 return
             }
@@ -533,7 +584,7 @@ final class FileDates {
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
             let bm = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
             links.append(FileLink(id: UUID().uuidString.lowercased(), name: name, path: url.path, bookmark: bm, date: date,
-                                  label: nil, missing: false, dir: isDir.boolValue && url.pathExtension.isEmpty))
+                                  label: nil, missing: false, dir: isDir.boolValue && url.pathExtension.isEmpty, done: false, added: DeskStore.today))
             Log.write("files: \(name) linked to \(date)")
         }
         for name in dropped where dated[name] != nil || beside[name] != nil {
@@ -553,20 +604,21 @@ final class FileDates {
         guard timer != nil else { then?(); return }
         let store = DeskStore.shared
         store.refresh()
+        scheduleReminders()
         var list: [[String: Any]] = links.map { l in
-            var d: [String: Any] = ["key": l.id, "name": l.name, "date": l.date, "dir": l.dir, "missing": l.missing]
+            var d: [String: Any] = ["key": l.id, "name": l.name, "date": l.date, "dir": l.dir, "missing": l.missing, "done": l.done ?? false, "added": l.added ?? ""]
             if let lb = l.label { d["label"] = lb }
             if let p = lastPoints[l.name] { d["x"] = p.x; d["y"] = p.y }
             return d
         }
         // Items moved into dates (Desk 0.31): no icon on the desktop any more.
         for it in store.items where it.date != "shelf" {
-            var d: [String: Any] = ["key": "s:" + it.id, "name": it.name, "date": it.date, "dir": it.dir, "missing": it.missing, "stored": true]
+            var d: [String: Any] = ["key": "s:" + it.id, "name": it.name, "date": it.date, "dir": it.dir, "missing": it.missing, "stored": true, "done": it.done ?? false, "added": it.added ?? ""]
             if let lb = it.label { d["label"] = lb }
             list.append(d)
         }
         let icons: [[String: Any]] = lastPoints.values.map { ["x": $0.x, "y": $0.y] }
-        calendar.call("if (typeof deskSetFiles !== 'function') return null; return deskSetFiles(list, icons);", ["list": list, "icons": icons]) { [weak self] v in
+        calendar.call("if (typeof deskSetFiles !== 'function') return null; return deskSetFiles(list, icons, {courses: true});", ["list": list, "icons": icons]) { [weak self] v in
             guard let self, let want = v as? [String], !want.isEmpty else { then?(); return }
             var m: [String: String] = [:]
             for k in want { if let l = self.links.first(where: { $0.id == k }) { m[k] = l.missing ? "" : Self.iconData(l.path) } }
@@ -602,6 +654,12 @@ final class FileDates {
     /// on its date (empty = its name again), take it off its date.
     func act(_ a: [String: Any], done: @escaping ([String: Any]) -> Void) {
         let key = a["key"] as? String ?? ""
+        if a["action"] as? String == "fileCourse" {
+            let c = a["course"] as? [String: Any]
+            guard let id = c?["id"] as? String, !id.isEmpty else { done(["ok": false]); return }
+            done(["ok": DeskStore.shared.openCourse(id: id, title: c?["title"] as? String ?? "")])
+            return
+        }
         // An item moved into the date (Desk 0.31): it lives in Desk's folder.
         if key.hasPrefix("s:") {
             let id = String(key.dropFirst(2))
@@ -610,6 +668,9 @@ final class FileDates {
             switch a["action"] as? String {
             case "fileOpen": done(["ok": store.open(id)])
             case "fileReveal": done(["ok": store.reveal(id)])
+            case "fileTick":
+                store.setDone(id, a["done"] as? Bool ?? false)
+                push { done(["ok": true]) }
             case "fileLabel":
                 var label = (a["label"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 if label.count > 200 { label = String(label.prefix(200)) }
@@ -631,6 +692,11 @@ final class FileDates {
             guard let u = resolve(&links[i]) else { save(); push(); done(["ok": false, "reason": "gone"]); return }
             Log.write("files: open \(links[i].name)")
             done(["ok": NSWorkspace.shared.open(u)])
+        case "fileTick":
+            links[i].done = a["done"] as? Bool ?? false
+            Log.write("files: \(links[i].name) on \(links[i].date) \(links[i].done == true ? "done" : "open again")")
+            save()
+            push { done(["ok": true]) }
         case "fileLabel":
             var label = (a["label"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if label.count > 200 { label = String(label.prefix(200)) }
@@ -845,28 +911,52 @@ final class FileDates {
         calendar.recalibrated()
     }
 
-    /// One notification at 8 in the morning of each coming date that has files.
-    private func scheduleMornings(_ map: [String: String]) {
+    /// What is still to do on each coming date: a notification at 18:00 the
+    /// day before and one at 8:00 that day (Desk 0.37). A ticked, gone or
+    /// moved file is in neither.
+    static func reminders(_ files: [(name: String, date: String)], now: Date) -> [(id: String, title: String, body: String, at: Date)] {
+        var byDate: [String: [String]] = [:]
+        for f in files { byDate[f.date, default: []].append(f.name) }
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        let cal = Calendar.current
+        var out: [(id: String, title: String, body: String, at: Date)] = []
+        for (date, names) in byDate.sorted(by: { $0.key < $1.key }) {
+            guard let d = f.date(from: date), let eve = cal.date(byAdding: .day, value: -1, to: d),
+                  let evening = cal.date(bySettingHour: 18, minute: 0, second: 0, of: eve),
+                  let morning = cal.date(bySettingHour: 8, minute: 0, second: 0, of: d) else { continue }
+            let body = names.sorted().joined(separator: " | ")
+            if evening > now { out.append(("deskfile-eve-\(date)", L("Due tomorrow"), body, evening)) }
+            if morning > now { out.append(("deskfile-\(date)", L("Due today"), body, morning)) }
+        }
+        return out
+    }
+
+    /// The set last handed to macOS, so a push that changes nothing sends nothing.
+    private static var scheduled: String?
+
+    func scheduleReminders() {
+        let files = Prefs.filesOn
+            ? links.filter { !$0.missing && $0.done != true }.map { ($0.label ?? $0.name, $0.date) }
+                + DeskStore.shared.items.filter { $0.date != "shelf" && !$0.missing && $0.done != true }.map { ($0.label ?? $0.name, $0.date) }
+            : []
+        // macOS keeps at most 64 waiting notifications per app.
+        let list = Array(Self.reminders(files.map { (name: $0.0, date: $0.1) }, now: Date()).prefix(60))
+        let sig = list.map { "\($0.id)=\($0.body)" }.joined(separator: "\n")
+        guard sig != Self.scheduled else { return }
+        Self.scheduled = sig
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { reqs in
-            let old = reqs.map(\.identifier).filter { $0.hasPrefix("deskfile-") }
-            center.removePendingNotificationRequests(withIdentifiers: old)
-            var byDate: [String: [String]] = [:]
-            for (name, date) in map { byDate[date, default: []].append(name) }
-            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-            let today = f.string(from: Date())
-            for (date, names) in byDate where date >= today {
-                guard let d = f.date(from: date) else { continue }
-                var c = Calendar.current.dateComponents([.year, .month, .day], from: d)
-                c.hour = 8; c.minute = 0
+            let keep = Set(list.map(\.id))
+            center.removePendingNotificationRequests(withIdentifiers: reqs.map(\.identifier).filter { $0.hasPrefix("deskfile-") && !keep.contains($0) })
+            for r in list {
                 let content = UNMutableNotificationContent()
-                content.title = L("Due today")
-                content.body = names.sorted().joined(separator: " | ")
-                let req = UNNotificationRequest(identifier: "deskfile-\(date)", content: content,
-                                                trigger: UNCalendarNotificationTrigger(dateMatching: c, repeats: false))
-                center.add(req)
+                content.title = r.title
+                content.body = r.body
+                let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: r.at)
+                center.add(UNNotificationRequest(identifier: r.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
             }
         }
+        Log.write("files: \(list.count) reminders waiting")
     }
 }
 
@@ -900,4 +990,7 @@ struct FileLink: Codable, Equatable {
     var label: String?
     var missing: Bool
     var dir: Bool
+    /// As StoredItem's (Desk 0.37).
+    var done: Bool? = nil
+    var added: String? = nil
 }

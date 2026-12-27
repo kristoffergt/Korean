@@ -257,6 +257,11 @@ extension Prefs {
         get { (d.data(forKey: "storedItems")).flatMap { try? JSONDecoder().decode([StoredItem].self, from: $0) } ?? [] }
         set { d.set(try? JSONEncoder().encode(newValue), forKey: "storedItems") }
     }
+    /// Course id -> its folder's name in Documents > Desk > Courses (0.37).
+    static var courseFolders: [String: String] {
+        get { d.dictionary(forKey: "courseFolders") as? [String: String] ?? [:] }
+        set { d.set(newValue, forKey: "courseFolders") }
+    }
     /// The shelf at the screen's edge (Desk 0.31): off until switched on.
     static var shelfOn: Bool {
         get { d.bool(forKey: "shelfOn") }

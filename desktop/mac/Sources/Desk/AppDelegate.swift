@@ -34,7 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func applicationDidFinishLaunching(_ notification: Notification) {
         let ev = NSAppleEventManager.shared().currentAppleEvent
         let lgit = ev?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
-        openedAtLogin = lgit || ProcessInfo.processInfo.systemUptime < 180
+        // Started again by an update that installed itself: nothing is shown.
+        openedAtLogin = lgit || ProcessInfo.processInfo.systemUptime < 180 || Updates.restartedQuietly()
         NSApp.mainMenu = Self.editMenu()
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let img = NSImage(systemSymbolName: "calendar", accessibilityDescription: "Desk")
@@ -110,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let self else { return }
             self.openEntry(date: date, entry: entry, time: time, at: p)
         }
-        clicks.onDrop = { [weak self] in self?.files.dropped() }
+        clicks.onDrop = { [weak self] p in self?.files.dropped(at: p) }
         // The wheel over one of the calendar's own click windows (a block in the week).
         spots.onScroll = { [weak self] dy, p in self?.clicks.scrolled(dy, at: p, own: true) }
         // Sticky notes behind the icons: a double-click on one (not on an icon) brings it forward.
@@ -121,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         calendar.start()
         widgets.start()
+        updates.busy = { [weak self] in NSApp.modalWindow != nil || SetupPanel.isOpen || EntryWeb.isOpen || self?.runningBubble != nil }
         updates.start()
         macCals.start()
         if Prefs.calendarShown { clicks.start() }
@@ -537,6 +539,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                         let onShelf = (try? FileManager.default.contentsOfDirectory(atPath: DeskStore.folder("shelf").path)) ?? []
                         let left = (try? FileManager.default.contentsOfDirectory(atPath: desk.path)) ?? []
                         note("moved", ["date": [a?.name ?? "", b?.name ?? ""], "shelf": [c?.name ?? "", d?.name ?? ""], "inDateFolder": inDocs.sorted(), "inShelfFolder": onShelf.sorted(), "desktopLeft": left.sorted()])
+                        // Desk 0.37: ticks, reminders, and a file dropped on a class.
+                        if let a, let b {
+                            self.files.act(["action": "fileTick", "key": "s:" + a.id, "done": true]) { _ in
+                                note("ticked", store.items.map { "\($0.name) \($0.done == true) \($0.added ?? "nil")" }.sorted())
+                            }
+                            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm"
+                            note("reminders", FileDates.reminders([(b.name, "2027-03-05"), ("Slides.key", "2027-03-05"), ("Old.pdf", "2027-03-01")], now: f.date(from: "2027-03-01 09:00")!).map { "\($0.title) \(f.string(from: $0.at)) \($0.body)" })
+                        }
+                        DeskStore.drawAsk(to: base.appendingPathComponent("desk-ask-course.png"), name: "Essay draft.docx", date: today, course: "International Finance")
+                        note("courseFolders", [DeskStore.courseFolder(id: "c1", title: "Theory/Practice: IR"), DeskStore.courseFolder(id: "c2", title: "theory-practice- ir"), DeskStore.courseFolder(id: "c1", title: "Renamed")])
+                        try? Data("x".utf8).write(to: desk.appendingPathComponent("Essay draft.docx"))
+                        self.calendar.call("window.deskClassAt = () => ({id:'c1', title:'x'}); return true") { _ in
+                            FileDates.stubMove("Essay draft.docx", 300, 300)
+                            self.files.dropped(at: NSPoint(x: 400, y: 400))
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                                let dir = DeskStore.root.appendingPathComponent("Courses")
+                                note("courseDrop", ["folders": ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).sorted(),
+                                                    "in": (try? FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent(DeskStore.courseFolder(id: "c1", title: "")).path)) ?? [],
+                                                    "leftOnDesktop": FileManager.default.fileExists(atPath: desk.appendingPathComponent("Essay draft.docx").path)])
+                            }
+                        }
                         let shelf = ShelfPanel()
                         shelf.draw(to: base.appendingPathComponent("desk-shelf-open.png"))
                         Prefs.shelfFolded = true
@@ -640,7 +663,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 var m = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: stub)))) as? [String: [Double]] ?? [:]
                 m["Term paper.docx"] = [on[0] + 6, on[1] + 4]
                 write(m)
-                self.files.dropped()
+                self.files.dropped(at: .zero)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 9) {
                     note("2 paper dropped on the full date")
                     self.calendar.call("return deskEntryOpenFor('badge:' + d)", ["d": date]) { v in
@@ -879,6 +902,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         _ = item(L("Settings..."), #selector(openSetup), icon: ["gearshape"])
         _ = item(L("Open at login"), #selector(toggleLogin), icon: ["power"], on: LoginItem.isOn)
         _ = item(L("Check for updates..."), #selector(checkUpdates), icon: ["arrow.down.circle"])
+        _ = item(L("Install updates automatically"), #selector(toggleAutoUpdate), icon: ["arrow.triangle.2.circlepath"], on: updates.automatic)
         menu.addItem(.separator())
         _ = item(L("Quit Desk"), #selector(quit))
     }
@@ -910,6 +934,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func openEntry(date: String, entry: [String: Any]?, time: String? = nil, at p: NSPoint) {
         // A file's or a folder's name in the date: it opens.
         if entry?["kind"] as? String == "file", let key = entry?["id"] as? String { openFile(key); return }
+        if openCourse(entry) { return }
         var payload: [String: Any] = ["mode": entry == nil ? "add" : "edit", "date": date, "signedIn": calendar.signedIn]
         if let entry { payload["entry"] = entry }
         // A double-click on the week's hours (0.30): the new entry starts at that time.
@@ -935,11 +960,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    /// The class's own folder (Desk 0.37), when the page says it has one.
+    private func openCourse(_ entry: [String: Any]?) -> Bool {
+        guard let c = entry?["course"] as? [String: Any], let id = c["id"] as? String, !id.isEmpty else { return false }
+        if let f = fileOpened, f.key == "course:" + id, Date().timeIntervalSince(f.at) < 1 { return true }
+        fileOpened = ("course:" + id, Date())
+        Log.write("calendar: open the course folder")
+        return DeskStore.shared.openCourse(id: id, title: c["title"] as? String ?? "")
+    }
+
     /// The entry window for what the page says a region holds.
     private func openFromSpot(_ id: String, at: NSRect) {
         calendar.call("return typeof deskEntryOpenFor === 'function' ? deskEntryOpenFor(id) : null", ["id": id]) { [weak self] v in
             guard let self, let payload = v as? [String: Any] else { return }
             let entry = payload["entry"] as? [String: Any]
+            // A class's words open its course's folder; the dots after them its window.
+            if id.hasPrefix("item:"), self.openCourse(entry) { return }
             let date = payload["date"] as? String ?? ""
             EntryWeb.open(payload, at: NSPoint(x: at.minX, y: at.minY), calendar: self.calendar, onSignIn: { [weak self] in self?.openSite() }) { [weak self] in
                 guard let self, payload["mode"] as? String == "edit" else { return }
@@ -1128,6 +1164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         notes.setShown(Prefs.notesOn)
     }
 
+    @objc private func toggleAutoUpdate() { updates.automatic.toggle() }
     @objc private func checkUpdates() { updates.checkNow() }
 
     @objc private func quit() { NSApp.terminate(nil) }

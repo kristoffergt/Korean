@@ -13,6 +13,11 @@ struct StoredItem: Codable, Equatable {
     /// The words the date shows for it instead of its name.
     var label: String?
     var missing: Bool = false
+    /// Ticked off (Desk 0.37: the date is its deadline).
+    var done: Bool? = nil
+    /// The day it was put into its date; one put on a date already past is
+    /// never late.
+    var added: String? = nil
 }
 
 /// Files and folders put INTO dates (his ask, 21 Dec: "you should be able to
@@ -36,7 +41,15 @@ struct StoredItem: Codable, Equatable {
 @MainActor
 final class DeskStore {
     static let shared = DeskStore()
-    private(set) var items: [StoredItem] = Prefs.storedItems
+    private(set) var items: [StoredItem] = Prefs.storedItems.map { it in
+        var it = it
+        if it.added == nil { it.added = DeskStore.today }
+        return it
+    }
+    static var today: String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
     /// Called after anything changes (the calendar and the shelf redraw).
     var onChange: (() -> Void)?
     private var lastRefresh = Date.distantPast
@@ -253,7 +266,7 @@ final class DeskStore {
     func moveIn(name: String, from: URL, date: String, done: @escaping (StoredItem?) -> Void) {
         move(name: name, from: from, intoBase: Self.base, parts: ["Desk", Self.folderName(date)]) { [weak self] final in
             guard let self, let final else { done(nil); return }
-            let it = StoredItem(id: UUID().uuidString.lowercased(), name: final.name, date: date, dir: final.dir)
+            let it = StoredItem(id: UUID().uuidString.lowercased(), name: final.name, date: date, dir: final.dir, done: false, added: Self.today)
             self.items.append(it)
             Log.write("store: \(name) moved into \(Self.folderName(date))\(final.name == name ? "" : " as \(final.name)")")
             self.save()
@@ -261,6 +274,84 @@ final class DeskStore {
             // It may have come out of another date.
             self.refresh(force: true)
         }
+    }
+
+    // MARK: course folders (Desk 0.37, "Click a class on the calendar to open
+    // that course's folder, and drop a file on the class to put it there")
+
+    /// ~/Documents/Desk/Courses/<title>, one per course: the name is kept
+    /// from the first time, so a course renamed on the site keeps its files.
+    static func courseFolder(id: String, title: String) -> String {
+        var map = Prefs.courseFolders
+        if let n = map[id] { return n }
+        var n = String(title.components(separatedBy: CharacterSet(charactersIn: "/:\\").union(.controlCharacters)).joined(separator: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
+        while n.hasPrefix(".") { n.removeFirst() }
+        if n.isEmpty { n = "Course" }
+        let taken = Set(map.values.map { $0.lowercased() })
+        if taken.contains(n.lowercased()) {
+            let k = (2...500).first { !taken.contains("\(n) \($0)".lowercased()) } ?? 2
+            n = "\(n) \(k)"
+        }
+        map[id] = n
+        Prefs.courseFolders = map
+        return n
+    }
+
+    nonisolated private static let ensureScript = """
+    on run argv
+      tell application "Finder"
+        set dest to (POSIX file (item 1 of argv)) as alias
+        repeat with i from 2 to (count of argv)
+          set part to item i of argv
+          if not (exists folder part of dest) then make new folder at dest with properties {name:part}
+          set dest to folder part of dest
+        end repeat
+      end tell
+    end run
+    """
+
+    /// Opens the course's folder, made the first time.
+    func openCourse(id: String, title: String) -> Bool {
+        let n = Self.courseFolder(id: id, title: title)
+        let base = Self.base, dir = Self.root.appendingPathComponent("Courses/\(n)", isDirectory: true)
+        if Self.testRoot != nil {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            Log.write("store: test open course \(n)")
+            return true
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            var r = Self.osascript(Self.ensureScript, [base.path, "Desk", "Courses", n])
+            if r.ok { r = Self.osascript(Self.showScript, [Self.root.path, dir.path, "open"]) }
+            if !r.ok { Log.write("store: the course folder \(n) did not open: \(r.err)") }
+        }
+        return true
+    }
+
+    /// A desktop item into the course's folder; done(its name there) or nil.
+    func moveToCourse(name: String, id: String, title: String, done: @escaping (String?) -> Void) {
+        let n = Self.courseFolder(id: id, title: title)
+        move(name: name, from: FileDates.desktopDir, intoBase: Self.base, parts: ["Desk", "Courses", n]) { final in
+            if let final { Log.write("store: \(name) moved into the course folder \(n)\(final.name == name ? "" : " as \(final.name)")") }
+            done(final?.name)
+        }
+    }
+
+    func moveFromCourse(name: String, id: String, title: String, done: @escaping (Bool) -> Void) {
+        let n = Self.courseFolder(id: id, title: title)
+        move(name: name, from: Self.root.appendingPathComponent("Courses/\(n)", isDirectory: true), intoBase: FileDates.desktopDir, parts: []) { done($0 != nil) }
+    }
+
+    /// Items kept before 0.37 have today as the day they were added, written once.
+    func keepAdded() {
+        if Prefs.storedItems.contains(where: { $0.added == nil }) { Prefs.storedItems = items }
+    }
+
+    func setDone(_ id: String, _ on: Bool) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        items[i].done = on
+        Log.write("store: \(items[i].name) on \(items[i].date) \(on ? "done" : "open again")")
+        save()
     }
 
     /// Back onto the desktop (the shelf's item, or a date's).
@@ -407,6 +498,29 @@ final class DeskStore {
         return a
     }
 
+    /// Dropped on a class: its course's folder, the date, or neither.
+    static func askCourseAlert(name: String, course: String) -> NSAlert {
+        let a = NSAlert()
+        a.messageText = String(format: L("Put %@ into the course folder?"), name)
+        a.informativeText = String(format: L("It moves off the desktop into Documents > Desk > Courses > %@."), course)
+        a.addButton(withTitle: L("Put it in the course folder"))
+        a.addButton(withTitle: L("Put it in the date"))
+        a.addButton(withTitle: L("Keep it on the desktop"))
+        a.icon = NSWorkspace.shared.icon(for: (name as NSString).pathExtension.isEmpty ? .folder : (UTType(filenameExtension: (name as NSString).pathExtension) ?? .data))
+        return a
+    }
+
+    static func askCourse(name: String, course: String) -> String {
+        if testRoot != nil, let c = Prefs.d.string(forKey: "testCourseAnswer") { return c }
+        let a = askCourseAlert(name: name, course: course)
+        NSApp.activate()
+        switch a.runEsc() {
+        case .alertFirstButtonReturn: return "course"
+        case .alertSecondButtonReturn: return "move"
+        default: return "link"
+        }
+    }
+
     static func ask(name: String, date: String) -> String {
         if let c = Prefs.fileIntoChoice { return c }
         let a = askAlert(name: name, date: date)
@@ -423,8 +537,8 @@ final class DeskStore {
     }
 
     /// Testing (-snapshotDir): the question drawn, never shown.
-    static func drawAsk(to url: URL, name: String, date: String) {
-        let a = askAlert(name: name, date: date)
+    static func drawAsk(to url: URL, name: String, date: String, course: String? = nil) {
+        let a = course.map { askCourseAlert(name: name, course: $0) } ?? askAlert(name: name, date: date)
         a.layout()
         guard let v = a.window.contentView?.superview ?? a.window.contentView,
               let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }

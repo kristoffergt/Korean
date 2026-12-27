@@ -45,6 +45,8 @@ internal static class Prefs
     static void Set(string key, JsonNode? value) { data[key] = value; Save(); }
     public static bool Flag(string key) => Bool(key, false);
     public static void SetFlag(string key, bool on) => Set(key, on);
+    public static string Text(string key) => data[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+    public static void SetText(string key, string v) => Set(key, v);
 
     public static Uri BaseUrl
     {
@@ -150,6 +152,23 @@ internal static class Prefs
             var o = new JsonObject();
             foreach (var kv in value) o[kv.Key] = kv.Value;
             Set("fileDates", o);
+        }
+    }
+    /// Course id -> its folder's name in Documents\Desk\Courses (0.37).
+    public static Dictionary<string, string> CourseFolders
+    {
+        get
+        {
+            var map = new Dictionary<string, string>();
+            if (data["courseFolders"] is JsonObject o)
+                foreach (var kv in o) if (kv.Value is JsonValue v && v.TryGetValue<string>(out var s)) map[kv.Key] = s;
+            return map;
+        }
+        set
+        {
+            var o = new JsonObject();
+            foreach (var kv in value) o[kv.Key] = kv.Value;
+            Set("courseFolders", o);
         }
     }
 

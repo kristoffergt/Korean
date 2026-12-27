@@ -13,6 +13,10 @@ internal sealed class StoredItem
     public bool Dir { get; set; }
     public string? Label { get; set; }
     public bool Missing { get; set; }
+    /// Ticked off (Desk 0.37: the date is its deadline).
+    public bool Done { get; set; }
+    /// The day it was put into its date; one put on a past date is never late.
+    public string Added { get; set; } = DeskStore.Today;
 }
 
 /// Files and folders put INTO dates (his ask, 21 Dec: "you should be able to
@@ -28,6 +32,100 @@ internal static class DeskStore
     public static string PathOf(StoredItem it) => Path.Combine(Folder(it.Date), it.Name);
 
     static void Save() => Prefs.StoredItems = Items;
+    public static string Today => DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    /// Items kept before 0.37 get today as the day they were added, for good.
+    public static void Migrate() => Save();
+
+    // ---- Course folders (Desk 0.37), as the Mac's: Documents\Desk\Courses\<title>.
+
+    /// The course's folder name, kept from the first time.
+    static string CourseFolder(string id, string title)
+    {
+        var map = Prefs.CourseFolders;
+        if (map.TryGetValue(id, out var n)) return n;
+        n = string.Concat(title.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c == ':' || c == '\\' || c == '/' ? '-' : c)).Trim();
+        if (n.Length > 100) n = n[..100];
+        n = n.Trim('.', ' ');
+        if (n == "") n = "Course";
+        var taken = map.Values.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (taken.Contains(n))
+        {
+            var k = 2;
+            while (taken.Contains($"{n} {k}")) k++;
+            n = $"{n} {k}";
+        }
+        map[id] = n;
+        Prefs.CourseFolders = map;
+        return n;
+    }
+
+    static string CoursePath(string id, string title) => Path.Combine(Root, "Courses", CourseFolder(id, title));
+
+    public static bool OpenCourse(string id, string title)
+    {
+        try
+        {
+            var dir = CoursePath(id, title);
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+            Log.Write("store: open a course folder");
+            return true;
+        }
+        catch (Exception e) { Log.Write($"store: the course folder did not open, {e.Message}"); return false; }
+    }
+
+    /// A desktop item into the course's folder: where it is now, or null.
+    public static string? MoveToCourse(string path, string id, string title)
+    {
+        try
+        {
+            var dest = CoursePath(id, title);
+            Directory.CreateDirectory(dest);
+            var to = Path.Combine(dest, FreeName(Path.GetFileName(path), dest));
+            if (!MoveAny(path, to)) return null;
+            Log.Write($"store: {Path.GetFileName(path)} moved into a course folder");
+            return to;
+        }
+        catch (Exception e) { Log.Write($"store: {Path.GetFileName(path)} not moved, {e.Message}"); return null; }
+    }
+
+    public static bool MoveFromCourse(string at)
+    {
+        try
+        {
+            var desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            return MoveAny(at, Path.Combine(desk, FreeName(Path.GetFileName(at), desk)));
+        }
+        catch (Exception e) { Log.Write($"store: not moved back, {e.Message}"); return false; }
+    }
+
+    /// Dropped on a class: "course", "move" (the date) or "link".
+    public static string AskCourse(string name, string id, string title)
+    {
+        var course = new TaskDialogButton(L("Put it in the course folder"));
+        var move = new TaskDialogButton(L("Put it in the date"));
+        var keep = new TaskDialogButton(L("Keep it on the desktop"));
+        var r = TaskDialog.ShowDialog(new TaskDialogPage
+        {
+            Caption = "Desk",
+            Heading = F("Put {0} into the course folder?", name),
+            Text = F("It moves off the desktop into Documents > Desk > Courses > {0}.", CourseFolder(id, title)),
+            Buttons = { course, move, keep },
+            DefaultButton = course,
+            AllowCancel = true,
+            Icon = TaskDialogIcon.Information,
+        }, TaskDialogStartupLocation.CenterScreen);
+        return r == course ? "course" : r == move ? "move" : "link";
+    }
+
+    public static void SetDone(string id, bool on)
+    {
+        var it = Items.FirstOrDefault(x => x.Id == id);
+        if (it == null) return;
+        it.Done = on;
+        Log.Write($"store: {it.Name} on {it.Date} {(on ? "done" : "open again")}");
+        Save();
+    }
 
     /// A free name in `dir`: "x (2).pdf" when "x.pdf" is taken (Explorer's way).
     static string FreeName(string name, string dir)

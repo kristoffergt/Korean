@@ -3,9 +3,11 @@ import Sparkle
 
 /// Updates through Sparkle 2: once a day Desk reads the feed in Info.plist
 /// (SUFeedURL, kristoffergt.com/desk/appcast.xml), and a newer version signed
-/// with the EdDSA key (SUPublicEDKey) is offered in Sparkle's own window,
-/// which asks before it installs. "Check for updates..." in the menu does
-/// the same at once.
+/// with the EdDSA key (SUPublicEDKey) is downloaded and, once nobody has
+/// touched the Mac for five minutes, installed: Desk starts again without a
+/// word (Desk 0.37, his yes to "Desk would restart into the new version when
+/// you're not using it"). With "Install updates automatically" off it is
+/// offered in Sparkle's own window instead, as "Check for updates..." does.
 ///
 /// A test copy (bundle id ending in .test) never reads the real feed: it
 /// checks only when the pref updateFeedURL points it at a feed, e.g.
@@ -22,6 +24,45 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
     private static var testFeed: String? {
         guard LoginItem.isTestCopy, let s = Prefs.d.string(forKey: "updateFeedURL"), URL(string: s)?.scheme != nil else { return nil }
         return s
+    }
+
+    /// Something of Desk's is open that a restart would close.
+    var busy: () -> Bool = { false }
+    private var waiting: (version: String, install: () -> Void)?
+    private var idleTimer: Timer?
+    static let idleNeeded = 300.0
+
+    var automatic: Bool {
+        get { started ? controller.updater.automaticallyDownloadsUpdates : false }
+        set {
+            controller.updater.automaticallyDownloadsUpdates = newValue
+            Log.write("updates: install by themselves \(newValue ? "on" : "off")")
+        }
+    }
+
+    /// Seconds since the last key, click, move or scroll on this Mac.
+    static var idle: Double {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
+    private func installWhenIdle() {
+        idleTimer?.invalidate()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let w = self.waiting, self.automatic, Prefs.setupDone, !self.busy(), Self.idle >= Self.idleNeeded else { return }
+                Log.write("updates: nobody has used the Mac for \(Int(Self.idle)) s, installing \(w.version)")
+                Prefs.d.set(Date().timeIntervalSince1970, forKey: "quietRestart")
+                self.idleTimer?.invalidate(); self.idleTimer = nil
+                w.install()
+            }
+        }
+    }
+
+    /// Whether this start follows an update that installed itself.
+    static func restartedQuietly() -> Bool {
+        let at = Prefs.d.double(forKey: "quietRestart")
+        Prefs.d.removeObject(forKey: "quietRestart")
+        return at > 0 && Date().timeIntervalSince1970 - at < 300
     }
 
     override init() {
@@ -96,8 +137,10 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
         let v = item.displayVersionString
         return MainActor.assumeIsolated {
             guard LoginItem.isTestCopy && Prefs.d.bool(forKey: "updateInstallNow") else {
-                Log.write("updates: \(v) installs when Desk quits")
-                return false
+                Log.write("updates: \(v) is ready, installs when the Mac is not in use or Desk quits")
+                self.waiting = (v, immediateInstallHandler)
+                self.installWhenIdle()
+                return true
             }
             Log.write("updates: test install of \(v) now")
             immediateInstallHandler()

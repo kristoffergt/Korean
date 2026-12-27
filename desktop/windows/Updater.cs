@@ -12,7 +12,9 @@ namespace Desk;
 /// (written by .github/workflows/desk.yml). Desk reads it 20 seconds after it
 /// starts, then once a day, and from "Check for updates..." in the menu. A
 /// newer version is downloaded to %LOCALAPPDATA%\Desk\update\, checked against
-/// its sha256 and offered in a small window: Restart to update renames the
+/// its sha256 and, once nobody has used the PC for five minutes, installed (Desk
+/// 0.37; with "Install updates automatically" off, or after a check from the
+/// menu, it is offered in a small window first). Installing renames the
 /// running Desk.exe to Desk.old.exe (Windows allows that for a running exe),
 /// moves the new one into its place, starts it and quits; the new one waits
 /// for the old one to end, then deletes Desk.old.exe. The exe keeps its path,
@@ -31,9 +33,43 @@ internal sealed class Updater
     readonly System.Windows.Forms.Timer timer = new();
     readonly Action quit;
     bool busy;
+    /// Something of Desk's is open that a restart would close.
+    public Func<bool> Busy = () => false;
+    readonly System.Windows.Forms.Timer idleTimer = new() { Interval = 30_000 };
+    (string File, Release Rel)? waiting;
+
+    /// "Install updates automatically" (Desk 0.37): on unless switched off.
+    public static bool Automatic
+    {
+        get => !Prefs.Flag("updatesAsk");
+        set { Prefs.SetFlag("updatesAsk", !value); Log.Write($"updates: install by themselves {(value ? "on" : "off")}"); }
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct LastInput { public uint Size, Time; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool GetLastInputInfo(ref LastInput i);
+
+    /// Seconds since the last key, click or move on this PC.
+    static double IdleSeconds()
+    {
+        var i = new LastInput { Size = 8 };
+        return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.Time) / 1000.0 : 0;
+    }
     Form? prompt;
 
-    public Updater(Action quit) { this.quit = quit; }
+    public Updater(Action quit)
+    {
+        this.quit = quit;
+        idleTimer.Tick += (_, _) =>
+        {
+            if (waiting is not { } w || !Automatic || !Prefs.SetupDone || Busy() || IdleSeconds() < 300) return;
+            idleTimer.Stop();
+            waiting = null;
+            Log.Write($"updates: nobody has used the PC for five minutes, installing {w.Rel.Version}");
+            Install(w.File, w.Rel, quiet: true);
+        };
+    }
 
     /// The running version as three numbers (Desk.csproj's Version).
     public static Version Current => Norm(Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0));
@@ -100,13 +136,20 @@ internal sealed class Updater
             if (!CanReplace())
             {
                 Log.Write($"updates: {Path.GetDirectoryName(Environment.ProcessPath)} cannot be written, offering the download page");
-                Offer(rel, null);
+                if (userAsked || !Automatic) Offer(rel, null);
                 return;
             }
             var file = await Download(http, rel);
             if (file == null)
             {
                 if (userAsked) Tell(L("Desk could not check for updates. Try again later."));
+                return;
+            }
+            if (!userAsked && Automatic)
+            {
+                Log.Write($"updates: {rel.Version} installs when the PC is not in use");
+                waiting = (file, rel);
+                idleTimer.Start();
                 return;
             }
             Offer(rel, file);
@@ -225,7 +268,7 @@ internal sealed class Updater
         catch (Exception e) { Log.Write("updates: page did not open, " + e.Message); }
     }
 
-    void Install(string file, Release rel)
+    void Install(string file, Release rel, bool quiet = false)
     {
         var exe = Environment.ProcessPath;
         if (exe == null) { OpenPage(); return; }
@@ -244,13 +287,15 @@ internal sealed class Updater
                 throw;
             }
             Log.Write($"updates: {rel.Version} moved into {exe}, starting it");
-            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, ArgumentList = { "--after-update", Environment.ProcessId.ToString() } });
+            var start = new ProcessStartInfo(exe) { UseShellExecute = false, ArgumentList = { "--after-update", Environment.ProcessId.ToString() } };
+            if (quiet) start.ArgumentList.Add("--quiet");
+            Process.Start(start);
             quit();
         }
         catch (Exception e)
         {
             Log.Write("updates: install failed, " + e.Message);
-            OpenPage();
+            if (!quiet) OpenPage();
         }
     }
 

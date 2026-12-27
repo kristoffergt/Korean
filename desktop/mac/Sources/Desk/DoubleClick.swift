@@ -22,7 +22,7 @@ final class DoubleClickWatcher {
     private var scrollMonitor: Any?
     /// A drag over the calendar with Finder in front ended (a file dropped
     /// on a date, perhaps).
-    var onDrop: (() -> Void)?
+    var onDrop: ((NSPoint) -> Void)?
     private var press: Timer?
 
     init(calendar: CalendarController, icons: @escaping () -> [CGRect], onHit: @escaping (String, [String: Any]?, String?, NSPoint) -> Void) {
@@ -72,7 +72,7 @@ final class DoubleClickWatcher {
                 self.press = nil
                 guard hypot(end.x - start.x, end.y - start.y) > 6, self.calendar.window.frame.contains(end),
                       Self.finderInFront() else { return }
-                self.onDrop?()
+                self.onDrop?(end)
             }
         }
     }

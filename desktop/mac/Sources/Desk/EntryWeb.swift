@@ -24,6 +24,8 @@ import WebKit
 final class EntryWeb: NSObject, NSWindowDelegate, WKNavigationDelegate {
     private static var shared: EntryWeb?
     private let panel: EntryWebPanel
+    /// The window is on screen (perhaps with words typed in it).
+    static var isOpen: Bool { shared?.panel.isVisible == true }
     private var web: WKWebView!
     private let calendar: CalendarController
     private let onSignIn: () -> Void

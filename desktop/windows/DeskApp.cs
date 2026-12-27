@@ -89,7 +89,7 @@ internal sealed class DeskApp : ApplicationContext
         widgets = new WidgetStore(calendar, go => site.Open(go));
         widgets.WantShown = () => SetAllHidden(false, "widget switch");
         calendar.SnapshotArrived += widgets.Receive;
-        clicks = new DoubleClickWatcher(calendar, OpenEntry) { OnDrop = () => files.Dropped() };
+        clicks = new DoubleClickWatcher(calendar, OpenEntry) { OnDrop = p => files.Dropped(p) };
         calendar.StateChanged += s =>
         {
             notes.PageState(s);
@@ -117,7 +117,7 @@ internal sealed class DeskApp : ApplicationContext
         calendar.SpotsArrived += spots.Update;
         calendar.Loading += spots.Clear;
         calendar.Moved += spots.Place;
-        updater = new Updater(Quit);
+        updater = new Updater(Quit) { Busy = () => SetupForm.IsOpen || Application.OpenForms.OfType<EntryWebForm>().Any(f => f.Visible) };
 
         if (selfTest)
         {
@@ -229,6 +229,7 @@ internal sealed class DeskApp : ApplicationContext
         Item(L("Settings..."), () => ShowSetup(false), "gear");
         Item(L("Open at login"), ToggleLogin, "power", LoginItem.IsOn);
         Item(L("Check for updates..."), () => _ = updater.Check(userAsked: true), "update");
+        Item(L("Install updates automatically"), () => Updater.Automatic = !Updater.Automatic, "update", Updater.Automatic);
         menu.Items.Add(new ToolStripSeparator());
         Item(L("Quit Desk"), Quit);
         MenuLook.Style(menu);
@@ -239,6 +240,7 @@ internal sealed class DeskApp : ApplicationContext
     {
         // A file's or a folder's name in the date: it opens.
         if (entry?["kind"]?.GetValue<string>() == "file" && entry["id"]?.GetValue<string>() is string key) { _ = OpenFile(key); return; }
+        if (OpenCourse(entry)) return;
         var payload = new JsonObject { ["mode"] = entry == null ? "add" : "edit", ["date"] = date, ["signedIn"] = calendar.SignedIn };
         if (entry != null) payload["entry"] = entry.DeepClone();
         // A double-click on the week's hours (0.30): the new entry starts at that time.
@@ -259,6 +261,15 @@ internal sealed class DeskApp : ApplicationContext
         catch (Exception e) { Log.Write($"calendar: open failed, {e.Message}"); return false; }
     }
 
+    /// The class's own folder (Desk 0.37), when the page says it has one.
+    bool OpenCourse(JsonObject? entry)
+    {
+        if (entry?["course"] is not JsonObject c || c["id"]?.GetValue<string>() is not string id || id == "") return false;
+        if (fileOpened.Key == "course:" + id && (DateTime.UtcNow - fileOpened.At).TotalSeconds < 1) return true;
+        fileOpened = ("course:" + id, DateTime.UtcNow);
+        return DeskStore.OpenCourse(id, c["title"]?.GetValue<string>() ?? "");
+    }
+
     /// The key of the file a "more:<date>:<key>" region names, or null.
     static string? FileKey(string id)
     {
@@ -275,6 +286,8 @@ internal sealed class DeskApp : ApplicationContext
         if (v is not JsonObject payload) return;
         var date = payload["date"]?.GetValue<string>() ?? "";
         var entry = payload["entry"] as JsonObject;
+        // A class's words open its course's folder; the dots after them its window.
+        if (id.StartsWith("item:") && OpenCourse(entry)) return;
         var isEdit = payload["mode"]?.GetValue<string>() == "edit";
         EntryWebForm.Open(payload, p, calendar, OpenSite, () => { if (isEdit) EntryForm.Show(date, (JsonObject?)entry?.DeepClone(), p, calendar, OpenSite); });
     }
