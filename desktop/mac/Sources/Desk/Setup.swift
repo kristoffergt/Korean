@@ -14,6 +14,8 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         var calendar: Bool; var notes: Bool; var files: Bool; var macCalendars: Bool; var login: Bool
         var desktopKeyOn = Prefs.showDesktopKeyOn
         var desktopKey = Prefs.showDesktopKey
+        var quickKeyOn = Prefs.quickAddKeyOn
+        var quickKey = Prefs.quickAddKey
     }
 
     private static var open: SetupPanel?
@@ -34,6 +36,9 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     private let keyNote = NSTextField(wrappingLabelWithString: L("This shortcut is taken. Try another."))
     private var desktopKey = Prefs.showDesktopKey
     private var recorder: Any?
+    /// The quick add shortcut, the same way.
+    private let quickKey = ShortcutControls(id: AppDelegate.quickAddKeyId, on: Prefs.quickAddKeyOn, combo: Prefs.quickAddKey,
+                                            taken: Prefs.quickAddKeyTaken, name: L("Quick add shortcut"))
 
     static var isOpen: Bool { open != nil }
     /// Live preview (his ask, 18 Dec: "can it show a preview of what would
@@ -136,7 +141,9 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         let p = SetupPanel(choice: Choice(calendar: Prefs.calendarOn, notes: Prefs.notesOn, files: Prefs.filesOn, macCalendars: false, login: false),
                            first: false, onSignIn: {}, onContinue: { _ in })
         func draw(_ name: String) {
-            guard let v = p.panel.contentView else { return }
+            // The rows sit in a scroll view, which has no size of its own.
+            let all = p.panel.contentView, scroll = all as? NSScrollView ?? all?.subviews.compactMap { $0 as? NSScrollView }.first
+            guard let v = scroll?.documentView ?? all else { return }
             v.layoutSubtreeIfNeeded()
             v.setFrameSize(v.fittingSize)
             v.layoutSubtreeIfNeeded()
@@ -202,6 +209,8 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         keyNote.textColor = .systemRed
         keyNote.isHidden = !(choice.desktopKeyOn && Prefs.showDesktopKeyTaken)
         keyButton.isHidden = !choice.desktopKeyOn
+        quickKey.onRecord = { [weak self] in self?.stopRecording() }
+        quickKey.alsoTaken = { [weak self] c in self?.keySwitch.state == .on && self?.desktopKey == c }
         intoPopup.addItems(withTitles: [L("Ask each time"), L("Put it in the date"), L("Keep it on the desktop")])
         intoPopup.selectItem(at: Self.intos.firstIndex(where: { $0 == Prefs.fileIntoChoice }) ?? 0)
         intoPopup.setAccessibilityLabel(L("A file dropped on a date"))
@@ -215,6 +224,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
             Self.row(L("Mac calendars"), L("Sync Apple's Calendar app with the site and your desktop calendar. Allow Desk full access to your calendars when prompted."), macSwitch),
             Self.row(L("Open at login"), L("Desk starts when you log in to this Mac."), loginSwitch),
             Self.row(L("Show desktop shortcut"), L("Moves your windows aside and back again."), keySwitch, extra: keyLine()),
+            Self.row(L("Quick add shortcut"), L("Add a to-do or event from any app."), quickKey.sw, extra: quickKey.line),
         ]
 
         let cont = NSButton(title: first ? L("Continue") : L("Save"), target: self, action: #selector(continuePressed))
@@ -468,6 +478,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     /// the shortcut. Escape (or a press of the button again) keeps the old one.
     @objc private func keyButtonPressed() {
         if recorder != nil { stopRecording(); return }
+        quickKey.stop()
         keyNote.isHidden = true
         keyButton.title = L("Type the new shortcut")
         HotKeys.pauseAll()
@@ -482,7 +493,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         let mods = HotKeys.carbonMods(e.modifierFlags.intersection(.deviceIndependentFlagsMask))
         guard HotKeys.usable(mods) else { NSSound.beep(); return }
         let c = HotKeys.Combo(keyCode: Int(e.keyCode), mods: mods)
-        if HotKeys.isFree(c, except: AppDelegate.showDesktopKeyId) {
+        if HotKeys.isFree(c, except: AppDelegate.showDesktopKeyId), !(quickKey.on && quickKey.combo == c) {
             desktopKey = c
         } else {
             keyNote.isHidden = false
@@ -499,7 +510,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         keyButton.title = HotKeys.label(desktopKey)
     }
 
-    func windowDidResignKey(_ notification: Notification) { stopRecording() }
+    func windowDidResignKey(_ notification: Notification) { stopRecording(); quickKey.stop() }
 
     private func setSignedIn(_ s: Bool) {
         signInButton.isHidden = s
@@ -514,9 +525,11 @@ final class SetupPanel: NSObject, NSWindowDelegate {
 
     @objc private func continuePressed() {
         stopRecording()
+        quickKey.stop()
         let c = Choice(calendar: calendarSwitch.state == .on, notes: notesSwitch.state == .on,
                        files: filesSwitch.state == .on, macCalendars: macSwitch.state == .on,
-                       login: loginSwitch.state == .on, desktopKeyOn: keySwitch.state == .on, desktopKey: desktopKey)
+                       login: loginSwitch.state == .on, desktopKeyOn: keySwitch.state == .on, desktopKey: desktopKey,
+                       quickKeyOn: quickKey.on, quickKey: quickKey.combo)
         Prefs.setupDone = true
         saved = true
         Prefs.look = look
@@ -531,6 +544,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         stopRecording()
+        quickKey.stop()
         if !Prefs.setupDone { Prefs.setupDone = true; Log.write("setup: closed, settings kept") }
         if !saved { Self.onRevert?(); Self.onPlacePreview?(nil) }
         restoreApps()

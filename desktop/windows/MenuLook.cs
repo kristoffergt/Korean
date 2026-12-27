@@ -226,6 +226,9 @@ internal sealed class MenuLook : ToolStripProfessionalRenderer
                 }
                 Ln(14, 20, 14, 14); Ln(14, 14, 20, 14); Ln(10.5f, 7.5f, 10.5f, 13.5f); Ln(7.5f, 10.5f, 13.5f, 10.5f);
                 break;
+            case "plus":
+                Ring(12, 12, 9); Ln(12, 8, 12, 16); Ln(8, 12, 16, 12);
+                break;
             case "front":
                 Box(3, 8, 13, 13, 2); Box(8, 3, 13, 13, 2);
                 break;

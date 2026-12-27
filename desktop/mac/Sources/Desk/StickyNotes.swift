@@ -36,6 +36,8 @@ struct NoteStyle: Codable, Equatable {
     var files: [NoteFile]?
     /// Formatting over parts of the text (see RichRun); nil = none.
     var rich: [RichRun]?
+    /// Checklist lines linked to to-dos (see TodoLink); nil = none.
+    var todos: [TodoLink]?
 
     var handmade: Bool { look == "paper" }
     static let holderKinds = ["tape", "stripes", "dots", "check", "plain", "masking", "corners", "pin", "none"]
@@ -71,6 +73,7 @@ struct NoteStyle: Codable, Equatable {
         if let sticker { d["sticker"] = sticker }
         if let files, !files.isEmpty { d["files"] = files.map(\.dict) }
         if let rich, !rich.isEmpty { d["rich"] = rich.map(\.dict) }
+        if let todos, !todos.isEmpty { d["todos"] = todos.map(\.dict) }
         return d
     }
     init() {}
@@ -89,6 +92,8 @@ struct NoteStyle: Codable, Equatable {
         files = f.isEmpty ? nil : f
         let r = (d?["rich"] as? [Any])?.compactMap { RichRun($0) } ?? []
         rich = r.isEmpty ? nil : r
+        let t = (d?["todos"] as? [Any])?.compactMap { TodoLink($0) } ?? []
+        todos = t.isEmpty ? nil : t
     }
 }
 
@@ -518,7 +523,12 @@ final class NotesStore {
         if let body { n.body = String(body.prefix(20000)) }
         if let color { n.color = color }
         if let showWeb { n.showWeb = showWeb }
-        if let style { n.style = style }
+        if let style {
+            // The links count lines of the text, so they change only with it.
+            let links = n.style?.todos
+            n.style = style
+            if body == nil { n.style?.todos = links }
+        }
         var f = n.frames[device] ?? NoteFrame(frame ?? nextFrame())
         if let frame { f = NoteFrame(frame, hidden: f.hidden, behind: f.behind) }
         if let hidden { f.hidden = hidden }
@@ -608,6 +618,16 @@ final class NotesStore {
                 Log.write("note: save refused (\(r["reason"] as? String ?? "?"))")
                 return
             }
+            // The links as they were saved: ticks passed on, gone ones left out.
+            @MainActor func linked() {
+                guard let sent = n.style?.todos, let style = (r["row"] as? [String: Any])?["style"] as? [String: Any] else { return }
+                let kept = NoteStyle(style).todos ?? []
+                self.windows[id]?.linksSaved(sent, kept)
+                let now = self.windows[id].map { $0.links } ?? kept
+                self.notes[id]?.style?.todos = now.isEmpty ? nil : now
+                self.storeLocal()
+            }
+            defer { linked() }
             // Typed again while it was saving: that newer text saves next.
             if var cur = self.notes[id], cur.body == n.body, cur.color == n.color, cur.showWeb == n.showWeb, cur.style == n.style {
                 cur.dirty = false
@@ -662,6 +682,9 @@ final class NotesStore {
     private func apply(_ row: [String: Any]) {
         guard let id = row["id"] as? String else { return }
         if let cur = notes[id], cur.dirty { return }
+        // An older copy arriving late (both times as the server writes them).
+        if let was = notes[id]?.updatedAt, let now = row["updated_at"] as? String,
+           was.hasSuffix("+00:00"), now.hasSuffix("+00:00"), now < was { return }
         var frames: [String: NoteFrame] = [:]
         if let fr = row["frames"] as? [String: Any] {
             for (k, v) in fr {
@@ -698,6 +721,7 @@ final class NotesStore {
         if d == nil { st.look = "paper" }
         st.min = nil
         st.rich = nil
+        st.todos = nil
         return (d?["color"] as? String ?? NoteColor.all[0].hex, st)
     }
     func makeDefault(_ id: String) {
@@ -705,6 +729,7 @@ final class NotesStore {
         var st = n.style ?? NoteStyle()
         st.min = nil
         st.rich = nil
+        st.todos = nil
         Prefs.d.set(["color": NoteColor.paper(n.color), "style": st.dict], forKey: "noteDefaultLook")
     }
 
@@ -729,6 +754,39 @@ final class NotesStore {
 
     /// Testing: brings every note behind the icons forward as a double-click on it would.
     func peekAll() { for (id, w) in windows where behind(id) { w.peek() } }
+
+    /// Testing (-snapshotQuick): the stand-in account's linked note, edited,
+    /// ticked both ways, drawn; desk-links.json has each step. Its window is
+    /// never put on the screen.
+    func testLinks(calendar: CalendarController, to base: URL) {
+        guard let id = notes.values.first(where: { $0.style?.todos != nil })?.id else { Log.write("snapshot: no linked note"); return }
+        let w = window(for: id)
+        var out: [[String: Any]] = []
+        func step(_ name: String, _ then: @escaping () -> Void) {
+            calendar.call("return { db: db.todos.map(t=> [t.id, t.done]), note: db.sticky_notes.find(n=> n.id === id) }", ["id": id]) { v in
+                out.append(["step": name, "window": w.testText, "links": w.links.map(\.dict), "saved": (self.notes[id]?.style?.todos ?? []).map(\.dict), "page": v ?? NSNull()])
+                if let d = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: base.appendingPathComponent("desk-links.json")) }
+                then()
+            }
+        }
+        func after(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
+        step("start") {
+            w.testLine("Pack bags") { _ in "" }    // a line above goes
+            w.testEdit("Print", "Milk\n[ ] Print")  // a new one before
+            w.testEdit("slides", "slides twice")   // the line reworded
+            w.testLine("Pay rent") { "[x]" + $0.dropFirst(3) }  // ticked on the note
+            after(2.5) { step("edited and ticked on the note") {
+                w.testDraw(to: base.appendingPathComponent("desk-linked-note.png"))
+                calendar.call("await toggleTodoDone('t1'); return true") { _ in
+                    after(3) { step("to-do ticked elsewhere") {
+                        w.testDraw(to: base.appendingPathComponent("desk-linked-note-2.png"))
+                        w.testUndoLine("Pay rent")
+                        after(2.5) { step("a line deleted, then undone") { step("done") {} } }
+                    } }
+                }
+            } }
+        }
+    }
 
     /// Testing: every note window, for the snapshot.
     var allWindows: [NoteWindow] { Array(windows.values) }
@@ -808,6 +866,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     private var showWeb: Bool
     private var colorHex: String
     private var style: NoteStyle
+    /// Where the linked lines are in the text (NoteLinks.swift).
+    private var tracker: NoteLinks
     private(set) var behindIcons = false
     /// A note behind the icons brought to the front for a while (a
     /// double-click on it, or its name in Desk's menu): it goes back when
@@ -840,6 +900,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         showWeb = note.showWeb
         colorHex = note.color
         style = note.style ?? NoteStyle()
+        tracker = NoteLinks(text: note.body)
         fullHeight = max(frame.height, Self.minFull.height)
         pad = style.handmade ? Self.handmadePad : 0
         // Borderless, but .closable keeps performClose (and windowShouldClose)
@@ -1270,12 +1331,13 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         // text, and the formatting that goes with it.
         let typing = isKeyWindow && firstResponder === text
         var next = n.style ?? NoteStyle()
-        if typing { next.rich = style.rich }
+        if typing { next.rich = style.rich; next.todos = linksTyping(next.todos) }
         if text.string != n.body && !typing {
             applying = true
             for k in NSAttributedString.Key.deskKeys { text.typingAttributes[k] = nil }
             text.string = n.body
             applying = false
+            tracker = NoteLinks(text: n.body)
             text.applyRich(next.rich ?? [])
             text.styleChecks()
         }
@@ -1303,7 +1365,79 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         DispatchQueue.main.async { [weak self] in self?.text.styleChecks() }
         guard !applying else { return }
         titleLabel.stringValue = Self.firstLine(text.string)
-        store?.edited(id, body: text.string, style: takeRich() ? style : nil)
+        let rich = takeRich(), links = followLinks()
+        store?.edited(id, body: text.string, style: rich || links || style.todos != nil ? style : nil)
+    }
+
+    // Testing (testLinks): the text edited as typing does.
+    var testText: String { text.string }
+    func testEdit(_ old: String, _ new: String) {
+        let r = (text.string as NSString).range(of: old)
+        guard r.location != NSNotFound, text.shouldChangeText(in: r, replacementString: new) else { return }
+        text.textStorage?.replaceCharacters(in: r, with: new)
+        text.didChangeText()
+    }
+    func testLine(_ words: String, _ change: (String) -> String) {
+        let ns = text.string as NSString, line = ns.substring(with: ns.lineRange(for: ns.range(of: words)))
+        testEdit(line, change(line))
+    }
+    func testUndoLine(_ words: String) {
+        let ns = text.string as NSString, l = ns.lineRange(for: ns.range(of: words)), line = ns.substring(with: l)
+        testEdit(line, "")
+        let gone = links.count
+        text.shouldChangeText(in: NSRange(location: l.location, length: 0), replacementString: line)
+        text.textStorage?.replaceCharacters(in: NSRange(location: l.location, length: 0), with: line)
+        text.didChangeText()
+        Log.write("snapshot: links with the line gone \(gone), back \(links.count)")
+    }
+    func testDraw(to url: URL) {
+        guard let v = contentView else { return }
+        v.layoutSubtreeIfNeeded()
+        guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    // MARK: lines linked to to-dos
+
+    var links: [TodoLink] { style.todos ?? [] }
+    /// The links stay on their lines as the text changes; true when they moved.
+    private func followLinks() -> Bool {
+        let next = tracker.follow(text.string, links)
+        guard next != links else { return false }
+        style.todos = next.isEmpty ? nil : next
+        return true
+    }
+    /// A save's answer: each link's tick as it was passed on, and without the
+    /// ones whose to-do is gone. A line ticked again since then stays.
+    func linksSaved(_ sent: [TodoLink], _ kept: [TodoLink]) {
+        let next = links.compactMap { l -> TodoLink? in
+            var l = l
+            if let k = kept.first(where: { $0.t == l.t }) { l.d = k.d } else if sent.contains(where: { $0.t == l.t }) { return nil }
+            return l
+        }
+        style.todos = next.isEmpty ? nil : next
+    }
+    /// A change from elsewhere under someone typing: their text stays, only
+    /// the boxes of lines ticked elsewhere follow.
+    private func linksTyping(_ remote: [TodoLink]?) -> [TodoLink]? {
+        let next = links.map { l -> TodoLink in
+            var l = l
+            guard let r = remote?.first(where: { $0.t == l.t }), r.d != l.d else { return l }
+            if l.n < tracker.lines.count, NoteLinks.tick(tracker.lines[l.n]) == l.d { setTick(line: l.n, r.d == 1) }
+            l.d = r.d
+            return l
+        }
+        return next.isEmpty ? nil : next
+    }
+    private func setTick(line: Int, _ on: Bool) {
+        let at = tracker.lines.prefix(line).reduce(0) { $0 + ($1 as NSString).length + 1 } + 1
+        guard let st = text.textStorage, at < st.length else { return }
+        applying = true
+        st.replaceCharacters(in: NSRange(location: at, length: 1), with: on ? "x" : " ")
+        text.styleChecks()
+        applying = false
+        _ = tracker.follow(text.string, links)
     }
 
     /// The text's formatting into style.rich; true when it changed.
@@ -3520,6 +3654,8 @@ enum Toast {
         p.backgroundColor = .clear
         p.hasShadow = true
         p.level = .floating
+        // Over a full-screen app too (quick add can come from one).
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         p.contentView = fx
         let size = fx.fittingSize
         let vf = NSScreen.main?.visibleFrame ?? .zero

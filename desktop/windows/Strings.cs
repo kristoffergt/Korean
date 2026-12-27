@@ -209,6 +209,11 @@ internal static class Strings
             ["Date size"] = "날짜 크기",
             ["Place on screen"] = "화면에서 배치하기",
             ["Dates line up with the desktop's icon grid."] = "날짜는 바탕화면의 아이콘 격자에 맞춰져요.",
+            ["Quick add"] = "빠른 추가",
+            ["Quick add shortcut"] = "빠른 추가 단축키",
+            ["Add a to-do or event from any app."] = "어떤 앱에서든 할 일이나 일정을 추가해요.",
+            ["To-do or event"] = "할 일 또는 일정",
+            ["Added \"{0}\""] = "\"{0}\" 추가함",
         },
         ["ja"] = new()
         {
@@ -379,6 +384,11 @@ internal static class Strings
             ["Date size"] = "日付の大きさ",
             ["Place on screen"] = "画面上で配置",
             ["Dates line up with the desktop's icon grid."] = "日付はデスクトップのアイコンの格子にそろいます。",
+            ["Quick add"] = "クイック追加",
+            ["Quick add shortcut"] = "クイック追加のショートカット",
+            ["Add a to-do or event from any app."] = "どのアプリからでも ToDo や予定を追加できます。",
+            ["To-do or event"] = "ToDo または予定",
+            ["Added \"{0}\""] = "「{0}」を追加しました",
         },
         ["vi"] = new()
         {
@@ -549,6 +559,11 @@ internal static class Strings
             ["Date size"] = "Cỡ ô ngày",
             ["Place on screen"] = "Đặt trên màn hình",
             ["Dates line up with the desktop's icon grid."] = "Các ngày khớp với lưới biểu tượng của màn hình nền.",
+            ["Quick add"] = "Thêm nhanh",
+            ["Quick add shortcut"] = "Phím tắt thêm nhanh",
+            ["Add a to-do or event from any app."] = "Thêm việc cần làm hoặc sự kiện từ bất kỳ ứng dụng nào.",
+            ["To-do or event"] = "Việc cần làm hoặc sự kiện",
+            ["Added \"{0}\""] = "Đã thêm \"{0}\"",
         },
         ["zh-Hans"] = new()
         {
@@ -719,6 +734,11 @@ internal static class Strings
             ["Date size"] = "日期大小",
             ["Place on screen"] = "在屏幕上摆放",
             ["Dates line up with the desktop's icon grid."] = "日期与桌面的图标网格对齐。",
+            ["Quick add"] = "快速添加",
+            ["Quick add shortcut"] = "快速添加快捷键",
+            ["Add a to-do or event from any app."] = "在任何应用中添加待办或活动。",
+            ["To-do or event"] = "待办或活动",
+            ["Added \"{0}\""] = "已添加“{0}”",
         },
         ["zh-Hant"] = new()
         {
@@ -889,6 +909,11 @@ internal static class Strings
             ["Date size"] = "日期大小",
             ["Place on screen"] = "在螢幕上擺放",
             ["Dates line up with the desktop's icon grid."] = "日期與桌面的圖示格線對齊。",
+            ["Quick add"] = "快速新增",
+            ["Quick add shortcut"] = "快速新增快速鍵",
+            ["Add a to-do or event from any app."] = "在任何 App 中新增待辦或活動。",
+            ["To-do or event"] = "待辦或活動",
+            ["Added \"{0}\""] = "已新增「{0}」",
         },
         ["fr"] = new()
         {
@@ -1059,6 +1084,11 @@ internal static class Strings
             ["Date size"] = "Taille d'une date",
             ["Place on screen"] = "Placer à l'écran",
             ["Dates line up with the desktop's icon grid."] = "Les dates s'alignent sur la grille d'icônes du bureau.",
+            ["Quick add"] = "Ajout rapide",
+            ["Quick add shortcut"] = "Raccourci pour l'ajout rapide",
+            ["Add a to-do or event from any app."] = "Ajoutez une tâche ou un événement depuis n'importe quelle app.",
+            ["To-do or event"] = "Tâche ou événement",
+            ["Added \"{0}\""] = "«\u00A0{0}\u00A0» ajouté",
         },
         ["de"] = new()
         {
@@ -1229,6 +1259,11 @@ internal static class Strings
             ["Date size"] = "Größe eines Tages",
             ["Place on screen"] = "Auf dem Bildschirm platzieren",
             ["Dates line up with the desktop's icon grid."] = "Die Tage richten sich am Symbolraster des Desktops aus.",
+            ["Quick add"] = "Schnell hinzufügen",
+            ["Quick add shortcut"] = "Kurzbefehl zum schnellen Hinzufügen",
+            ["Add a to-do or event from any app."] = "Füge aus jeder App eine Aufgabe oder einen Termin hinzu.",
+            ["To-do or event"] = "Aufgabe oder Termin",
+            ["Added \"{0}\""] = "„{0}“ hinzugefügt",
         },
         ["es"] = new()
         {
@@ -1399,6 +1434,11 @@ internal static class Strings
             ["Date size"] = "Tamaño de un día",
             ["Place on screen"] = "Colocar en la pantalla",
             ["Dates line up with the desktop's icon grid."] = "Las fechas se alinean con la cuadrícula de iconos del escritorio.",
+            ["Quick add"] = "Añadir rápido",
+            ["Quick add shortcut"] = "Atajo para añadir rápido",
+            ["Add a to-do or event from any app."] = "Añade una tarea o un evento desde cualquier app.",
+            ["To-do or event"] = "Tarea o evento",
+            ["Added \"{0}\""] = "«{0}» añadido",
         },
         ["id"] = new()
         {
@@ -1569,6 +1609,11 @@ internal static class Strings
             ["Date size"] = "Ukuran tanggal",
             ["Place on screen"] = "Atur di layar",
             ["Dates line up with the desktop's icon grid."] = "Tanggal mengikuti kisi ikon desktop.",
+            ["Quick add"] = "Tambah cepat",
+            ["Quick add shortcut"] = "Pintasan untuk tambah cepat",
+            ["Add a to-do or event from any app."] = "Tambahkan tugas atau acara dari aplikasi apa pun.",
+            ["To-do or event"] = "Tugas atau acara",
+            ["Added \"{0}\""] = "\"{0}\" ditambahkan",
         },
         ["ms"] = new()
         {
@@ -1739,6 +1784,11 @@ internal static class Strings
             ["Date size"] = "Saiz tarikh",
             ["Place on screen"] = "Letak pada skrin",
             ["Dates line up with the desktop's icon grid."] = "Tarikh sejajar dengan grid ikon desktop.",
+            ["Quick add"] = "Tambah pantas",
+            ["Quick add shortcut"] = "Pintasan untuk tambah pantas",
+            ["Add a to-do or event from any app."] = "Tambah tugasan atau acara dari mana-mana aplikasi.",
+            ["To-do or event"] = "Tugasan atau acara",
+            ["Added \"{0}\""] = "\"{0}\" ditambah",
         },
     };
 

@@ -67,6 +67,8 @@ internal sealed class NoteStyle
     /// UTF-16 offsets into the body). Windows draws the note in its own font
     /// and keeps these as they are, moved along when the text changes here.
     public JsonArray? rich { get; set; }
+    /// Checklist lines linked to to-dos (NoteLinks.cs); null = none.
+    public List<TodoLink>? todos { get; set; }
 
     public bool Handmade => look == "paper";
     public static readonly string[] HolderKinds = { "tape", "stripes", "dots", "check", "plain", "masking", "corners", "pin", "none" };
@@ -90,11 +92,12 @@ internal sealed class NoteStyle
     public bool Folded => min == true;
 
     public NoteStyle Copy() => new() { paper = paper, font = font, size = size, see = see, clear = clear, min = min, look = look, holder = holder, tape = tape,
-        sticker = sticker, files = files?.Select(f => new NoteFile { n = f.n, p = f.p, b = f.b, d = f.d }).ToList(), rich = rich?.DeepClone() as JsonArray };
+        sticker = sticker, files = files?.Select(f => new NoteFile { n = f.n, p = f.p, b = f.b, d = f.d }).ToList(), rich = rich?.DeepClone() as JsonArray,
+        todos = todos?.Select(l => l.With(l.n, l.d)).ToList() };
     static string FilesKey(List<NoteFile>? l) => l == null ? "" : string.Join("|", l.Select(f => f.n + "\u0001" + f.p + "\u0001" + f.d));
     public bool Same(NoteStyle? o) => o != null && o.paper == paper && o.font == font && o.size == size && o.see == see && o.clear == clear && o.min == min
         && o.look == look && o.holder == holder && o.tape == tape && o.sticker == sticker && FilesKey(o.files) == FilesKey(files)
-        && (o.rich?.ToJsonString() ?? "") == (rich?.ToJsonString() ?? "");
+        && (o.rich?.ToJsonString() ?? "") == (rich?.ToJsonString() ?? "") && TodoLink.Key(o.todos) == TodoLink.Key(todos);
 
     public JsonObject Json()
     {
@@ -111,6 +114,7 @@ internal sealed class NoteStyle
         if (sticker != null) d["sticker"] = sticker;
         if (files is { Count: > 0 }) d["files"] = new JsonArray(files.Select(f => (JsonNode)f.Json()).ToArray());
         if (rich is { Count: > 0 }) d["rich"] = rich.DeepClone();
+        if (todos is { Count: > 0 }) d["todos"] = new JsonArray(todos.Select(l => (JsonNode)l.Json()).ToArray());
         return d;
     }
 
@@ -124,7 +128,8 @@ internal sealed class NoteStyle
         var tape = S(d?["tape"]);
         return new NoteStyle { paper = S(d?["paper"]), font = S(d?["font"]), size = S(d?["size"]), see = B(d?["see"]), clear = D(d?["clear"]), min = B(d?["min"]),
             look = S(d?["look"]), holder = S(d?["holder"]), tape = tape != null && NoteColor.IsHex(tape) ? NoteColor.Paper(tape) : null, sticker = S(d?["sticker"]),
-            files = files is { Count: > 0 } ? files : null, rich = d?["rich"] is JsonArray ra && ra.Count > 0 ? (JsonArray)ra.DeepClone() : null };
+            files = files is { Count: > 0 } ? files : null, rich = d?["rich"] is JsonArray ra && ra.Count > 0 ? (JsonArray)ra.DeepClone() : null,
+            todos = TodoLink.List(d?["todos"]) };
     }
 }
 
@@ -334,7 +339,13 @@ internal sealed class NotesStore
         if (body != null) n.body = body.Length > 20000 ? body[..20000] : body;
         if (color != null) n.color = color;
         if (showWeb != null) n.showWeb = showWeb.Value;
-        if (style != null) n.style = style.Copy();
+        if (style != null)
+        {
+            // The links count lines of the text, so they change only with it.
+            var links = n.style?.todos;
+            n.style = style.Copy();
+            if (body == null) n.style.todos = links;
+        }
         var f = n.frames.GetValueOrDefault(Device) ?? NoteFrame.From(frame ?? NextFrame());
         if (frame != null) f = NoteFrame.From(frame.Value, f.hidden);
         if (hidden != null) f.hidden = hidden;
@@ -446,6 +457,7 @@ internal sealed class NotesStore
             if (d == null) st.look = "paper";
             st.min = null;
             st.rich = null;
+            st.todos = null;
             var c = d?["color"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : NoteColor.All[0].Hex;
             return (c, st);
         }
@@ -457,6 +469,7 @@ internal sealed class NotesStore
         var st = (n.style ?? new NoteStyle()).Copy();
         st.min = null;
         st.rich = null;
+        st.todos = null;
         Prefs.NoteDefaultLook = new JsonObject { ["color"] = NoteColor.Paper(n.color), ["style"] = st.Json() };
     }
 
@@ -503,6 +516,14 @@ internal sealed class NotesStore
         {
             cur.dirty = false;
             if (r!["row"]?["updated_at"] is JsonValue u && u.TryGetValue<string>(out var at)) cur.updatedAt = at;
+            StoreLocal();
+        }
+        // The links as they were saved: ticks passed on, gone ones left out.
+        if (style.todos != null && r!["row"]?["style"] is JsonObject saved && notes.TryGetValue(id, out var now) && now.style != null)
+        {
+            var kept = NoteStyle.From(saved).todos ?? new List<TodoLink>();
+            now.style.todos = windows.TryGetValue(id, out var w) && !w.IsDisposed ? w.LinksSaved(style.todos, kept)
+                : kept.Count > 0 ? kept : null;
             StoreLocal();
         }
     }
@@ -555,6 +576,9 @@ internal sealed class NotesStore
     {
         if (row["id"]?.GetValue<string>() is not string id) return;
         if (notes.TryGetValue(id, out var cur) && cur.dirty) return;
+        // An older copy arriving late (both times as the server writes them).
+        if (cur?.updatedAt is string was && row["updated_at"] is JsonValue nv && nv.TryGetValue<string>(out var late)
+            && was.EndsWith("+00:00", StringComparison.Ordinal) && late.EndsWith("+00:00", StringComparison.Ordinal) && string.CompareOrdinal(late, was) < 0) return;
         var frames = new Dictionary<string, NoteFrame>();
         if (row["frames"] is JsonObject fr)
             foreach (var (k, v) in fr)
@@ -635,6 +659,8 @@ internal sealed class NoteForm : Form
     bool applying;
     /// The text as last seen (\n line ends), to move style.rich along with a change.
     string lastBody = "";
+    /// Where the linked lines are in the text (NoteLinks.cs).
+    NoteLinks tracker;
     bool controlsOn = true;
     int fullHeight;
     const int Grip = 6;
@@ -649,6 +675,7 @@ internal sealed class NoteForm : Form
         colorHex = note.color;
         style = (note.style ?? new NoteStyle()).Copy();
         lastBody = note.body.Replace("\r\n", "\n");
+        tracker = new NoteLinks(lastBody);
         Text = L("Sticky note");
         Icon = DeskApp.AppIcon;
         FormBorderStyle = FormBorderStyle.None;
@@ -675,7 +702,10 @@ internal sealed class NoteForm : Form
             var richChanged = (moved?.ToJsonString() ?? "") != (style.rich?.ToJsonString() ?? "");
             lastBody = now;
             if (richChanged) style.rich = moved;
-            store?.Edited(id, body: now, style: richChanged ? style : null);
+            var links = tracker.Follow(now, style.todos ?? new List<TodoLink>());
+            var linked = links.Count > 0 || style.todos != null;
+            style.todos = links.Count > 0 ? links : null;
+            store?.Edited(id, body: now, style: richChanged || linked ? style : null);
         };
         text.GotFocus += (_, _) => SyncControls();
         text.LostFocus += (_, _) => SyncControls();
@@ -942,7 +972,12 @@ internal sealed class NoteForm : Form
         }
         var next = (n.style ?? new NoteStyle()).Copy();
         // A note being typed in keeps the formatting that goes with its text.
-        if (ContainsFocus && text.Focused) next.rich = style.rich?.DeepClone() as JsonArray;
+        if (ContainsFocus && text.Focused)
+        {
+            next.rich = style.rich?.DeepClone() as JsonArray;
+            next.todos = LinksTyping(next.todos);
+        }
+        else tracker = new NoteLinks(n.body.Replace("\r\n", "\n"));
         if (!next.Same(style))
         {
             var wasFolded = style.Folded;
@@ -951,6 +986,51 @@ internal sealed class NoteForm : Form
             ApplyStyle();
             if (next.Folded != wasFolded) { ApplyFold(); Height = next.Folded ? FoldedH : fullHeight; }
         }
+    }
+
+    // Lines linked to to-dos
+
+    /// A save's answer: each link's tick as it was passed on, and without the
+    /// ones whose to-do is gone. A line ticked again since then stays.
+    public List<TodoLink>? LinksSaved(List<TodoLink> sent, List<TodoLink> kept)
+    {
+        var next = new List<TodoLink>();
+        foreach (var l in style.todos ?? new List<TodoLink>())
+        {
+            if (kept.Find(k => k.t == l.t) is { } k2) next.Add(l.With(l.n, k2.d));
+            else if (!sent.Exists(s => s.t == l.t)) next.Add(l);
+        }
+        style.todos = next.Count > 0 ? next : null;
+        return style.Copy().todos;
+    }
+
+    /// A change from elsewhere under someone typing: their text stays, only
+    /// the boxes of lines ticked elsewhere follow.
+    List<TodoLink>? LinksTyping(List<TodoLink>? remote)
+    {
+        var next = new List<TodoLink>();
+        foreach (var l in style.todos ?? new List<TodoLink>())
+        {
+            var r = remote?.Find(x => x.t == l.t);
+            if (r == null || r.d == l.d) { next.Add(l); continue; }
+            if (l.n < tracker.Lines.Length && NoteLinks.Tick(tracker.Lines[l.n]) == l.d) SetTick(l.n, r.d == 1);
+            next.Add(l.With(l.n, r.d));
+        }
+        return next.Count > 0 ? next : null;
+    }
+
+    void SetTick(int line, bool on)
+    {
+        // The box holds \r\n line ends, the tracker's lines have none.
+        var at = tracker.Lines.Take(line).Sum(x => x.Length + 2) + 1;
+        if (at >= text.TextLength) return;
+        int start = text.SelectionStart, len = text.SelectionLength;
+        applying = true;
+        text.Select(at, 1);
+        text.SelectedText = on ? "x" : " ";
+        text.Select(start, len);
+        applying = false;
+        tracker.Follow(text.Text.Replace("\r\n", "\n"), style.todos ?? new List<TodoLink>());
     }
 
     static readonly Dictionary<string, string> HolderWords = new()

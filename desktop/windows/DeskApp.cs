@@ -113,7 +113,7 @@ internal sealed class DeskApp : ApplicationContext
             if (on) clicks.Stop(); else if (Prefs.CalendarShown) clicks.Start();
         };
         SetupForm.OnRecording = rec => { if (rec) hotKeys?.PauseAll(); else hotKeys?.ResumeAll(); };
-        SetupForm.IsFree = c => hotKeys?.IsFree(c, ShowDesktopKeyId) ?? true;
+        SetupForm.IsFree = (c, quick) => hotKeys?.IsFree(c, quick ? QuickAddKeyId : ShowDesktopKeyId) ?? true;
         calendar.SpotsArrived += spots.Update;
         calendar.Loading += spots.Clear;
         calendar.Moved += spots.Place;
@@ -127,6 +127,8 @@ internal sealed class DeskApp : ApplicationContext
             BuildMenu();
             SetupForm.SelfTest();
             NotesStore.SelfTest();
+            NoteLinks.SelfTest();
+            QuickAddForm.SelfTest(calendar);
             EntryForm.SelfTest(calendar);
             EntryWebForm.SelfTest();
             Toast.SelfTest();
@@ -135,7 +137,7 @@ internal sealed class DeskApp : ApplicationContext
             Updater.SelfTest();
             WidgetStore.SelfTest(calendar);
             SpotStore.SelfTest(calendar);
-            foreach (var n in new[] { "eye", "eyeOff", "calendar", "note", "noteAdd", "front", "widgets", "doc", "user", "globe", "gear", "power", "update", "desktop" })
+            foreach (var n in new[] { "eye", "eyeOff", "calendar", "note", "noteAdd", "plus", "front", "widgets", "doc", "user", "globe", "gear", "power", "update", "desktop" })
                 MenuLook.Icon(n)?.Dispose();
             site.MakeOnly();
             using var pop = new Popup();
@@ -163,6 +165,7 @@ internal sealed class DeskApp : ApplicationContext
         hotKeys.Register(2, 'N', ToggleNotes);
         hotKeys.Register(3, 'D', ToggleAll);
         RegisterShowDesktopKey();
+        RegisterQuickAddKey();
         Log.Write($"launch: Desk {Updater.Current}, site {Prefs.BaseUrl.Host}, everything {(Prefs.AllHidden ? "hidden" : "shown")}, calendar {(Prefs.CalendarOn ? "on" : "off")}, sticky notes {(Prefs.NotesOn ? "on" : "off")} ({notes.Count} on this PC), snap files {(Prefs.FilesOn ? "on" : "off")}, open at login {(LoginItem.IsOn ? "on" : "off")}, Windows {Environment.OSVersion.Version}");
         // Desk has no window, so a start showed nothing: a bubble says it runs.
         var t = new System.Windows.Forms.Timer { Interval = 800 };
@@ -215,6 +218,7 @@ internal sealed class DeskApp : ApplicationContext
         Item(Prefs.AllHidden ? L("Show everything") : L("Hide everything"), ToggleAll, Prefs.AllHidden ? "eye" : "eyeOff", keys: "Ctrl+Alt+D");
         Item(L("Show desktop"), () => ShowDesktop("menu"), "desktop",
             keys: Prefs.ShowDesktopKeyOn && !Prefs.ShowDesktopKeyTaken ? HotKeys.Label(Prefs.ShowDesktopKey) : "");
+        Item(L("Quick add"), QuickAdd, "plus", keys: Prefs.QuickAddKeyOn && !Prefs.QuickAddKeyTaken ? HotKeys.Label(Prefs.QuickAddKey) : "");
         menu.Items.Add(MenuLook.Header(L("On the desktop")));
         Item(L("Show calendar on desktop"), ToggleCalendar, "calendar", Prefs.CalendarOn, "Ctrl+Alt+C", true);
         Item(L("Show sticky notes"), ToggleNotes, "note", Prefs.NotesOn, "Ctrl+Alt+N", true);
@@ -487,9 +491,14 @@ internal sealed class DeskApp : ApplicationContext
             LoginItem.Apply(c.Login, "setup");
         }
         // Registered again even when unchanged: keys another program held may be free now.
+        // The old keys let go first: the two may have changed places.
+        hotKeys?.Unregister(QuickAddKeyId);
         Prefs.ShowDesktopKeyOn = c.DesktopKeyOn;
         Prefs.ShowDesktopKey = c.DesktopKey;
         RegisterShowDesktopKey();
+        Prefs.QuickAddKeyOn = c.QuickKeyOn;
+        Prefs.QuickAddKey = c.QuickKey;
+        RegisterQuickAddKey();
     }
 
     /// The Show desktop shortcut's hot key id (1-3: calendar, notes, hide everything).
@@ -511,6 +520,25 @@ internal sealed class DeskApp : ApplicationContext
         Prefs.ShowDesktopKeyTaken = !ok;
         Log.Write($"show desktop shortcut: {HotKeys.Label(k)} {(ok ? "on" : "taken")}");
     }
+
+    const int QuickAddKeyId = 5;
+
+    void RegisterQuickAddKey()
+    {
+        if (hotKeys == null) return;
+        if (!Prefs.QuickAddKeyOn)
+        {
+            hotKeys.Unregister(QuickAddKeyId);
+            Prefs.QuickAddKeyTaken = false;
+            return;
+        }
+        var k = Prefs.QuickAddKey;
+        var ok = hotKeys.Register(QuickAddKeyId, k, QuickAdd);
+        Prefs.QuickAddKeyTaken = !ok;
+        Log.Write($"quick add shortcut: {HotKeys.Label(k)} {(ok ? "on" : "taken")}");
+    }
+
+    void QuickAdd() => QuickAddForm.Toggle(calendar, OpenSite);
 
     static void ShowDesktop(string why) => DesktopReveal.UserToggle(why);
 
