@@ -35331,7 +35331,226 @@ const PT_DOW_ZH = { '日':0, '天':0, '一':1, '二':2, '三':3, '四':4, '五':
 // Japanese and Chinese words for a part of the day, as am / noon / pm / night.
 const PT_PERIOD_CJK = { '午前':'am', '朝':'am', '今朝':'am', '上午':'am', '早上':'am', '早晨':'am', '凌晨':'am', '深夜':'am', '半夜':'am',
   '昼':'noon', '中午':'noon', '午後':'pm', '下午':'pm', '夕方':'pm', '傍晚':'pm', '夜':'night', '晚上':'night' };
-function parseReminderText(raw, now, lang){
+/* ---------- QUICK ADD FROM DESK ----------
+   Desk's quick add field ("essay draft friday 3pm") reads through
+   parseReminderText with quick on: the same words for days and times, and on
+   top of them what an entry can be and a reminder cannot. No time (a day
+   alone), no day (today), a day of the month, "in 3 days", next week, a
+   weekday cut short, a range of hours (which makes it an event). A number
+   that is not a time stays in the title ("read chapter 3 friday"). Nothing
+   here changes what the chat reads. The helpers get the parser's own state:
+   qp.eat blanks what it reads, so nothing is read twice. */
+const QA_MONTHS = (()=>{
+  const out = {};
+  ['jan january janvier januar januari jänner enero', 'feb february février fevrier februar februari febuari febrero', 'mar march mars märz maret mac marzo',
+   'apr april avril abril', 'may mai mei mayo', 'jun june juin juni junio', 'jul july juillet juli julai julio', 'aug august août aout agustus ogos agosto',
+   'sep sept september septembre septiembre', 'oct october octobre oktober octubre', 'nov november novembre noviembre',
+   'dec december décembre decembre dezember desember disember diciembre'].forEach((l, i)=> l.split(' ').forEach(w=>{ out[w] = i + 1; }));
+  return out;
+})();
+const QA_MONTH_RE = Object.keys(QA_MONTHS).sort((a, b)=> b.length - a.length).join('|');
+const QA_DOW_RE = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday|' + Object.keys(PT_DOW_MORE).join('|');
+const QA_HALF = { '오전':'am', '아침':'am', '새벽':'am', '오후':'pm', '낮':'pm', '저녁':'pm', '밤':'pm' };
+// Words that go with a day or a time and mean nothing without it, taken out
+// right before it, English in every language.
+const QA_BEFORE = {
+  en: 'on|at|by|due|until|till|before|this|next|coming|from|for|the', de: 'am|um|bis|zum|ab|vor|den|dem|nächsten|nächste|kommenden|für',
+  fr: 'le|à|a|pour|avant|dès|d[\'\\u2019]ici|ce|cette|jusqu[\'\\u2019]à|jusqu[\'\\u2019]au|au', es: 'el|la|las|a|para|antes|de|del|próximo|proximo|este|en|hasta',
+  id: 'pada|sebelum|sampai|hingga|untuk|hari|tanggal|tgl', ms: 'pada|sebelum|sampai|hingga|untuk|hari|tarikh', vi: 'vào|lúc|trước|đến|tới|hạn|này|cho' };
+// Days the reminders do not read, and the hours other languages write with
+// words the day step would take ("a las 9 de la mañana").
+function qaBeforeDay(qp){
+  const { eat, today0, dayPlus, lang } = qp;
+  const pm = (h, p)=> p === 'pm' ? (h < 12 ? h + 12 : h) : p === 'am' ? (h === 12 ? 0 : h) : h;
+  const setTime = (h, mi, p)=>{
+    if(h > 24 || mi > 59) return false;
+    qp.time = { h: pm(h, p) % 24, m: mi, ambiguous: !p && h >= 1 && h <= 12 };
+  };
+  const partOf = (w)=> !w ? null : /^(?:ma[ñt]|morg|früh|vorm|pagi)/i.test(w) ? 'am' : 'pm';
+  // Spanish, German, Indonesian and Malay, French hours with their part of the day.
+  eat(/(?:^|\s)a\s+las?\s+(\d{1,2})(?:[:.](\d{2})|\s+y\s+(media|cuarto))?(?:\s*h(?:oras)?(?=\s|$|[,.]))?(?:\s*(am|pm)(?=\s|$|[,.])|\s+(?:de|por)\s+la\s+(mañana|tarde|noche))?(?!\d)/i, m=>
+       setTime(+m[1], m[2] ? +m[2] : m[3] ? (/media/i.test(m[3]) ? 30 : 15) : 0, m[4] ? m[4].toLowerCase() : partOf(m[5])))
+  || eat(/(?:^|\s)(?:um\s+|gegen\s+|ab\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*uhr(?:\s*(\d{2})(?!\d))?(?:\s+(morgens|früh|vormittags|nachmittags|abends|nachts))?(?=\s|$|[,.])(?!\s*(?:-|bis)\s*\d)/i, m=>{
+       if(/\d\s*(?:-|bis)\s*$/i.test(qp.work().slice(0, m.index + 1))) return false;
+       if(setTime(+m[1], +(m[2] || m[3] || 0), partOf(m[4])) === false) return false;
+       if(!m[4] && +m[1] > 6) qp.time.ambiguous = false;
+     })
+  || eat(/(?:^|\s)(?:jam|pukul|pkl\.?)\s+(\d{1,2})(?:[:.](\d{2}))?(?:\s+(pagi|siang|sore|petang|malam))?(?=\s|$|,|\.(?!\d))(?!\s*(?:-|sampai|hingga)\s*\d)/i, m=>{
+       const w = (m[3] || '').toLowerCase(), h = +m[1];
+       return setTime(h, m[2] ? +m[2] : 0, w === 'siang' && (h === 11 || h === 12) ? (h === 11 ? 'am' : 'pm') : w === 'malam' && h === 12 ? 'am' : partOf(w));
+     })
+  || eat(/(?:^|\s)(?:à\s+)?(\d{1,2})\s*h(?:eures?)?(?:\s*(\d{2}))?\s+(du\s+matin|du\s+soir|de\s+l['\u2019]après-midi)(?=\s|$|[,.])/i, m=>
+       setTime(+m[1], m[2] ? +m[2] : 0, partOf(m[3].replace(/^du\s+/i, ''))));
+  // "Freitag morgen", "viernes por la mañana": the morning, not tomorrow.
+  if(lang === 'de') eat(new RegExp('((?:^|\\s)(?:' + QA_DOW_RE + '))\\s+(?:morgen|früh)(?=\\s|$|[,.])', 'i'), m=>{ qp.period = 'am'; return m[1].length; });
+  eat(/(?:^|\s)(?:por|en|de)\s+la\s+(mañana|tarde|noche)(?=\s|$|[,.])/i, m=>{ const w = m[1].toLowerCase(); qp.period = w === 'tarde' ? 'pm' : w === 'noche' ? 'night' : 'am'; });
+
+  const NUM = { a:1, an:1, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, ten:10, un:1, une:1, una:1, einem:1, einer:1 };
+  const away = (n, unit)=>{
+    n = NUM[String(n).toLowerCase()] || +n;
+    if(!(n > 0 && n < 1000)) return false;
+    const u = unit.toLowerCase();
+    const d = /^(?:d|t|j|일|日|天|ngày|hari)/.test(u) ? dayPlus(n)
+      : /^(?:w|주|週|周|星|tuần|minggu|sem)/.test(u) ? dayPlus(7 * n)
+      : null;
+    if(d) return qp.setDay(d, 'rel');
+    const last = new Date(today0.getFullYear(), today0.getMonth() + n + 1, 0).getDate();
+    qp.setDay(new Date(today0.getFullYear(), today0.getMonth() + n, Math.min(today0.getDate(), last)), 'rel');
+  };
+  const nextMonday = ()=> qp.setDay(dayPlus(7 - ((today0.getDay() + 6) % 7)), 'rel');
+  const date = (y, mo, d)=>{
+    const dt = new Date(y ? +y : today0.getFullYear(), mo - 1, d);
+    if(!(d >= 1 && d <= 31) || dt.getMonth() !== mo - 1) return false;
+    if(y) qp.yearGiven = true;
+    qp.setDay(dt, 'date');
+  };
+  // A day of the month alone: the next time that day comes.
+  const dom = (d)=>{
+    if(!(d >= 1 && d <= 31)) return false;
+    for(let k = 0; k < 4; k++){
+      const dt = new Date(today0.getFullYear(), today0.getMonth() + k, d);
+      if(dt.getDate() === d && dt >= today0) return qp.setDay(dt, 'rel');
+    }
+    return false;
+  };
+  const month = (w)=> QA_MONTHS[w.toLowerCase()];
+  eat(/(?:^|\s)in\s+(\d+|an?|one|two|three|four|five|six|seven|ten)\s+(days?|weeks?|months?)(?=\s|$|[,.!?])/i, m=> away(m[1], m[2]))
+  || eat(/(\d+)\s*(일|주일|주|개월|달)\s*(?:후|뒤)에?/, m=> away(m[1], m[2]))
+  || eat(/(\d+)\s*(日|週間|[かヶカケ]月)後/, m=> away(m[1], m[2]))
+  || eat(/(\d+)\s*(?:个|個)?\s*(天|周|週|星期|月)\s*(?:以|之)?[后後]/, m=> away(m[1], m[2]))
+  || eat(/(?:^|\s)(\d+)\s+(ngày|tuần|tháng)\s+(?:nữa|sau)(?=\s|$|[,.!?])/i, m=> away(m[1], m[2]))
+  || eat(/(?:^|\s)(?:dans|in|en|dentro\s+de|dalam)\s+(\d+|une?|una?|einem|einer)\s+(jours?|semaines?|mois|tagen?|wochen?|monate?n?|días?|dias?|semanas?|mes(?:es)?|hari|minggu|bulan)(?:\s+lagi)?(?=\s|$|[,.!?])/i, m=> away(m[1], m[2]))
+  || eat(/(?:^|\s)(\d+)\s+(hari|minggu|bulan)\s+lagi(?=\s|$|[,.!?])/i, m=> away(m[1], m[2]))
+  || eat(/(?:^|\s)next\s+week(?=\s*$|\s*[,.!?])/i, nextMonday)
+  || eat(/다음\s*주에?(?=\s*$)|来週(?=[\sにのまで]*$)|下(?:个|個)?(?:周|週|星期)(?=\s*$)|(?:^|\s)(?:tuần\s+(?:sau|tới)|semaine\s+prochaine|nächste\s+woche|(?:la\s+)?próxima\s+semana|(?:la\s+)?semana\s+que\s+viene|minggu\s+depan)(?=\s*$)/i, nextMonday)
+  || eat(new RegExp('(?:^|\\s)(\\d{1,2})(?:st|nd|rd|th|er|\\.|º)?\\s+(?:of\\s+|de\\s+)?(' + QA_MONTH_RE + ')\\.?(?:,?\\s+(?:de\\s+|del\\s+)?(\\d{4}))?(?=\\s|$|[,.!?])', 'i'), m=> date(m[3], month(m[2]), +m[1]))
+  || eat(new RegExp('(?:^|\\s)(' + QA_MONTH_RE + ')\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?(?=\\s|$|[,.!?])', 'i'), m=> date(m[3], month(m[1]), +m[2]))
+  || eat(/(?:^|\s)(\d{1,2})\.(\d{1,2})\.(?=\s|$|,)/, m=> date(null, +m[2], +m[1]))
+  || eat(/(?:^|\s)(?:on|by|due|until|till|before)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)(?=\s|$|[,.!?])/i, m=> dom(+m[1]))
+  || eat(/(?:^|\s)the\s+(\d{1,2})(?:st|nd|rd|th)(?=\s*$)/i, m=> dom(+m[1]))
+  || eat(/(?:^|\s)(\d{1,2})일(?:에|까지)?(?=\s|$)(?!\s*(?:후|뒤|간|동안))/, m=> /[월月]\s*$/.test(qp.work().slice(0, m.index + 1)) ? false : dom(+m[1]))
+  || eat(/(?:^|\s)(\d{1,2})[日号號](?![\s]*[間间目后後])/, m=> /[월月]\s*$/.test(qp.work().slice(0, m.index + 1)) ? false : dom(+m[1]))
+  || eat(/(?:^|\s)ngày\s+(\d{1,2})(?!\s*(?:tháng|\/|\d))/i, m=> dom(+m[1]))
+  || eat(/(?:^|\s)(?:tanggal|tgl\.?|tarikh)\s+(\d{1,2})(?=\s|$|[,.!?])/i, m=> dom(+m[1]))
+  || (lang === 'vi' && eat(/(?:^|\s)(?:ngày\s+)?mai(?=\s|$|[,.!?])/, m=> /(?:sáng|trưa|chiều|tối)$/i.test(qp.work().slice(0, m.index)) ? false : qp.setDay(dayPlus(1), 'rel')))
+  || eat(/(다음\s*주|이번\s*주)?\s*([월화수목금토일])욜에?/, m=> qp.setDay(qp.weekdayDate(PT_DOW_KO[m[2]], !!m[1] && /다음/.test(m[1])), 'weekday'));
+}
+// A weekday cut short where it can only be the day ("essay fri", "fri 3pm"),
+// and the weekday said beside a date ("Friday January 8").
+function qaAfterDay(qp){
+  const { eat } = qp;
+  if(!qp.day){
+    eat(/(?:^|\s)(mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\b\.?(?=\s*$|\s*,|\s+(?:at\s+)?\d|\s+(?:at|noon|midnight|morning|afternoon|evening)\b)/i, m=>
+      qp.setDay(qp.weekdayDate(PT_DOW_EN[m[1].slice(0, 3).toLowerCase()], false), 'weekday'));
+  }
+  if(qp.dayKind === 'date') eat(new RegExp('(?:^|\\s)(?:' + QA_DOW_RE + '|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)(?=\\s|$|,)|[일월화수목금토]요일|[(（]?(?:[日月火水木金土]曜日?|(?:星期|周|週)[一二三四五六日天])[)）]?', 'i'), m=> qp.touches(m));
+  // "vendredi prochain", "Jumat depan": the word after the day.
+  if(qp.day) eat(/(?:^|\s)(?:prochaine?|próximo|proximo|que\s+viene|depan|này|tới)(?=\s|$|[,.!?])/i, m=> qp.touches(m));
+}
+// Two hours: "3-5pm", "15:00 to 16:30", "3시부터 5시까지", "14時から16時".
+function qaRange(qp){
+  const half = '(오전|오후|아침|새벽|낮|저녁|밤|午前|午後|上午|下午|早上|晚上|朝|夜)?\\s*';
+  const hour = '(\\d{1,2})(?:[:h.](\\d{2})(?!\\d)|\\s*(시|時|时|点|點|giờ|uhr|h(?![a-z]))\\s*(?:(\\d{1,2})\\s*[분分]|(반|半))?)?(?:\\s*([ap])\\.?m\\.?(?![a-z]))?';
+  const re = new RegExp('(^|[\\s,]|[가-힣ぁ-んァ-ヶ一-龥](?=[오아새낮저밤午上下早晚朝夜]))(?:(from|von|de|dès|des|từ|dari|pukul|jam|at)\\s+(?:las?\\s+)?)?' + half + hour
+    + '\\s*(?:-|\\u2013|\\u2014|~|\\u301c|\\uff5e|to\\s|until\\s|till\\s|bis\\s|à\\s|a\\s+(?:las?\\s+)?|đến\\s|tới\\s|sampai\\s|hingga\\s|부터|에서|から|到|至)\\s*'
+    + half + hour + '(?:\\s*(?:까지|まで|uhr(?![a-z])))?(?!\\d|[:.]\\d|%|\\s*(?:분|分|개|명|장|页|頁|ページ|回|個))', 'i');
+  let end = null;
+  qp.eat(re, m=>{
+    let h1 = +m[4], h2 = +m[11];
+    const m1 = m[5] ? +m[5] : m[7] ? +m[7] : m[8] ? 30 : 0, m2 = m[12] ? +m[12] : m[14] ? +m[14] : m[15] ? 30 : 0;
+    if(h1 > 24 || h2 > 24 || m1 > 59 || m2 > 59) return false;
+    // Something that says these are hours, or the two right after the day at
+    // the end ("friday 3-5"): "pages 3-5" is a title.
+    const sure = m[2] && !/^(?:at|de|des)$/i.test(m[2]) || m[3] || m[10] || m[6] || m[13] || m[9] || m[16] || /\d[:h]\d\d/i.test(m[0]) || /uhr\s*$/i.test(m[0]);
+    if(!sure && !(qp.touches(m) && m.index + m[0].length >= qp.text.length)) return false;
+    const per = (w, ap)=> ap ? ap.toLowerCase() + 'm' : !w ? null : QA_HALF[w] || (PT_PERIOD_CJK[w] === 'am' ? 'am' : 'pm');
+    let p1 = per(m[3], m[9]);
+    const p2 = per(m[10], m[16]);
+    const h24 = (h, p)=> p === 'pm' ? (h < 12 ? h + 12 : h) : p === 'am' ? (h === 12 ? 0 : h) : h;
+    let e = h24(h2, p2);
+    if(!p1 && p2){ h1 = p2 === 'pm' && h1 <= 12 && h24(h1, 'pm') * 60 + m1 < e * 60 + m2 ? h24(h1, 'pm') : h1; }
+    else {
+      if(!p1 && h1 >= 1 && h1 <= 6 && h2 <= 12 && !/^0/.test(m[4])) p1 = 'pm';
+      h1 = h24(h1, p1);
+    }
+    if(!p2 && e <= 12 && e * 60 + m2 <= h1 * 60 + m1) e += 12;
+    if(e > 23 || h1 > 23 || e * 60 + m2 <= h1 * 60 + m1) return false;
+    qp.time = { h: h1, m: m1, ambiguous: false };
+    end = { h: e, m: m2 };
+    if(m[1] && !/[\s,]/.test(m[1])) return m[1].length;
+  });
+  return end;
+}
+// The part of the day beside the day or the time: "friday evening",
+// "demain matin". "morning run" and "evening class" keep their word; it only
+// says which 7 the class is at.
+function qaPeriod(qp){
+  if(qp.period || (qp.time && !qp.time.ambiguous)) return;
+  const kinds = [
+    ['am', /(?:^|\s)(?:in\s+the\s+|this\s+)?morning(?=\s|$|[,.!?])|(?:^|\s)(?:matin|früh|vormittag|pagi|sáng)(?=\s|$|[,.!?])|아침에?(?!\s*(?:먹|식사|밥|메뉴))|午前|朝(?![ごご飯食])|上午|早上|早晨/i],
+    ['noon', /(?:^|\s)(?:midi|mittag|trưa|tengah\s+hari)(?=\s|$|[,.!?])|점심에(?!\s*(?:먹|식사))|昼(?![ごご飯食])|中午/i],
+    ['pm', /(?:^|\s)(?:in\s+the\s+|this\s+)?afternoon(?=\s|$|[,.!?])|(?:^|\s)(?:après-midi|nachmittag|siang|sore|petang|chiều)(?=\s|$|[,.!?])|오후에?|午後|夕方|下午|傍晚/i],
+    ['night', /(?:^|\s)(?:in\s+the\s+|this\s+)?(?:evening|night)(?=\s|$|[,.!?])|(?:^|\s)(?:soir|abend|malam|tối)(?=\s|$|[,.!?])|저녁에?(?!\s*(?:먹|식사|밥|메뉴))|밤에?(?=\s|$)|夜(?![食ご])|晚上/i]];
+  for(const [p, re] of kinds){ if(qp.eat(re, m=>{ if(!qp.touches(m)) return false; qp.period = p; })) return; }
+  if(qp.time) for(const [p, re] of kinds){ if(re.test(qp.work())){ qp.period = p; return; } }
+}
+// "essay friday 3": a bare number right after the day, at the very end.
+function qaBareHour(qp){
+  if(qp.time || !qp.day) return;
+  qp.eat(/(?:^|\s)(\d{1,2})(?=\s*$)/, m=>{
+    if(+m[1] > 23 || !qp.touches(m, true)) return false;
+    qp.time = { h: +m[1], m: 0, ambiguous: +m[1] >= 1 && +m[1] <= 12 };
+  });
+}
+// The title: what is left, without the small words that led to the when.
+function qaTitle(text, spans, lang){
+  const keep = Array.from({ length: text.length }, ()=> true);
+  const before = new RegExp('(?:^|\\s)(?:@|' + QA_BEFORE.en + (QA_BEFORE[lang] && lang !== 'en' ? '|' + QA_BEFORE[lang] : '') + ')\\s*$', 'i');
+  const after = /^\s*(?:까지|전까지|에|まで(?:に)?|に|の(?=\S)|は|、|，|之前|以前|前(?=\s|$))/;
+  spans.slice().sort((a, b)=> a[0] - b[0]).forEach(([a, b])=>{
+    for(let i = a; i < b; i++) keep[i] = false;
+    const m = after.exec(text.slice(b));
+    if(m) for(let i = b; i < b + m[0].length; i++) keep[i] = false;
+    if('在于於'.includes(text[a - 1] || ' ')) keep[a - 1] = false;
+    for(let k = 0; k < 4; k++){
+      const left = Array.from({ length: a }, (_, i)=> keep[i] ? text[i] : ' ').join('');
+      const w = before.exec(left);
+      if(!w) break;
+      for(let i = w.index; i < a; i++) keep[i] = false;
+    }
+  });
+  let s = Array.from({ length: text.length }, (_, i)=> keep[i] ? text[i] : ' ').join('').replace(/\s+/g, ' ').trim();
+  const lead = /^(?:remind me(?:\s+(?:to|about|that))?(?=\s)|reminder:|nhắc\s+(?:tôi|mình|em|anh|chị)(?:\s+(?:là|về))?(?=\s)|提醒我(?:一下)?|[,:;\-、，：]+)\s*/i;
+  for(let i = 0; i < 3; i++) s = s.replace(lead, '').replace(/\s*[,:;\-、，：]+$/, '').replace(/\s+([,.!?])/g, '$1').trim();
+  return s;
+}
+// The answer of a quick read: the title, the day (local midnight), and the
+// time and end when there are any. Never an error: at worst it is a title on
+// today.
+function qaResult(qp, now, end){
+  const { text, spans, today0, dayPlus, lang } = qp;
+  const title = qaTitle(text, spans, lang);
+  let day = qp.day, time = qp.time;
+  if(!time){
+    if(!day) day = today0;
+    else if(qp.dayKind === 'date' && !qp.yearGiven && day < today0) day = new Date(day.getFullYear() + 1, day.getMonth(), day.getDate());
+    return { title, day, time: null, end: null };
+  }
+  const at = (d, h)=> new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, time.m);
+  const dayHour = time.ambiguous && time.h >= 1 && time.h <= 6 ? time.h + 12 : time.h;
+  let h = dayHour;
+  if(!day || qp.dayKind === 'today'){
+    const cands = (time.ambiguous ? [time.h, time.h === 12 ? 0 : time.h + 12] : [time.h]).filter(x=> at(today0, x) > now).sort((a, b)=> a - b);
+    if(cands.length){ day = today0; h = cands[0]; }
+    else day = qp.dayKind === 'today' ? today0 : dayPlus(1);
+  } else if(at(day, h) <= now){
+    if(qp.dayKind === 'weekday') day = dayPlus(7, day);
+    else if(qp.dayKind === 'date' && !qp.yearGiven) day = new Date(day.getFullYear() + 1, day.getMonth(), day.getDate());
+  }
+  return { title, day, time: { h, m: time.m }, end };
+}
+// quick: Desk's quick add (above). Everything it adds is behind that flag.
+function parseReminderText(raw, now, lang, quick){
   now = now || new Date();
   const text = String(raw || '').replace(/\s+/g, ' ').trim();
   // What has been read is blanked out (same length, so indices still line
@@ -35341,9 +35560,11 @@ function parseReminderText(raw, now, lang){
   const eat = (re, fn)=>{
     const m = re.exec(work);
     if(!m) return false;
-    if(fn(m) === false) return false;
-    // Leading blanks belong to whatever was read before, not to this.
-    const lead = m[0].length - m[0].replace(/^\s+/, '').length;
+    const skip = fn(m);
+    if(skip === false) return false;
+    // Leading blanks belong to whatever was read before, not to this. (A
+    // number back from fn: that much at the start was only looked at.)
+    const lead = typeof skip === 'number' && skip > 0 ? skip : m[0].length - m[0].replace(/^\s+/, '').length;
     const a = m.index + lead, b = m.index + m[0].length;
     spans.push([a, b]);
     work = work.slice(0, a) + ' '.repeat(b - a) + work.slice(b);
@@ -35382,7 +35603,11 @@ function parseReminderText(raw, now, lang){
        rel = /分/.test(m[2]) ? n : n * 60;
      });
   if(rel !== null){
-    if(!(rel > 0)) return { error: 'notime' };
+    if(!(rel > 0) && !quick) return { error: 'notime' };
+    if(quick){
+      const w = new Date(now.getTime() + Math.round(rel * 60000));
+      return { title: qaTitle(text, spans, lang), day: new Date(w.getFullYear(), w.getMonth(), w.getDate()), time: { h: w.getHours(), m: w.getMinutes() }, end: null };
+    }
     return { at: new Date(now.getTime() + Math.round(rel * 60000)), label: labelOf() };
   }
 
@@ -35397,7 +35622,19 @@ function parseReminderText(raw, now, lang){
     }
     return dayPlus((dow - today0.getDay() + 7) % 7);
   };
-  eat(/\b(?:the\s+)?day\s+after\s+tomorrow\b/i, ()=> setDay(dayPlus(2), 'rel'))
+  let time = null;   // { h, m, ambiguous }
+  // What the quick read's helpers see and set.
+  const qp = quick ? { text, spans, eat, today0, dayPlus, weekdayDate, setDay, lang, work: ()=> work,
+    get day(){ return day; }, get dayKind(){ return dayKind; }, get time(){ return time; }, set time(v){ time = v; },
+    get period(){ return period; }, set period(v){ period = v; }, get yearGiven(){ return yearGiven; }, set yearGiven(v){ yearGiven = v; },
+    // Is a match right beside something already read? after: only behind it.
+    touches: (m, after)=>{
+      const a = m.index + m[0].length - m[0].replace(/^\s+/, '').length, b = m.index + m[0].length;
+      const gap = (x, y)=> x <= y && /^[\s,(（]*(?:(?:in\s+the|at|the|am|à|de|por|la|el|on|의|の|的)\s*)*$/i.test(text.slice(x, y));
+      return spans.some(([x, y])=> gap(y, a) || (!after && gap(b, x)));
+    } } : null;
+  if(quick) qaBeforeDay(qp);
+  day || eat(/\b(?:the\s+)?day\s+after\s+tomorrow\b/i, ()=> setDay(dayPlus(2), 'rel'))
   || eat(/모레/, ()=> setDay(dayPlus(2), 'rel'))
   || eat(/ngày\s+(?:kia|mốt)/i, ()=> setDay(dayPlus(2), 'rel'))
   || eat(/\b(?:tomorrow|tomorow|tmrw|tmr)\b/i, ()=> setDay(dayPlus(1), 'rel'))
@@ -35470,9 +35707,9 @@ function parseReminderText(raw, now, lang){
          const mo = m[2] ? +m[2] : today0.getMonth() + 1;
          return mk(m[3] ? yy(m[3]) : today0.getFullYear(), mo, +m[1]);
        })
-    || eat(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?(?:\s+(\d{4}))?/i, m=>
+    || !quick && eat(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?(?:\s+(\d{4}))?/i, m=>
          mk(m[3] ? yy(m[3]) : today0.getFullYear(), PT_MONTHS[m[2].toLowerCase()], +m[1]))
-    || eat(/\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4}))?/i, m=>
+    || !quick && eat(/\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4}))?/i, m=>
          mk(m[3] ? yy(m[3]) : today0.getFullYear(), PT_MONTHS[m[1].toLowerCase()], +m[2]))
     || eat(/\b(\d{4})[\/.](\d{1,2})[\/.](\d{1,2})\b/, m=> mk(yy(m[1]), +m[2], +m[3]))
     || eat(/\b(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})\b/, m=>{
@@ -35490,11 +35727,17 @@ function parseReminderText(raw, now, lang){
   }
 
   // The time.
-  let time = null;   // { h, m, ambiguous }
+  let rangeEnd = null;
+  if(quick){
+    qaAfterDay(qp);
+    if(!time) rangeEnd = qaRange(qp);
+  }
   const ampm = (s)=> s ? (/^p/i.test(s) ? 'pm' : 'am') : null;
-  eat(/(오전|오후|아침|낮|저녁|밤|새벽)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*(반))?에?/, m=>{
+  // An hour that is a length of time ("2시간", "2時間", "study 2h"): not a quick add's time.
+  const lengthOf = (m, h)=> !!quick && (/^\s*[간間间]/.test(work.slice(m.index + m[0].length)) || (!!h && !['vi', 'fr'].includes(lang) && !/(?:lúc|vào|à|at|@)\s*$/i.test(work.slice(0, m.index))));
+  time || eat(/(오전|오후|아침|낮|저녁|밤|새벽)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*(반))?에?/, m=>{
     let h = +m[2]; const mi = m[3] ? +m[3] : m[4] ? 30 : 0;
-    if(h > 24 || mi > 59) return false;
+    if(h > 24 || mi > 59 || lengthOf(m)) return false;
     const p = m[1];
     if(p === '오후' || p === '저녁') { if(h < 12) h += 12; }
     else if(p === '밤'){ if(h === 12) h = 0; else if(h < 12 && h >= 6) h += 12; }
@@ -35504,7 +35747,7 @@ function parseReminderText(raw, now, lang){
   })
   || eat(/(午前|午後|今朝|朝|昼|夕方|深夜|夜|上午|下午|早上|早晨|中午|晚上|傍晚|凌晨|半夜)?\s*の?\s*(\d{1,2})\s*(?:時|时|点|點)(?:\s*(\d{1,2})\s*分|\s*(半))?(?:\s*(?:钟|鐘))?/, m=>{
     let h = +m[2]; const mi = m[3] ? +m[3] : m[4] ? 30 : 0;
-    if(h > 24 || mi > 59) return false;
+    if(h > 24 || mi > 59 || lengthOf(m)) return false;
     const p = m[1] ? PT_PERIOD_CJK[m[1]] : null;
     if(p === 'pm'){ if(h < 12) h += 12; }
     else if(p === 'night'){ if(h === 12) h = 0; else if(h >= 5 && h < 12) h += 12; }
@@ -35515,7 +35758,7 @@ function parseReminderText(raw, now, lang){
   || eat(/(?:(?:lúc|vào\s+lúc|vào)\s+)?(\d{1,2})\s*(?:giờ|h)(?:\s*(\d{1,2})(?:\s*(?:phút|p))?|\s*(rưỡi)|\s*kém\s*(\d{1,2}))?(?:\s+(sáng|trưa|chiều|tối|đêm))?(?![a-zà-ỹ\d])/i, m=>{
     let h = +m[1]; let mi = m[2] ? +m[2] : m[3] ? 30 : 0;
     if(m[4]){ h -= 1; mi = 60 - +m[4]; }
-    if(h > 24 || mi > 59 || h < 0) return false;
+    if(h > 24 || mi > 59 || h < 0 || lengthOf(m, !m[2] && !m[5] && /^\s*\d+\s*h$/i.test(m[0]))) return false;
     const p = m[5] && m[5].toLowerCase();
     if(p === 'chiều' || p === 'tối'){ if(h < 12) h += 12; }
     else if(p === 'trưa'){ if(h < 6) h += 12; }
@@ -35538,7 +35781,7 @@ function parseReminderText(raw, now, lang){
   })
   || eat(/(?:\b(?:at|@)\s*)?\b(\d{1,2})(?:\.(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])/i, m=>{
     let h = +m[1]; const mi = m[2] ? +m[2] : 0; const p = ampm(m[3]);
-    if(h < 1 || h > 12 || mi > 59) return false;
+    if(h < 1 || h > 12 || mi > 59 || (quick && lang === 'de' && /\sam$/i.test(m[0]))) return false;
     if(p === 'pm' && h < 12) h += 12;
     if(p === 'am' && h === 12) h = 0;
     time = { h, m: mi, ambiguous: false };
@@ -35551,9 +35794,13 @@ function parseReminderText(raw, now, lang){
   || eat(/\b(?:noon|midday)\b|정오|낮\s*12\s*시/i, ()=>{ time = { h: 12, m: 0, ambiguous: false }; })
   || eat(/\bmidnight\b|자정/i, ()=>{ time = { h: 0, m: 0, ambiguous: false }; });
 
+  if(quick){
+    qaPeriod(qp);
+    qaBareHour(qp);
+  }
   // A part of the day said in words: settles an hour with no am/pm, or IS the
   // time when no hour was given ("tomorrow morning").
-  if(!period && (!time || time.ambiguous)){
+  if(!quick && !period && (!time || time.ambiguous)){
     eat(/\b(?:in\s+the\s+|this\s+)?(morning|afternoon|evening)\b/i, m=>{
       period = /morning/i.test(m[1]) ? 'am' : /evening/i.test(m[1]) ? 'night' : 'pm';
     })
@@ -35570,7 +35817,7 @@ function parseReminderText(raw, now, lang){
   // A bare number beside a day ("dentist tomorrow 3") is the hour: with a
   // day named, there is nothing else for it to be. Without one it is not
   // read at all, or "room 305" and "2 eggs" would be reminders.
-  if(!time && day){
+  if(!quick && !time && day){
     eat(/(?:^|\s)(\d{1,2})(?=\s|$|[,.!?])/, m=>{
       const h = +m[1];
       if(h > 23) return false;
@@ -35586,6 +35833,7 @@ function parseReminderText(raw, now, lang){
     else if(time.h < 12) time.h += 12;
     time.ambiguous = false;
   }
+  if(quick) return qaResult(qp, now, rangeEnd);
   if(!time) return { error: 'notime' };
 
   const at = (d, h)=> new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, time.m, 0, 0);
@@ -50062,6 +50310,7 @@ function renderTodos(){
   const a = document.activeElement;
   const ren = a && a.classList && a.classList.contains('todo-rename') ? { id: a.dataset.todo, v: a.value, c: a.selectionStart } : null;
   renderTodosNow();
+  stickyLinksSoon();
   if(ren && todoRenameOpen === ren.id){
     const el = document.querySelector(`.todo-rename[data-todo="${CSS.escape(ren.id)}"]`);
     if(el && el !== a){ el.value = ren.v; todoRenameFit(el); el.focus({ preventScroll: true }); try { el.setSelectionRange(ren.c, ren.c); } catch(e){} }
@@ -50131,7 +50380,7 @@ function renderTodosNow(){
   const clearBtn = document.getElementById('todoClearDoneBtn');
   if(clearBtn) clearBtn.addEventListener('click', clearDoneTodos);
   const noteBtn = document.getElementById('todoToNoteBtn');
-  if(noteBtn) noteBtn.addEventListener('click', ()=> stickySendLines(t('homeTodos'), open.slice(0, 60).map(stickyTodoLine), true));
+  if(noteBtn) noteBtn.addEventListener('click', ()=> stickySendLines(t('homeTodos'), open.slice(0, 60).map(td=> ({ td })), true));
 }
 // The same rows are drawn in the columns and the full list; a row's own
 // controls are wired here for either, and the edit panel opens under the
@@ -57348,6 +57597,7 @@ async function loadStickyNotes(){
     stickyNotes = (!error && Array.isArray(data)) ? data : [];
   } catch(e){ stickyNotes = []; }
   renderStickyNotesSite();
+  stickyLinksSoon();
 }
 function stickySnippet(n){
   const line = String(n.body || '').split('\n').map(x=> x.trim()).find(Boolean);
@@ -57484,23 +57734,170 @@ function renderStickyNotesSite(){
   }
   renderStickyHome();
 }
+/* ---- Checklist lines linked to to-dos ----
+   A to-do sent to a note stays linked to its line: ticking either one ticks
+   the other. style.todos holds the links, [{t, n, d}]: the to-do's id, the
+   line's number in the body, and the tick both sides last agreed on. That
+   last part says who changed: a line that differs from d was ticked on the
+   note (the to-do follows), a to-do that differs from d was ticked elsewhere
+   (the line follows). Every write leaves all three equal, so a change never
+   comes back round. The words are never linked: renaming one side leaves the
+   other as it was. Desk moves n along while the note is edited and drops the
+   link of a line that is gone; a link whose to-do is gone goes with the
+   note's next save. */
+const STICKY_LINKS_MAX = 100;
+function stickyLinks(style){
+  const l = style && typeof style === 'object' ? style.todos : null, seen = new Set();
+  return !Array.isArray(l) ? [] : l.filter(x=> x && typeof x.t === 'string' && Number.isInteger(x.n) && x.n >= 0 && !seen.has(x.t) && seen.add(x.t))
+    .slice(0, STICKY_LINKS_MAX).map(x=> ({ t: x.t, n: x.n, d: x.d ? 1 : 0 }));
+}
+// A checklist line's tick, 1 or 0; null for any other line.
+function stickyLineTick(line){
+  const m = /^\[( |x|X)\]/.exec(line || '');
+  return m ? (m[1] === ' ' ? 0 : 1) : null;
+}
+function stickyStyleWith(style, links){
+  const out = Object.assign({}, style);
+  if(links.length) out.todos = links; else delete out.todos;
+  return out;
+}
+function stickyOwnTodo(id){
+  const td = allTodos.find(x=> x.id === id);
+  return td && currentUser && td.user_id === currentUser.id ? td : null;
+}
+// Puts a row from the database in the page's list, and on the desktop's note.
+function stickyKeep(row){
+  const at = stickyNotes.findIndex(x=> x.id === row.id);
+  if(at < 0) stickyNotes.push(row); else stickyNotes[at] = row;
+  if(IN_DESK && DESK_VIEW === 'calendar') deskPost('notesChanged', { event: 'UPDATE', row, id: row.id });
+}
+/* Changes a note only while it is still the one that was read (updated_at),
+   so a tick from here never puts old words back over newer ones. change(row)
+   gives {body, style} or null for nothing to do; it is asked again with the
+   fresh row when another device was faster. */
+async function stickyWrite(id, change){
+  let n = stickyNotes.find(x=> x.id === id);
+  for(let i = 0; i < 5 && n; i++){
+    const next = change(n);
+    if(!next) return { ok: true, row: n };
+    const patch = { body: next.body, updated_at: new Date().toISOString() };
+    if(next.style && !stickyNoStyleCol) patch.style = next.style;
+    const { data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').update(patch).eq('id', id).eq('updated_at', n.updated_at).select());
+    if(error) return { ok: false };
+    if(data && data[0]){ stickyKeep(data[0]); return { ok: true, row: data[0], wrote: true }; }
+    const re = await Promise.resolve(supabaseClient.from('sticky_notes').select('*').eq('id', id));
+    if(re.error) return { ok: false };
+    n = re.data && re.data[0];
+    if(n) stickyKeep(n); else stickyNotes = stickyNotes.filter(x=> x.id !== id);
+  }
+  return { ok: !n, gone: !n };
+}
+// Sets the to-dos the way their lines were just ticked.
+async function stickyTickTodos(list){
+  for(const x of list){
+    const td = stickyOwnTodo(x.t);
+    if(td && !!td.done !== !!x.on) await toggleTodoDone(td.id);
+  }
+}
+var stickyLinksTimer = null, stickyLinksBusy = false, stickyLinksTries = 0;
+// Called after anything that may have ticked a linked to-do (every redraw of
+// the to-dos, a note read or changed). Costs nothing while no note is linked.
+function stickyLinksSoon(ms){
+  if(!currentUser || guestMode || tourDemo || !Array.isArray(stickyNotes) || !stickyNotes.some(n=> stickyLinks(n.style).length)) return;
+  if(!ms) stickyLinksTries = 0;
+  clearTimeout(stickyLinksTimer);
+  stickyLinksTimer = setTimeout(()=>{ stickyLinksSync().catch(e=> console.error('Linked notes:', e)); }, ms || 400);
+}
+async function stickyLinksSync(){
+  if(stickyLinksBusy){ stickyLinksSoon(600); return; }
+  if(!currentUser || guestMode || tourDemo || offlineNow() || todoOutbox.length) return;
+  const uid = currentUser.id;
+  const off = stickyNotes.filter(n=>{
+    const lines = String(n.body || '').split('\n');
+    return stickyLinks(n.style).some(x=>{ const L = stickyLineTick(lines[x.n]), td = stickyOwnTodo(x.t); return L !== null && td && (L !== x.d || L !== (td.done ? 1 : 0)); });
+  });
+  if(!off.length) return;
+  stickyLinksBusy = true;
+  let again = false, wrote = false;
+  try {
+    // This page's to-dos may be behind the note (each arrives on its own), so
+    // a line only follows a to-do the database agrees about.
+    const ids = Array.from(new Set(off.flatMap(n=> stickyLinks(n.style).map(x=> x.t))));
+    const res = await Promise.resolve(supabaseClient.from('todos').select('id,done').in('id', ids));
+    if(res.error || !currentUser || currentUser.id !== uid) return;
+    const real = new Map((res.data || []).map(r=> [r.id, r.done ? 1 : 0]));
+    for(const n of off){
+      let ticked = [];
+      const r = await stickyWrite(n.id, (cur)=>{
+        const lines = String(cur.body || '').split('\n'), links = stickyLinks(cur.style);
+        let changed = false;
+        ticked = [];
+        links.forEach(x=>{
+          const L = stickyLineTick(lines[x.n]), td = stickyOwnTodo(x.t);
+          if(L === null || !td || !real.has(x.t)) return;
+          if(L !== x.d){ x.d = L; ticked.push({ t: x.t, on: L }); changed = true; return; }
+          const T = td.done ? 1 : 0;
+          if(T !== real.get(x.t)){ again = true; return; }
+          if(T !== L){ lines[x.n] = (T ? '[x]' : '[ ]') + lines[x.n].slice(3); x.d = T; changed = true; }
+        });
+        return changed ? { body: lines.join('\n'), style: stickyStyleWith(cur.style, links) } : null;
+      });
+      if(r.wrote) await stickyTickTodos(ticked);
+      wrote = true;
+    }
+  } finally {
+    stickyLinksBusy = false;
+    if(wrote) renderStickyHome();
+  }
+  if(again && stickyLinksTries++ < 4) stickyLinksSoon(1500);
+}
+// A note on its way from Desk: ticks made on it reach their to-dos, links to
+// lines or to-dos that are gone leave, and the style stays under the
+// database's 16000 characters.
+async function stickyLinksForSave(body, style){
+  const lines = body.split('\n'), ticked = [];
+  let links = stickyLinks(style).filter(x=> stickyLineTick(lines[x.n]) !== null);
+  const away = links.filter(x=> !stickyOwnTodo(x.t)).map(x=> x.t);
+  // One hidden behind its Undo is not gone yet.
+  if(away.length && !undoPending){
+    const { data, error } = await Promise.resolve(supabaseClient.from('todos').select('id').in('id', away));
+    if(!error && data){ const there = new Set(data.map(r=> r.id)); links = links.filter(x=> !away.includes(x.t) || there.has(x.t)); }
+  }
+  links.forEach(x=>{
+    const L = stickyLineTick(lines[x.n]);
+    if(L !== x.d && stickyOwnTodo(x.t)){ x.d = L; ticked.push({ t: x.t, on: L }); }
+  });
+  let out = stickyStyleWith(style, links);
+  // As the database counts it: a space after every colon and comma.
+  const size = (o)=>{ const s = JSON.stringify(o); return s.length + (s.match(/[:,]/g) || []).length; };
+  if(links.length && size(out) > 15900 && out.rich){ out = Object.assign({}, out); delete out.rich; }
+  if(links.length && size(out) > 15900) out = stickyStyleWith(out, []);
+  return { style: out, ticked };
+}
 /* ---- Sending to-dos and events to a sticky note ----
    A new Handmade note: the first line names what it is, a to-do is a
    checklist line ('[ ] ' open, '[x] ' done), an event its time and title.
-   The lines are a copy (ticking one does not tick the to-do). Desk shows the
-   note on the desktop (realtime); from the site it also shows on Home. */
+   A to-do of your own stays linked to its line (above); events and other
+   people's to-dos are copies. Desk shows the note on the desktop (realtime);
+   from the site it also shows on Home. */
 function stickyTodoLine(td){
   return (td.done ? '[x] ' : '[ ] ') + (td.due_time ? formatTime12h(td.due_time) + ' ' : '') + String(td.title || '').replace(/\n/g, ' ');
 }
 function stickyEventLine(ev){
   return (ev.event_time ? formatTime12h(ev.event_time) + ' ' : '') + String(ev.title || '').replace(/\n/g, ' ');
 }
+// lines: words, or a to-do as { td }.
 async function stickySendLines(head, lines, web){
   if(!currentUser || guestMode || !lines.length) return { ok: false };
   const id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, ()=> (Math.random() * 16 | 0).toString(16));
-  const r = await deskNoteSave({ id, body: [head].concat(lines).join('\n'), color: '#FFE873', show_web: !!web, style: { look: 'paper' }, frames: {} });
+  const links = [];
+  const words = lines.map((x, i)=>{
+    if(!x.td) return x;
+    if(x.td.user_id === currentUser.id && links.length < STICKY_LINKS_MAX) links.push({ t: x.td.id, n: i + 1, d: x.td.done ? 1 : 0 });
+    return stickyTodoLine(x.td);
+  });
+  const r = await deskNoteSave({ id, body: [head].concat(words).join('\n'), color: '#FFE873', show_web: !!web, style: stickyStyleWith({ look: 'paper' }, links), frames: {} });
   if(r && r.ok){
-    if(r.row && !stickyNotes.some(x=> x.id === r.row.id)) stickyNotes.push(r.row);
     renderStickyNotesSite();
     if(!IN_DESK) shareToast(t('stickySent'));
   } else if(!IN_DESK) alert(t('saveFailed'));
@@ -57509,7 +57906,7 @@ async function stickySendLines(head, lines, web){
 function stickySendDay(dateKey, events, todos){
   const head = capFirst(new Date(dateKey + 'T00:00:00').toLocaleDateString(appLocale(), { weekday: 'long', month: 'long', day: 'numeric' }));
   const lines = (events || []).map(ev=> ({ k: calDaySortKey(ev), l: stickyEventLine(ev) }))
-    .concat((todos || []).map(td=> ({ k: td.due_time || '99:99', l: stickyTodoLine(td) })))
+    .concat((todos || []).map(td=> ({ k: td.due_time || '99:99', l: { td } })))
     .sort((x, y)=> x.k.localeCompare(y.k)).map(x=> x.l);
   return stickySendLines(head, lines, !IN_DESK);
 }
@@ -57557,16 +57954,37 @@ function stickyRichHtml(str, start, runs){
 }
 async function stickyTick(id, line){
   const n = stickyNotes.find(x=> x.id === id);
-  if(!n) return;
-  const lines = String(n.body || '').split('\n');
-  const m = /^\[( |x|X)\]/.exec(lines[line] || '');
-  if(!m) return;
-  const was = n.body;
-  lines[line] = (m[1] === ' ' ? '[x]' : '[ ]') + lines[line].slice(3);
-  n.body = lines.join('\n');
+  const text = n ? String(n.body || '').split('\n')[line] : null;
+  const was = stickyLineTick(text);
+  if(was === null) return;
+  const on = was ? 0 : 1, words = text.slice(3);
+  const link = stickyLinks(n.style).find(x=> x.n === line);
+  // The same line in the note as it is now: the link's, or the same words.
+  const change = (cur)=>{
+    const lines = String(cur.body || '').split('\n'), links = stickyLinks(cur.style);
+    const mine = link && links.find(x=> x.t === link.t);
+    const same = (l)=> stickyLineTick(l) !== null && l.slice(3) === words;
+    const at = mine ? mine.n : same(lines[line]) ? line : lines.findIndex(same);
+    if(at < 0 || stickyLineTick(lines[at]) === null || (stickyLineTick(lines[at]) === on && (!mine || mine.d === on))) return null;
+    lines[at] = (on ? '[x]' : '[ ]') + lines[at].slice(3);
+    if(mine) mine.d = on;
+    return { body: lines.join('\n'), style: mine ? stickyStyleWith(cur.style, links) : null };
+  };
+  const now = change(n);
+  if(now) stickyNotes[stickyNotes.indexOf(n)] = Object.assign({}, n, { body: now.body }, now.style ? { style: now.style } : {});
   renderStickyHome();
-  const { error } = await Promise.resolve(supabaseClient.from('sticky_notes').update({ body: n.body, updated_at: new Date().toISOString() }).eq('id', id));
-  if(error){ n.body = was; renderStickyHome(); alert(t('saveFailed')); }
+  // Asked with the note as it was read: the tick on screen is not saved yet.
+  let first = true;
+  const r = await stickyWrite(id, (cur)=>{ const c = first ? n : cur; first = false; return change(c); });
+  if(!r.ok || r.gone){
+    const at = stickyNotes.findIndex(x=> x.id === id);
+    if(!r.ok && at >= 0) stickyNotes[at] = n;
+    renderStickyHome();
+    if(!r.ok) alert(t('saveFailed'));
+    return;
+  }
+  renderStickyHome();
+  if(link) await stickyTickTodos([{ t: link.t, on }]);
 }
 function renderStickyHome(){
   const head = document.getElementById('homeStickiesHead'), box = document.getElementById('homeStickies');
@@ -58979,6 +59397,9 @@ async function deskEntryAct(a){
     case 'day': return deskDayInfo(a.date, a.keep);
     case 'info': { const entry = deskEntryInfo(a.kind, a.id, a.date); return entry ? { mode: 'edit', date: a.date, entry, signedIn: !!(currentUser && !guestMode) } : null; }
     case 'add': return deskAdd(a.e);
+    case 'quickRead': return deskQuickRead(a.text);
+    case 'quickAdd': return deskQuickAdd(a.text);
+    case 'quickUndo': return deskQuickUndo(a.kind, a.id);
     case 'save': return deskEntrySave(a.e);
     case 'delete': return deskEntryDelete(a.e);
     case 'undo': return deskEntryUndo();
@@ -59449,6 +59870,7 @@ async function deskAdd(entry){
   const date = String(entry && entry.date || '');
   const time = /^\d\d:\d\d$/.test(entry && entry.time || '') ? entry.time : null;
   if(!title || !/^\d{4}-\d\d-\d\d$/.test(date)) return { ok: false, reason: 'empty' };
+  let id = null;
   if(entry.kind === 'event'){
     const end = time && /^\d\d:\d\d$/.test(entry.endTime || '') && timeToMinutes(entry.endTime) > timeToMinutes(time) ? entry.endTime : null;
     const row = { user_id: currentUser.id, title, kind: 'event', event_date: date, event_time: time, color: '#4F7563', is_private: !amICore(),
@@ -59461,6 +59883,7 @@ async function deskAdd(entry){
     const { data, error } = await supabaseClient.from('events').insert(row).select();
     if(error || !data) return { ok: false, reason: String(error && error.message || 'error') };
     (allEvents[currentUser.id] = allEvents[currentUser.id] || []).push(data[0]);
+    id = data[0] && data[0].id;
   } else {
     const last = allTodos.filter(td=> td.user_id === currentUser.id && td.due_date === date && td.sort_order != null).reduce((m, td)=> Math.max(m, td.sort_order), 0);
     const row = { user_id: currentUser.id, title, due_date: date, due_time: time, scope: null, scope_start: null, repeat: null, reminders: [], done: false, sort_order: last + 10 };
@@ -59470,7 +59893,39 @@ async function deskAdd(entry){
     const { data, error } = await todoTable().insert(row).select();
     if(error) return { ok: false, reason: String(error.message || 'error') };
     if(data && data[0]) allTodos.push(data[0]);
+    id = row.id || (data && data[0] && data[0].id);
   }
+  try { renderAll(); } catch(e){ deskRender(); }
+  return { ok: true, id: id || null };
+}
+/* Desk's quick add: what the typed line will be saved as, then the save. A
+   to-do on its day, or an event when two hours are named ("friday 3-5pm"). */
+function deskQuickRead(text){
+  const signedIn = !!(currentUser && !guestMode);
+  if(!signedIn) return { signedIn, msg: t('dkeSignInFirst') };
+  const r = parseReminderText(text, new Date(), currentLang, true);
+  const hm = (x)=> x ? String(x.h).padStart(2, '0') + ':' + String(x.m).padStart(2, '0') : '';
+  const date = todayStr(r.day), days = dateKeyDiffDays(todayStr(), date);
+  let day = '';
+  if(days === 0 || days === 1) try { day = new Intl.RelativeTimeFormat(appLocale(), { numeric: 'auto' }).format(days, 'day'); } catch(e){}
+  if(!day) day = r.day.toLocaleDateString(appLocale(), Object.assign({ weekday: 'long', month: 'long', day: 'numeric' }, days > 300 || days < 0 ? { year: 'numeric' } : {}));
+  const time = hm(r.time), endTime = hm(r.end);
+  const when = [capFirst(day), time ? formatTime12h(time) + (endTime ? ' \u2013 ' + formatTime12h(endTime) : '') : ''].filter(Boolean).join(' | ');
+  return { signedIn, ok: !!r.title, title: r.title, kind: endTime ? 'event' : 'todo', kindText: t(endTime ? 'dkeEvent' : 'dkeTodo'), when, date, time, endTime };
+}
+async function deskQuickAdd(text){
+  const r = deskQuickRead(text);
+  if(!r.signedIn) return { ok: false, reason: 'signedOut' };
+  if(!r.ok) return { ok: false, reason: 'empty' };
+  return Object.assign({ kind: r.kind, title: r.title, when: r.when }, await deskAdd({ title: r.title, date: r.date, time: r.time, endTime: r.endTime, kind: r.kind }));
+}
+async function deskQuickUndo(kind, id){
+  if(!currentUser || guestMode || !id) return { ok: false };
+  const uid = currentUser.id;
+  const { error } = await Promise.resolve(kind === 'event' ? supabaseClient.from('events').delete().eq('id', id).eq('user_id', uid) : todoTable().delete().eq('id', id).eq('user_id', uid));
+  if(error) return { ok: false };
+  if(kind === 'event') allEvents[uid] = (allEvents[uid] || []).filter(x=> x.id !== id);
+  else allTodos = allTodos.filter(x=> x.id !== id);
   try { renderAll(); } catch(e){ deskRender(); }
   return { ok: true };
 }
@@ -59480,13 +59935,18 @@ async function deskNotesList(){
   const { data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').select('*').order('created_at', { ascending: true }));
   if(error) return { signedIn: true, error: String(error.message || 'error'), rows: [] };
   stickyNotes = data || [];
+  stickyLinksSoon();
   return { signedIn: true, rows: stickyNotes };
 }
 var stickyNoStyleCol = false;
 async function deskNoteSave(n){
   if(!currentUser || guestMode) return { ok: false, reason: 'signedOut' };
   const row = { id: n.id, body: String(n.body || '').slice(0, 20000), color: String(n.color || '#FFF2A8').slice(0, 20), show_web: !!n.show_web, frames: n.frames || {}, updated_at: new Date().toISOString() };
-  if(n.style && typeof n.style === 'object' && !stickyNoStyleCol) row.style = n.style;
+  let ticked = [];
+  if(n.style && typeof n.style === 'object' && !stickyNoStyleCol){
+    row.style = n.style;
+    if(n.style.todos) ({ style: row.style, ticked } = await stickyLinksForSave(row.body, n.style));
+  }
   let { data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').upsert(row).select());
   // Before the style column exists (sticky_notes_style_migration): save the
   // rest. Only a missing column counts: a refused style (it was capped at 500
@@ -59498,6 +59958,10 @@ async function deskNoteSave(n){
     ({ data, error } = await Promise.resolve(supabaseClient.from('sticky_notes').upsert(row).select()));
   }
   if(error || !data || !data[0]) return { ok: false, reason: String(error && error.message || 'error') };
+  const at = stickyNotes.findIndex(x=> x.id === data[0].id);
+  if(at < 0) stickyNotes.push(data[0]); else stickyNotes[at] = data[0];
+  if(ticked.length) stickyTickTodos(ticked).then(()=>{ if(IN_DESK) try { renderAll(); } catch(e){ deskRender(); } });
+  stickyLinksSoon();
   return { ok: true, row: data[0] };
 }
 async function deskNoteDelete(id){
@@ -59510,6 +59974,10 @@ function deskWatchNotes(){
   try {
     deskNotesChannel = supabaseClient.channel('desk-sticky-' + currentUser.id)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sticky_notes', filter: `user_id=eq.${currentUser.id}` }, (p)=>{
+        // The page's own copy too: a linked line is looked for in it.
+        const at = stickyNotes.findIndex(x=> x.id === (p.new && p.new.id || p.old && p.old.id));
+        if(p.eventType === 'DELETE'){ if(at >= 0) stickyNotes.splice(at, 1); }
+        else if(p.new && p.new.id){ if(at < 0) stickyNotes.push(p.new); else if(!(stickyNotes[at].updated_at > p.new.updated_at)) stickyNotes[at] = p.new; stickyLinksSoon(); }
         deskPost('notesChanged', { event: p.eventType, row: p.new && p.new.id ? p.new : null, id: (p.old && p.old.id) || (p.new && p.new.id) || null });
       })
       .subscribe();
