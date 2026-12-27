@@ -121,6 +121,14 @@ internal static class Prefs
     /// again yet: a Desk that did not quit properly shows them at start.
     public static bool IconsHiddenByDesk { get => Bool("iconsHiddenByDesk", false); set => Set("iconsHiddenByDesk", value); }
     public static bool ShowDesktopKeyTaken { get => Bool("showDesktopKeyTaken", false); set => Set("showDesktopKeyTaken", value); }
+    /// The quick add shortcut, kept the same way: on by default, Ctrl+Alt+T.
+    public static bool QuickAddKeyOn { get => Bool("quickAddKeyOn", true); set => Set("quickAddKeyOn", value); }
+    public static HotKeys.Combo QuickAddKey
+    {
+        get => new(Uint("quickAddKeyMods", HotKeys.MOD_CONTROL | HotKeys.MOD_ALT), Uint("quickAddKeyCode", 'T'));
+        set { data["quickAddKeyMods"] = value.Mods; Set("quickAddKeyCode", value.Key); }
+    }
+    public static bool QuickAddKeyTaken { get => Bool("quickAddKeyTaken", false); set => Set("quickAddKeyTaken", value); }
     static uint Uint(string key, uint fallback) => data[key] is JsonValue v && v.TryGetValue<uint>(out var n) ? n : fallback;
     /// Snapping can be stopped by hand ("snapOff": true) while files still show on their dates.
     public static bool SnapOff => Bool("snapOff", false);

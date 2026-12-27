@@ -13,18 +13,25 @@ internal sealed class SetupForm : Form
     {
         public bool DesktopKeyOn { get; init; } = Prefs.ShowDesktopKeyOn;
         public HotKeys.Combo DesktopKey { get; init; } = Prefs.ShowDesktopKey;
+        public bool QuickKeyOn { get; init; } = Prefs.QuickAddKeyOn;
+        public HotKeys.Combo QuickKey { get; init; } = Prefs.QuickAddKey;
     }
 
     static SetupForm? open;
     readonly Button signIn = new() { Text = L("Sign in"), AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     readonly Label signedIn = new() { Text = L("Signed in"), AutoSize = true, ForeColor = Color.FromArgb(0x2E, 0x7D, 0x32), Padding = new Padding(0, 6, 0, 0) };
-    readonly CheckBox calendar, notes, files, login, desktopKeyOn;
+    readonly CheckBox calendar, notes, files, login, desktopKeyOn, quickKeyOn;
     /// The Show desktop shortcut: a box, and a button that shows the keys
     /// and records new ones when pressed.
     readonly Button keyButton = new() { AutoSize = true, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(18, 0, 8, 4) };
     readonly Label keyNote = new() { Text = L("This shortcut is taken. Try another."), AutoSize = true, MaximumSize = new Size(362, 0), ForeColor = Color.FromArgb(0xC6, 0x28, 0x28), Margin = new Padding(18, 0, 0, 4) };
-    HotKeys.Combo desktopKey;
+    /// The quick add shortcut, the same way.
+    readonly Button quickButton = new() { AutoSize = true, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(18, 0, 8, 4) };
+    readonly Label quickNote = new() { Text = L("This shortcut is taken. Try another."), AutoSize = true, MaximumSize = new Size(362, 0), ForeColor = Color.FromArgb(0xC6, 0x28, 0x28), Margin = new Padding(18, 0, 0, 4) };
+    HotKeys.Combo desktopKey, quickKey;
     bool recording;
+    /// The keys being recorded are quick add's, not Show desktop's.
+    bool recordingQuick;
     readonly Action<Choice> onContinue;
     bool continued;
 
@@ -75,7 +82,7 @@ internal sealed class SetupForm : Form
     /// Recording a shortcut: Desk's own keys pause (true) and come back (false).
     public static Action<bool>? OnRecording;
     /// Whether a combination is free for the Show desktop shortcut.
-    public static Func<HotKeys.Combo, bool>? IsFree;
+    public static Func<HotKeys.Combo, bool, bool>? IsFree;
 
     public static void ShowSetup(bool first, bool isSignedIn, Action onSignIn, Action<Choice> onContinue)
     {
@@ -150,7 +157,7 @@ internal sealed class SetupForm : Form
         desktopKey = c.DesktopKey;
         keyButton.Text = HotKeys.Label(desktopKey);
         keyButton.AccessibleName = L("Show desktop shortcut");
-        keyButton.Click += (_, _) => { if (recording) StopRecording(); else StartRecording(); };
+        keyButton.Click += (_, _) => RecordPressed(false);
         stack.Controls.Add(keyButton);
         stack.Controls.Add(keyNote);
         keyButton.Visible = c.DesktopKeyOn;
@@ -160,6 +167,21 @@ internal sealed class SetupForm : Form
             if (!desktopKeyOn.Checked) StopRecording();
             keyButton.Visible = desktopKeyOn.Checked;
             keyNote.Visible = false;
+        };
+        quickKeyOn = Row(stack, L("Quick add shortcut"), L("Add a to-do or event from any app."), c.QuickKeyOn);
+        quickKey = c.QuickKey;
+        quickButton.Text = HotKeys.Label(quickKey);
+        quickButton.AccessibleName = L("Quick add shortcut");
+        quickButton.Click += (_, _) => RecordPressed(true);
+        stack.Controls.Add(quickButton);
+        stack.Controls.Add(quickNote);
+        quickButton.Visible = c.QuickKeyOn;
+        quickNote.Visible = c.QuickKeyOn && Prefs.QuickAddKeyTaken;
+        quickKeyOn.CheckedChanged += (_, _) =>
+        {
+            if (!quickKeyOn.Checked) StopRecording();
+            quickButton.Visible = quickKeyOn.Checked;
+            quickNote.Visible = false;
         };
 
         LookSection(stack);
@@ -333,11 +355,19 @@ internal sealed class SetupForm : Form
 
     /// Pressed: the next key press with Ctrl, Alt or Win becomes the
     /// shortcut. Escape (or a press of the button again) keeps the old one.
-    void StartRecording()
+    void RecordPressed(bool quick)
+    {
+        var same = recording && recordingQuick == quick;
+        StopRecording();
+        if (!same) StartRecording(quick);
+    }
+
+    void StartRecording(bool quick)
     {
         recording = true;
-        keyNote.Visible = false;
-        keyButton.Text = L("Type the new shortcut");
+        recordingQuick = quick;
+        (quick ? quickNote : keyNote).Visible = false;
+        (quick ? quickButton : keyButton).Text = L("Type the new shortcut");
         OnRecording?.Invoke(true);
     }
 
@@ -347,6 +377,7 @@ internal sealed class SetupForm : Form
         recording = false;
         OnRecording?.Invoke(false);
         keyButton.Text = HotKeys.Label(desktopKey);
+        quickButton.Text = HotKeys.Label(quickKey);
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetKeyState(int vk);
@@ -368,8 +399,10 @@ internal sealed class SetupForm : Form
         // Shift alone would take a capital letter from every text box.
         if ((mods & (HotKeys.MOD_CONTROL | HotKeys.MOD_ALT | HotKeys.MOD_WIN)) == 0) { System.Media.SystemSounds.Beep.Play(); return true; }
         var c = new HotKeys.Combo(mods, (uint)key);
-        if (IsFree?.Invoke(c) ?? true) desktopKey = c;
-        else { keyNote.Visible = true; Log.Write($"setup: shortcut {HotKeys.Label(c)} is taken"); }
+        // Not the other one's in this window either, though not saved yet.
+        var other = recordingQuick ? desktopKeyOn.Checked && desktopKey == c : quickKeyOn.Checked && quickKey == c;
+        if (!other && (IsFree?.Invoke(c, recordingQuick) ?? true)) { if (recordingQuick) quickKey = c; else desktopKey = c; }
+        else { (recordingQuick ? quickNote : keyNote).Visible = true; Log.Write($"setup: shortcut {HotKeys.Label(c)} is taken"); }
         StopRecording();
         return true;
     }
@@ -395,7 +428,7 @@ internal sealed class SetupForm : Form
         OnPlacePreview?.Invoke(null);
         Prefs.FileIntoChoice = Intos[Math.Max(0, intoBox.SelectedIndex)];
         StopRecording();
-        var c = new Choice(calendar.Checked, notes.Checked, files.Checked, login.Checked) { DesktopKeyOn = desktopKeyOn.Checked, DesktopKey = desktopKey };
+        var c = new Choice(calendar.Checked, notes.Checked, files.Checked, login.Checked) { DesktopKeyOn = desktopKeyOn.Checked, DesktopKey = desktopKey, QuickKeyOn = quickKeyOn.Checked, QuickKey = quickKey };
         Log.Write($"setup: continue (calendar {c.Calendar}, notes {c.Notes}, snap files {c.Files}, open at login {c.Login}, show desktop key {(c.DesktopKeyOn ? HotKeys.Label(c.DesktopKey) : "off")})");
         Close();
         onContinue(c);

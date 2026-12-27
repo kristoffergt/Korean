@@ -4,7 +4,8 @@ namespace Desk;
 
 /// Desk's shortcuts from anywhere: Ctrl+Alt+D hides or shows everything,
 /// Ctrl+Alt+C the calendar, Ctrl+Alt+N the sticky notes, Ctrl+Alt+S shows the
-/// desktop (that one can be turned off and changed in Desk's settings)
+/// desktop, Ctrl+Alt+T is quick add (these two can be turned off and changed
+/// in Desk's settings)
 /// (RegisterHotKey on a hidden window). The Mac uses Control-Shift-Command
 /// (Control-Option is VoiceOver's); Narrator's keys are Caps Lock and Insert,
 /// so Ctrl+Alt stays.

@@ -133,6 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         HotKeys.register(2, keyCode: kVK_ANSI_N) { [weak self] in self?.toggleNotes() }
         HotKeys.register(3, keyCode: kVK_ANSI_D) { [weak self] in self?.toggleAll() }
         registerShowDesktopKey()
+        registerQuickAddKey()
         // The two switches stand alone: the calendar's web view carries the
         // sign-in and the notes' sync whether the calendar shows or not.
         let access: String
@@ -176,6 +177,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             // and folded, the class notice, the place-on-screen frame.
             if Prefs.d.bool(forKey: "snapshotStore") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in self?.snapshotStore(to: dir) }
+            }
+            // -snapshotQuick "text": the quick add line with that text (and, with
+            // -snapshotQuickJS, after the page ran that script: a stand-in account).
+            if let text = Prefs.d.string(forKey: "snapshotQuick") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotQuick(text, to: dir) }
             }
             if Prefs.d.bool(forKey: "snapshotHide") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in self?.snapshotHide(to: dir) }
@@ -241,7 +247,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // Registered again even when unchanged: keys another app held may be free now.
         Prefs.showDesktopKeyOn = c.desktopKeyOn
         Prefs.showDesktopKey = c.desktopKey
+        // The old keys let go first: the two may have changed places.
+        HotKeys.unregister(Self.quickAddKeyId)
         registerShowDesktopKey()
+        Prefs.quickAddKeyOn = c.quickKeyOn
+        Prefs.quickAddKey = c.quickKey
+        registerQuickAddKey()
     }
 
     // MARK: Show desktop
@@ -261,6 +272,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let ok = HotKeys.register(Self.showDesktopKeyId, keyCode: k.keyCode, mods: k.mods) { [weak self] in self?.showDesktop("shortcut") }
         Prefs.showDesktopKeyTaken = !ok
         Log.write("show desktop shortcut: \(HotKeys.label(k)) \(ok ? "on" : "taken")")
+    }
+
+    // MARK: Quick add
+
+    static let quickAddKeyId: UInt32 = 5
+
+    private func registerQuickAddKey() {
+        guard Prefs.quickAddKeyOn else {
+            HotKeys.unregister(Self.quickAddKeyId)
+            Prefs.quickAddKeyTaken = false
+            return
+        }
+        let k = Prefs.quickAddKey
+        let ok = HotKeys.register(Self.quickAddKeyId, keyCode: k.keyCode, mods: k.mods) { [weak self] in self?.quickAdd() }
+        Prefs.quickAddKeyTaken = !ok
+        Log.write("quick add shortcut: \(HotKeys.label(k)) \(ok ? "on" : "taken")")
+    }
+
+    @objc private func quickAdd() {
+        QuickAdd.toggle(calendar: calendar) { [weak self] in self?.openSite() }
     }
 
     @objc private func showDesktopFromMenu() { showDesktop("menu") }
@@ -487,6 +518,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 let kept = self.notes.notes[w.noteId] != nil
                 try? JSONSerialization.data(withJSONObject: ["windowGone": !w.isVisible, "savedHidden": hidden, "noteKept": kept])
                     .write(to: URL(fileURLWithPath: dir).appendingPathComponent("desk-note-close.json"))
+            }
+        }
+    }
+
+    /// Testing (-snapshotQuick): the line signed out, then with the text, then
+    /// saved, with the toast and the notes drawn. Nothing is put on the screen
+    /// but the toast; the page's stand-in account is the test's.
+    private func snapshotQuick(_ text: String, to dir: String) {
+        let base = URL(fileURLWithPath: dir)
+        QuickAdd.test("x", calendar: calendar, to: base.appendingPathComponent("desk-quick-out.png"), save: false) { [weak self] in
+            guard let self else { return }
+            let js = Prefs.d.string(forKey: "snapshotQuickJS").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? "return null"
+            self.calendar.call(js) { v in
+                Log.write("snapshot: quick add stand-in \(v ?? "none")")
+                self.notes.pageState(signedIn: true)
+                QuickAdd.test(text, calendar: self.calendar, to: base.appendingPathComponent("desk-quick.png"), save: true) {
+                    Toast.draw(to: base.appendingPathComponent("desk-quick-toast.png"))
+                    self.notes.testLinks(calendar: self.calendar, to: base)
+                }
             }
         }
     }
@@ -869,6 +919,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let k = Prefs.showDesktopKey
             sd.keyEquivalent = HotKeys.menuKey(k)
             sd.keyEquivalentModifierMask = HotKeys.menuFlags(k.mods)
+        }
+        let qa = item(L("Quick add"), #selector(quickAdd), icon: ["plus.circle", "plus"])
+        if Prefs.quickAddKeyOn && !Prefs.quickAddKeyTaken {
+            let k = Prefs.quickAddKey
+            qa.keyEquivalent = HotKeys.menuKey(k)
+            qa.keyEquivalentModifierMask = HotKeys.menuFlags(k.mods)
         }
 
         menu.addItem(.sectionHeader(title: L("On the desktop")))
