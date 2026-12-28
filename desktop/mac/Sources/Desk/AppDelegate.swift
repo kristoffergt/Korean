@@ -639,7 +639,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                                                 try? fm.moveItem(at: DeskStore.folder("shelf").appendingPathComponent("Receipt.pdf"), to: DeskStore.folder("shelf").appendingPathComponent("Bill.pdf"))
                                                 store.refresh(force: true)
                                                 note("tidying", store.items.count)
-                                                DispatchQueue.main.asyncAfter(deadline: .now() + 7) { note("tidied", store.items.map { "\($0.date) \($0.name)\($0.missing ? " gone" : "")" }.sorted()) }
+                                                DispatchQueue.main.asyncAfter(deadline: .now() + 7) {
+                                                    note("tidied", store.items.map { "\($0.date) \($0.name)\($0.missing ? " gone" : "")" }.sorted())
+                                                    // Dragged out of its date onto the desktop: off the date within 2 seconds.
+                                                    try? fm.moveItem(at: DeskStore.folder("2026-01-05").appendingPathComponent("Term paper.docx"), to: desk.appendingPathComponent("Term paper.docx"))
+                                                    if let stub = FileDates.testIcons { try? Data("{\"Term paper.docx\": [5, 5]}".utf8).write(to: URL(fileURLWithPath: stub)) }
+                                                    self.files.dropped(at: .zero)
+                                                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { note("draggedOut", store.items.map { "\($0.date) \($0.name)" }.sorted()) }
+                                                }
                                             }
                                             note("back", ["ok": r["ok"] ?? false, "desktop": ((try? FileManager.default.contentsOfDirectory(atPath: desk.path)) ?? []).sorted(), "left": store.onDate(today).map(\.name)])
                                             self.calendar.call("return t('deskMovedClass') + '|' + t('deskClassWarn')") { v in
@@ -732,7 +739,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                                             if let payload = v as? [String: Any] { EntryWeb.open(payload, at: p, calendar: self.calendar, onSignIn: {}) {} }
                                             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                                                 EntryWeb.draw(to: base.appendingPathComponent("desk-files-after.png")) {}
-                                                files.undoRemove { note("5 undo") }
+                                                files.undoRemove {
+                                                    note("5 undo")
+                                                    // Another month under the same icons: no date may change.
+                                                    self.calendar.call("deskSpotAct('nav:next'); return deskCells()[17].date") { v in
+                                                        report["6 shows"] = v ?? NSNull()
+                                                        DispatchQueue.main.asyncAfter(deadline: .now() + 9) { note("6 next month") }
+                                                    }
+                                                }
                                             }
                                         }
                                     }

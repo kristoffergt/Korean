@@ -54,9 +54,9 @@ enum FinderSpace {
     static func toPage(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - origin.x, y: p.y - origin.y) }
     static func toFinder(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + origin.x, y: p.y + origin.y) }
     /// From the top of a grid slot down to the icon picture's top edge.
-    /// Read from ~/Desktop/.DS_Store on his Mac (first row centre 46 with
-    /// 64-point icons): 46 - 32 = 14.
-    static var iconTopPad: Double { Prefs.d.object(forKey: "iconTopPad") as? Double ?? 14 }
+    /// 7 puts the icon and a two-line name together in the middle of a date
+    /// (0.38). It was 14, which hung the name's second line below the box.
+    static var iconTopPad: Double { Prefs.d.object(forKey: "iconTopPad") as? Double ?? 7 }
     /// The icon's centre inside a slot whose top left is (x, y).
     static func slotCentre(x: Double, y: Double, slot: CGSize, icon: Double) -> CGPoint {
         CGPoint(x: x + Double(slot.width) / 2, y: y + iconTopPad + icon / 2)
@@ -100,6 +100,12 @@ final class FileDates {
     /// the first read after the switch goes on: that read moves nothing.
     private var last: [String: CGPoint] = [:]
     private var haveBaseline = false
+    /// Where the page's corner was at the last read: when the Dock or the
+    /// screen changes it, every icon's place in the page changes and none
+    /// was moved by hand.
+    private var lastOrigin: CGPoint?
+    /// The first read since the switch went on has not linked yet.
+    private var firstLink = true
     /// Icons Desk just moved, and where to: a read that finds them there
     /// does not count as the person moving them.
     private var placed: [String: CGPoint] = [:]
@@ -132,6 +138,7 @@ final class FileDates {
                 MainActor.assumeIsolated { self?.read() }
             }
             haveBaseline = false
+            firstLink = true
             last = [:]
             read()
         } else if !on, let t = timer {
@@ -334,10 +341,13 @@ final class FileDates {
 
         // Which icons the person just moved (or are new on the desktop).
         var moved: [Icon] = []
+        let shifted = lastOrigin.map { dist($0, FinderSpace.origin) > 0.5 } ?? false
+        lastOrigin = FinderSpace.origin
+        if shifted { placed = [:] }
         for i in icons {
             if let p = placed[i.name], dist(p, i.page) < 3 { placed[i.name] = nil; continue }
             if let was = last[i.name] {
-                if dist(was, i.page) > 3 { moved.append(i) }
+                if !shifted, dist(was, i.page) > 3 { moved.append(i) }
             } else if haveBaseline {
                 moved.append(i)
             }
@@ -376,6 +386,9 @@ final class FileDates {
                 for f in list { if let n = f["name"] as? String, let d = f["date"] as? String { dated[n] = d } }
                 self.lastPoints = final
                 let names = Set(moved.map(\.name))
+                // Dragged out of a date onto the desktop: look in the date's
+                // folder now (28 Dec: its name stayed on the old date for 49 s).
+                if DeskStore.shared.items.contains(where: { names.contains($0.name) }) { DeskStore.shared.refresh(force: true) }
                 let go = { (course: (id: String, title: String)?) in
                     self.reconcile(dated: dated, dropped: names, beside: overflow, present: final, course: course)
                     self.push()
@@ -590,7 +603,13 @@ final class FileDates {
         for name in dropped where dated[name] != nil || beside[name] != nil {
             hidden = hidden.filter { !$0.hasSuffix("|" + name) }
         }
-        for (name, date) in dated where !hidden.contains(date + "|" + name) { link(name, date) }
+        // Only an icon the person moved gets another date. The icons stay where
+        // they are when the calendar turns to another month, so going by what
+        // is under them changed the dates of all of them (until 0.37). The
+        // first read links the ones that have no date yet.
+        let known = Set(links.map(\.name))
+        for (name, date) in dated where (dropped.contains(name) || (firstLink && !known.contains(name))) && !hidden.contains(date + "|" + name) { link(name, date) }
+        firstLink = false
         for (name, date) in beside { link(name, date) }
         // Present icons are there: a link that was gone and came back is whole again.
         for i in links.indices where present[links[i].name] != nil && links[i].missing { _ = resolve(&links[i]) }

@@ -29,6 +29,8 @@ internal sealed class FileDates
     readonly System.Windows.Forms.Timer timer = new() { Interval = 4000 };
     readonly System.Windows.Forms.Timer morning = new() { Interval = 60_000 };
     bool running, haveBaseline, warnedArrange;
+    /// The first read since the switch went on has not linked yet.
+    bool firstLink = true;
     Dictionary<string, PointF> last = new();
     readonly Dictionary<string, PointF> placed = new();
     string loggedLattice = "";
@@ -63,7 +65,7 @@ internal sealed class FileDates
         {
             timer.Stop();
             morning.Stop();
-            last = new(); placed.Clear(); haveBaseline = false;
+            last = new(); placed.Clear(); haveBaseline = false; firstLink = true;
             calendar.Send("files", new JsonArray());
         }
         // Files kept before 0.37 have today as the day they were added, written once.
@@ -292,7 +294,13 @@ internal sealed class FileDates
         }
         foreach (var name in dropped.Where(n => dated.ContainsKey(n) || beside.ContainsKey(n)))
             hidden.RemoveWhere(h => h.EndsWith("|" + name));
-        foreach (var (name, date) in dated) if (!hidden.Contains(date + "|" + name)) Link(name, date);
+        // Only an icon the person moved gets another date: turning to another
+        // month changes what is under every icon. The first read links the
+        // ones that have no date yet.
+        var known = links.Select(l => l.Name).ToHashSet();
+        foreach (var (name, date) in dated)
+            if ((dropped.Contains(name) || (firstLink && !known.Contains(name))) && !hidden.Contains(date + "|" + name)) Link(name, date);
+        firstLink = false;
         foreach (var (name, date) in beside) Link(name, date);
         foreach (var l in links) Check(l);
         if (hidden.Count != hiddenCount) Prefs.FileHidden = hidden.OrderBy(h => h, StringComparer.Ordinal).ToList();

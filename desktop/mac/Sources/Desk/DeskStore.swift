@@ -409,7 +409,7 @@ final class DeskStore {
     /// renamed there is followed. Only a folder that could not be read keeps
     /// its items, greyed.
     func refresh(force: Bool = false, then: (() -> Void)? = nil) {
-        guard !items.isEmpty, force || Date().timeIntervalSince(lastRefresh) > 50 else { then?(); return }
+        guard !items.isEmpty, force || Date().timeIntervalSince(lastRefresh) > 15 else { then?(); return }
         lastRefresh = Date()
         let folders = Array(Set(items.map { Self.folder($0.date).path }))
         let test = Self.testRoot != nil
@@ -441,15 +441,18 @@ final class DeskStore {
                     if names.contains(it.name) { self.absent[it.id] = nil; return it }
                     // Finder's list can lag behind a move just made: it is
                     // gone when a second look, 5 s later, says so too.
+                    // On the desktop now: dragged out, no second look needed.
+                    let out = FileManager.default.fileExists(atPath: FileDates.desktopDir.appendingPathComponent(it.name).path)
+                    if out { self.absent[it.id] = .distantPast }
                     guard let first = self.absent[it.id] else { self.absent[it.id] = Date(); again = true; return it }
                     if Date().timeIntervalSince(first) < 5 { again = true; return it }
                     // One name gone and one new in the same folder: renamed.
+                    self.absent[it.id] = nil
                     let mine = before.filter { $0.date == it.date }
                     let new = names.subtracting(mine.map(\.name))
-                    if new.count == 1, let n = new.first, mine.filter({ !names.contains($0.name) }).count == 1 {
+                    if !out, new.count == 1, let n = new.first, mine.filter({ !names.contains($0.name) }).count == 1 {
                         Log.write("store: \(it.name) is called \(n) now")
                         it.name = n
-                        self.absent[it.id] = nil
                         return it
                     }
                     Log.write("store: \(it.name) is no longer in \(Self.folderName(it.date)), off the calendar")
