@@ -488,13 +488,15 @@ final class DeskStore {
 
     /// "Put it into the date?" (his words: "It should ask you, though, if you
     /// want to insert it (you can add a "don't ask me again" thing)").
-    /// Answers "move" or "link"; "Don't ask again" keeps the answer.
+    /// Answers "move", "link" or "none" (his ask, 28 Dec: a button "to just
+    /// not have it as part of the calendar"); "Don't ask again" keeps the answer.
     static func askAlert(name: String, date: String) -> NSAlert {
         let a = NSAlert()
         a.messageText = String(format: L("Put %@ into the date?"), name)
         a.informativeText = String(format: L("It moves off the desktop into Documents > Desk > %@. You can still open it from the calendar."), date)
         a.addButton(withTitle: L("Put it in the date"))
         a.addButton(withTitle: L("Keep it on the desktop"))
+        a.addButton(withTitle: L("Don't add it to the calendar"))
         a.showsSuppressionButton = true
         a.suppressionButton?.title = L("Don't ask again")
         a.icon = NSWorkspace.shared.icon(for: (name as NSString).pathExtension.isEmpty ? .folder : (UTType(filenameExtension: (name as NSString).pathExtension) ?? .data))
@@ -509,6 +511,7 @@ final class DeskStore {
         a.addButton(withTitle: L("Put it in the course folder"))
         a.addButton(withTitle: L("Put it in the date"))
         a.addButton(withTitle: L("Keep it on the desktop"))
+        a.addButton(withTitle: L("Don't add it to the calendar"))
         a.icon = NSWorkspace.shared.icon(for: (name as NSString).pathExtension.isEmpty ? .folder : (UTType(filenameExtension: (name as NSString).pathExtension) ?? .data))
         return a
     }
@@ -520,6 +523,7 @@ final class DeskStore {
         switch a.runEsc() {
         case .alertFirstButtonReturn: return "course"
         case .alertSecondButtonReturn: return "move"
+        case NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertThirdButtonReturn.rawValue + 1): return "none"
         default: return "link"
         }
     }
@@ -531,10 +535,10 @@ final class DeskStore {
         // Escape keeps it on the desktop, this once: "Don't ask again" is not saved.
         let r = a.runEsc()
         if r == .cancel { return "link" }
-        let choice = r == .alertFirstButtonReturn ? "move" : "link"
+        let choice = r == .alertFirstButtonReturn ? "move" : r == .alertThirdButtonReturn ? "none" : "link"
         if a.suppressionButton?.state == .on {
             Prefs.fileIntoChoice = choice
-            Log.write("store: from now on a file dropped on a date is \(choice == "move" ? "moved into it" : "linked")")
+            Log.write("store: from now on a file dropped on a date is \(choice == "move" ? "moved into it" : choice == "none" ? "left off the calendar" : "linked")")
         }
         return choice
     }

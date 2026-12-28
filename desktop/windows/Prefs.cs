@@ -236,7 +236,7 @@ internal static class Prefs
     /// into Documents\Desk\<date>, "link" = linked and left on the desktop.
     public static string? FileIntoChoice
     {
-        get => data["fileIntoChoice"] is JsonValue v && v.TryGetValue<string>(out var s) && s is "move" or "link" ? s : null;
+        get => data["fileIntoChoice"] is JsonValue v && v.TryGetValue<string>(out var s) && s is "move" or "link" or "none" ? s : null;
         set => Set("fileIntoChoice", value == null ? null : JsonValue.Create(value));
     }
     /// Files and folders moved into dates (Desk 0.31).

@@ -68,7 +68,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
     private static let sizes: [(Int, Int)] = [(0, 0), (1, 1), (2, 1), (3, 1), (1, 2), (2, 2), (3, 2)]
     /// A file dropped on a date: ask, put it in, keep it on the desktop.
     private let intoPopup = NSPopUpButton()
-    private static let intos: [String?] = [nil, "move", "link"]
+    private static let intos: [String?] = [nil, "move", "link", "none"]
     private let shelfSwitch = NSSwitch()
     /// Position and Date size while they change; nil puts back what is saved.
     static var onPlacePreview: ((Prefs.Place?) -> Void)?
@@ -211,7 +211,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         keyButton.isHidden = !choice.desktopKeyOn
         quickKey.onRecord = { [weak self] in self?.stopRecording() }
         quickKey.alsoTaken = { [weak self] c in self?.keySwitch.state == .on && self?.desktopKey == c }
-        intoPopup.addItems(withTitles: [L("Ask each time"), L("Put it in the date"), L("Keep it on the desktop")])
+        intoPopup.addItems(withTitles: [L("Ask each time"), L("Put it in the date"), L("Keep it on the desktop"), L("Don't add it to the calendar")])
         intoPopup.selectItem(at: Self.intos.firstIndex(where: { $0 == Prefs.fileIntoChoice }) ?? 0)
         intoPopup.setAccessibilityLabel(L("A file dropped on a date"))
         shelfSwitch.state = Prefs.shelfOn ? .on : .off
@@ -535,7 +535,7 @@ final class SetupPanel: NSObject, NSWindowDelegate {
         Prefs.look = look
         Prefs.place = place
         Self.onPlacePreview?(nil)
-        Prefs.fileIntoChoice = Self.intos[max(0, min(2, intoPopup.indexOfSelectedItem))]
+        Prefs.fileIntoChoice = Self.intos[max(0, min(3, intoPopup.indexOfSelectedItem))]
         if (shelfSwitch.state == .on) != Prefs.shelfOn { Prefs.shelfOn = shelfSwitch.state == .on; Self.onShelf?(Prefs.shelfOn) }
         Log.write("setup: continue (calendar \(c.calendar), notes \(c.notes), snap files \(c.files), Mac calendars \(c.macCalendars), open at login \(c.login), show desktop key \(c.desktopKeyOn ? HotKeys.label(c.desktopKey) : "off"))")
         panel.close()

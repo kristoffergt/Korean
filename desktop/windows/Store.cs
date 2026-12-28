@@ -99,23 +99,24 @@ internal static class DeskStore
         catch (Exception e) { Log.Write($"store: not moved back, {e.Message}"); return false; }
     }
 
-    /// Dropped on a class: "course", "move" (the date) or "link".
+    /// Dropped on a class: "course", "move" (the date), "link" or "none".
     public static string AskCourse(string name, string id, string title)
     {
         var course = new TaskDialogButton(L("Put it in the course folder"));
         var move = new TaskDialogButton(L("Put it in the date"));
         var keep = new TaskDialogButton(L("Keep it on the desktop"));
+        var none = new TaskDialogButton(L("Don't add it to the calendar"));
         var r = TaskDialog.ShowDialog(new TaskDialogPage
         {
             Caption = "Desk",
             Heading = F("Put {0} into the course folder?", name),
             Text = F("It moves off the desktop into Documents > Desk > Courses > {0}.", CourseFolder(id, title)),
-            Buttons = { course, move, keep },
+            Buttons = { course, move, keep, none },
             DefaultButton = course,
             AllowCancel = true,
             Icon = TaskDialogIcon.Information,
         }, TaskDialogStartupLocation.CenterScreen);
-        return r == course ? "course" : r == move ? "move" : "link";
+        return r == course ? "course" : r == move ? "move" : r == none ? "none" : "link";
     }
 
     public static void SetDone(string id, bool on)
@@ -238,18 +239,19 @@ internal static class DeskStore
 
     /// "Put it into the date?" with "Don't ask again" (his words: "It should
     /// ask you, though, if you want to insert it (you can add a "don't ask me
-    /// again" thing)"). Answers "move" or "link".
+    /// again" thing)"). Answers "move", "link" or "none" (left off the calendar).
     public static string Ask(string name, string date)
     {
         if (Prefs.FileIntoChoice is string c) return c;
         var move = new TaskDialogButton(L("Put it in the date"));
         var keep = new TaskDialogButton(L("Keep it on the desktop"));
+        var none = new TaskDialogButton(L("Don't add it to the calendar"));
         var page = new TaskDialogPage
         {
             Caption = "Desk",
             Heading = F("Put {0} into the date?", name),
             Text = F("It moves off the desktop into Documents > Desk > {0}. You can still open it from the calendar.", date),
-            Buttons = { move, keep },
+            Buttons = { move, keep, none },
             DefaultButton = move,
             // Escape closes it: the file stays on the desktop.
             AllowCancel = true,
@@ -257,12 +259,12 @@ internal static class DeskStore
             Icon = TaskDialogIcon.Information,
         };
         var r = TaskDialog.ShowDialog(page, TaskDialogStartupLocation.CenterScreen);
-        var choice = r == move ? "move" : "link";
+        var choice = r == move ? "move" : r == none ? "none" : "link";
         // Escape or the cross answers this once only.
-        if (page.Verification.Checked && (r == move || r == keep))
+        if (page.Verification.Checked && (r == move || r == keep || r == none))
         {
             Prefs.FileIntoChoice = choice;
-            Log.Write($"store: from now on a file dropped on a date is {(choice == "move" ? "moved into it" : "linked")}");
+            Log.Write($"store: from now on a file dropped on a date is {(choice == "move" ? "moved into it" : choice == "none" ? "left off the calendar" : "linked")}");
         }
         return choice;
     }

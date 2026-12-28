@@ -67,7 +67,7 @@ internal sealed class SetupForm : Form
     readonly ComboBox intoBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200, Margin = new Padding(18, 0, 0, 8) };
     static readonly string[] Sides = { "centre", "left", "right", "custom" };
     static readonly (int c, int r)[] Sizes = { (0, 0), (1, 1), (2, 1), (3, 1), (1, 2), (2, 2), (3, 2) };
-    static readonly string?[] Intos = { null, "move", "link" };
+    static readonly string?[] Intos = { null, "move", "link", "none" };
     /// Position and Date size while they change; null puts back what is saved.
     public static Action<Prefs.Place?>? OnPlacePreview;
     /// Place on screen pressed: settings saved and closed, then the frame.
@@ -146,7 +146,7 @@ internal sealed class SetupForm : Form
         files = Row(stack, L("Snap files to dates"), L("A file dropped on a date moves into it."), c.Files);
         var intoLabel = new Label { Text = L("A file dropped on a date"), AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(18, 0, 0, 2) };
         stack.Controls.Add(intoLabel);
-        intoBox.Items.AddRange(new object[] { L("Ask each time"), L("Put it in the date"), L("Keep it on the desktop") });
+        intoBox.Items.AddRange(new object[] { L("Ask each time"), L("Put it in the date"), L("Keep it on the desktop"), L("Don't add it to the calendar") });
         intoBox.SelectedIndex = Math.Max(0, Array.IndexOf(Intos, Prefs.FileIntoChoice));
         intoBox.AccessibleName = L("A file dropped on a date");
         stack.Controls.Add(intoBox);

@@ -104,8 +104,13 @@ final class FileDates {
     /// screen changes it, every icon's place in the page changes and none
     /// was moved by hand.
     private var lastOrigin: CGPoint?
-    /// The first read since the switch went on has not linked yet.
-    private var firstLink = true
+    /// Icons already on the dates get them once, when the switch goes on for
+    /// the first time; after that only a moved icon does (a restart in
+    /// another month would date them all again).
+    private var firstLink: Bool {
+        get { !Prefs.d.bool(forKey: "filesFirstLinked") }
+        set { Prefs.d.set(!newValue, forKey: "filesFirstLinked") }
+    }
     /// Icons Desk just moved, and where to: a read that finds them there
     /// does not count as the person moving them.
     private var placed: [String: CGPoint] = [:]
@@ -138,7 +143,8 @@ final class FileDates {
                 MainActor.assumeIsolated { self?.read() }
             }
             haveBaseline = false
-            firstLink = true
+            if firstLink, !links.isEmpty || !Prefs.fileHidden.isEmpty { firstLink = false }
+            takeOffListed()
             last = [:]
             read()
         } else if !on, let t = timer {
@@ -433,6 +439,12 @@ final class FileDates {
                 self.push()
                 self.askNext()
             }
+        } else if choice == "none" {
+            // Its icon stays where it was put; a date it had goes.
+            asking.remove(name)
+            if links.contains(where: { $0.name == name }) { links.removeAll { $0.name == name }; save(); push() }
+            Log.write("files: \(name) left off the calendar")
+            askNext()
         } else if date.isEmpty {
             asking.remove(name)
             askNext()
@@ -609,7 +621,7 @@ final class FileDates {
         // first read links the ones that have no date yet.
         let known = Set(links.map(\.name))
         for (name, date) in dated where (dropped.contains(name) || (firstLink && !known.contains(name))) && !hidden.contains(date + "|" + name) { link(name, date) }
-        firstLink = false
+        if firstLink { firstLink = false }
         for (name, date) in beside { link(name, date) }
         // Present icons are there: a link that was gone and came back is whole again.
         for i in links.indices where present[links[i].name] != nil && links[i].missing { _ = resolve(&links[i]) }
@@ -736,6 +748,20 @@ final class FileDates {
         default:
             done(["ok": false])
         }
+    }
+
+    /// "date|name" entries left in `fileTakeOff` are taken off their dates
+    /// once, at the start (dates that turning the month gave files before
+    /// 0.38). One that has another date by then keeps it.
+    private func takeOffListed() {
+        guard let list = Prefs.d.stringArray(forKey: "fileTakeOff") else { return }
+        Prefs.d.removeObject(forKey: "fileTakeOff")
+        let off = links.map { $0.date + "|" + $0.name }.filter(list.contains)
+        guard !off.isEmpty else { return }
+        links.removeAll { off.contains($0.date + "|" + $0.name) }
+        Prefs.fileHidden = Array(Set(Prefs.fileHidden + off)).sorted()
+        Log.write("files: \(off.count) old dates cleared")
+        save()
     }
 
     /// Undo for the last file taken off a date.

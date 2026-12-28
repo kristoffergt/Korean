@@ -29,8 +29,9 @@ internal sealed class FileDates
     readonly System.Windows.Forms.Timer timer = new() { Interval = 4000 };
     readonly System.Windows.Forms.Timer morning = new() { Interval = 60_000 };
     bool running, haveBaseline, warnedArrange;
-    /// The first read since the switch went on has not linked yet.
-    bool firstLink = true;
+    /// Icons already on the dates get them once, when the switch goes on for
+    /// the first time; after that only a moved icon does.
+    static bool FirstLink => !Prefs.Flag("filesFirstLinked");
     Dictionary<string, PointF> last = new();
     readonly Dictionary<string, PointF> placed = new();
     string loggedLattice = "";
@@ -56,6 +57,7 @@ internal sealed class FileDates
         if (on && !timer.Enabled)
         {
             haveBaseline = false;
+            if (FirstLink && (links.Count > 0 || Prefs.FileHidden.Count > 0)) Prefs.SetFlag("filesFirstLinked", true);
             last = new();
             timer.Start();
             morning.Start();
@@ -65,7 +67,7 @@ internal sealed class FileDates
         {
             timer.Stop();
             morning.Stop();
-            last = new(); placed.Clear(); haveBaseline = false; firstLink = true;
+            last = new(); placed.Clear(); haveBaseline = false;
             calendar.Send("files", new JsonArray());
         }
         // Files kept before 0.37 have today as the day they were added, written once.
@@ -299,8 +301,8 @@ internal sealed class FileDates
         // ones that have no date yet.
         var known = links.Select(l => l.Name).ToHashSet();
         foreach (var (name, date) in dated)
-            if ((dropped.Contains(name) || (firstLink && !known.Contains(name))) && !hidden.Contains(date + "|" + name)) Link(name, date);
-        firstLink = false;
+            if ((dropped.Contains(name) || (FirstLink && !known.Contains(name))) && !hidden.Contains(date + "|" + name)) Link(name, date);
+        if (FirstLink) Prefs.SetFlag("filesFirstLinked", true);
         foreach (var (name, date) in beside) Link(name, date);
         foreach (var l in links) Check(l);
         if (hidden.Count != hiddenCount) Prefs.FileHidden = hidden.OrderBy(h => h, StringComparer.Ordinal).ToList();
@@ -328,6 +330,12 @@ internal sealed class FileDates
                 Toast.Show(Strings.F("Moved to the course folder: {0}", name.Length > 40 ? name[..39] + "\u2026" : name), Strings.L("Undo"), () => { if (DeskStore.MoveFromCourse(at)) haveBaseline = false; });
             }
             else Toast.Show(Strings.L("Desk could not move it. It stays on the desktop."), Strings.L("OK"), () => { });
+        }
+        else if (choice == "none")
+        {
+            // Its icon stays where it was put; a date it had goes.
+            if (links.RemoveAll(x => x.Name == name) > 0) Save();
+            Log.Write($"files: {name} left off the calendar");
         }
         else if (date == "") { }
         else if (choice == "move" && path != null)
