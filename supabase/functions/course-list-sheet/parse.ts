@@ -3,7 +3,7 @@
 // from Node against a saved copy of the sheet.
 
 export type Meeting = { day: string; periods: number[] };
-export type Field = { code: string; role: string | null };
+export type Field = { code: string; role: string | null; star?: boolean };
 export type Row = {
   code: string; section: string; title: string; prof_en: string; prof_ko: string;
   times: Meeting[]; time_text: string; fields: Field[]; grp: string;
@@ -92,15 +92,18 @@ export function splitProf(text: string): { en: string; ko: string } {
   return { en: nothing(en) ? "" : en, ko };
 }
 
-// "PIC5(main) / PIC1(cross)*": the star says who the cross listing is for
-// (students from before Spring 2027). The course is listed there all the same.
+// "PIC5(main) / PIC1(cross)*": the star marks a listing for students who
+// entered before Spring 2027, kept as star: true (the transcript reads it).
 export function parseFields(text: string): Field[] {
   return clean(text).split(/\s*\/\s*/).map((part) => {
     const m = clean(part.replace(/\*/g, "")).match(/^(.*?)\s*(?:\((main|cross)\))?$/i);
     let code = clean(m ? m[1] : "").replace(/^([A-Z]+)\s+(\d)$/, "$1$2");
     if (/^electives?$/i.test(code)) code = "ELECTIVE";
     if (/^ksp electives?$/i.test(code)) code = "KSP ELECTIVE";
-    return code ? { code, role: m && m[2] ? m[2].toLowerCase() : null } : null;
+    if (!code) return null;
+    const f: Field = { code, role: m && m[2] ? m[2].toLowerCase() : null };
+    if (part.includes("*")) f.star = true;
+    return f;
   }).filter((x): x is Field => !!x);
 }
 

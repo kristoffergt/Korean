@@ -20510,6 +20510,7 @@ var TOPIK_COUNTDOWN_OFF = 'topikCountdownOff_v1';   // per device: the minus on 
 /* ---------- I18N ---------- */
 const I18N = {
   en: {
+    trEntered:'Entered GSIS', trEnteredFrom:'Spring 2027 or later', trEnteredBefore:'Before Spring 2027', trFoundation:'Foundation',
     dkeCourseFolder:'Open course folder',
     clTypeMenu:'Class type', clMoreMenu:'Filters',
     profAllHead:'All professors',
@@ -20769,6 +20770,7 @@ const I18N = {
     offlineSignOutConfirm:'Some to-do changes made offline have not been saved yet. If you sign out now, they are lost. Sign out anyway?'
   },
   ko: {
+    trEntered:'입학 시기', trEnteredFrom:'2027년 봄학기부터', trEnteredBefore:'2027년 봄학기 이전', trFoundation:'기초 과목',
     dkeCourseFolder:'과목 폴더 열기',
     clTypeMenu:'과목 구분', clMoreMenu:'필터',
     profAllHead:'전체 교수님',
@@ -21024,6 +21026,7 @@ const I18N = {
     offlineSignOutConfirm:'오프라인에서 바꾼 할 일이 아직 저장되지 않았어요. 지금 로그아웃하면 사라져요. 그래도 로그아웃할까요?'
   },
   vi: {
+    trEntered:'Nhập học GSIS', trEnteredFrom:'Từ học kỳ Xuân 2027', trEnteredBefore:'Trước học kỳ Xuân 2027', trFoundation:'Môn nền tảng',
     dkeCourseFolder:'Mở thư mục môn học',
     clTypeMenu:'Loại môn học', clMoreMenu:'Bộ lọc',
     profAllHead:'Tất cả giảng viên',
@@ -21280,6 +21283,7 @@ const I18N = {
     offlineSignOutConfirm:'Một số thay đổi việc cần làm khi ngoại tuyến chưa được lưu. Đăng xuất bây giờ sẽ mất chúng. Vẫn đăng xuất?'
   },
   ja: {
+    trEntered:'入学時期', trEnteredFrom:'2027年春学期以降', trEnteredBefore:'2027年春学期より前', trFoundation:'基礎科目',
     dkeCourseFolder:'授業のフォルダを開く',
     clTypeMenu:'科目区分', clMoreMenu:'絞り込み',
     profAllHead:'すべての教授',
@@ -21810,6 +21814,7 @@ const I18N = {
     
   },
   'zh-Hans': {
+    trEntered:'入学时间', trEnteredFrom:'2027年春季学期及以后', trEnteredBefore:'2027年春季学期之前', trFoundation:'基础课',
     dkeCourseFolder:'打开课程文件夹',
     clTypeMenu:'课程类型', clMoreMenu:'筛选',
     profAllHead:'全部教授',
@@ -22294,6 +22299,7 @@ const I18N = {
     
   },
   'zh-Hant': {
+    trEntered:'入學時間', trEnteredFrom:'2027年春季學期及以後', trEnteredBefore:'2027年春季學期之前', trFoundation:'基礎課',
     dkeCourseFolder:'開啟課程資料夾',
     clTypeMenu:'課程類型', clMoreMenu:'篩選',
     profAllHead:'全部教授',
@@ -22779,6 +22785,7 @@ const I18N = {
     
   },
   fr: {
+    trEntered:'Entrée à GSIS', trEnteredFrom:'Printemps 2027 ou après', trEnteredBefore:'Avant le printemps 2027', trFoundation:'Cours fondamentaux',
     dkeCourseFolder:'Ouvrir le dossier du cours',
     clTypeMenu:'Type de cours', clMoreMenu:'Filtres',
     profAllHead:'Tous les professeurs',
@@ -23251,6 +23258,7 @@ const I18N = {
     tipJarCopied:'Copié',
   },
   de: {
+    trEntered:'Studienbeginn', trEnteredFrom:'Ab Frühjahr 2027', trEnteredBefore:'Vor Frühjahr 2027', trFoundation:'Grundlagenkurse',
     dkeCourseFolder:'Kursordner öffnen',
     clTypeMenu:'Kursart', clMoreMenu:'Filter',
     profAllHead:'Alle Lehrkräfte',
@@ -23723,6 +23731,7 @@ const I18N = {
     tipJarCopied:'Kopiert',
   },
   es: {
+    trEntered:'Ingreso en GSIS', trEnteredFrom:'Primavera de 2027 o después', trEnteredBefore:'Antes de la primavera de 2027', trFoundation:'Cursos básicos',
     dkeCourseFolder:'Abrir la carpeta del curso',
     clTypeMenu:'Tipo de curso', clMoreMenu:'Filtros',
     profAllHead:'Todos los profesores',
@@ -24195,6 +24204,7 @@ const I18N = {
     tipJarCopied:'Copiado',
   },
   id: {
+    trEntered:'Masuk GSIS', trEnteredFrom:'Musim semi 2027 atau setelahnya', trEnteredBefore:'Sebelum musim semi 2027', trFoundation:'Mata kuliah dasar',
     dkeCourseFolder:'Buka folder mata kuliah',
     clTypeMenu:'Jenis mata kuliah', clMoreMenu:'Filter',
     profAllHead:'Semua dosen',
@@ -24657,6 +24667,7 @@ const I18N = {
     tipJarCopied:'Disalin',
   },
   ms: {
+    trEntered:'Masuk GSIS', trEnteredFrom:'Musim bunga 2027 atau selepasnya', trEnteredBefore:'Sebelum musim bunga 2027', trFoundation:'Kursus asas',
     dkeCourseFolder:'Buka folder kursus',
     clTypeMenu:'Jenis kursus', clMoreMenu:'Penapis',
     profAllHead:'Semua pensyarah',
@@ -88810,10 +88821,14 @@ function ypParseFields(s) {
   if (!s) return [];
   return s.split(/\s*\/\s*/).map(function (part) {
     // A star after it (2027-1: "PIC1(cross)*") says which students the listing is for.
+    var star = part.indexOf('*') >= 0;
     part = part.replace(/\*/g, '').trim();
     var m = part.match(/^(.*?)\s*\((main|cross)\)$/i);
     var code = ypClean(m ? m[1] : part).replace(/^([A-Z]+)\s+(\d+)$/, '$1$2');
-    return code ? { code: code, role: m ? m[2].toLowerCase() : null } : null;
+    if (!code) return null;
+    var out = { code: code, role: m ? m[2].toLowerCase() : null };
+    if (star) out.star = true;
+    return out;
   }).filter(Boolean);
 }
 
@@ -92278,8 +92293,25 @@ document.getElementById('courseCode').addEventListener('blur', ()=>{
 const TR_POINTS = { 'A+': 4.3, 'A0': 4.0, 'A-': 3.7, 'B+': 3.3, 'B0': 3.0, 'B-': 2.7, 'C+': 2.3, 'C0': 2.0, 'C-': 1.7, 'F': 0 };
 const TR_GRADES = ['A+', 'A0', 'A-', 'B+', 'B0', 'B-', 'C+', 'C0', 'C-', 'F', 'P', 'NP', 'W', 'WE', 'I'];
 const TR_NO_PASS = ['F', 'NP', 'W', 'WE'];
-const TR_FIELDS = { KSP: ['KSP1', 'KSP2'], PIC: ['PIC1', 'PIC2', 'PIC3', 'PIC4'], ITFM: ['ITFM1', 'ITFM2', 'ITFM3'] };
-const TR_SUBS = [].concat(TR_FIELDS.KSP, TR_FIELDS.PIC, TR_FIELDS.ITFM);
+// The school's fields depend on when you entered. From Spring 2027 there are
+// PIC5 and ITFM4 too, and ITFM students take 2 of its 5 foundation courses.
+// Anyone who entered earlier has those courses counted under the field the
+// list stars ("PIC5(main) / PIC1(cross)*"); a starred listing is theirs alone.
+const TR_FIELDS_OLD = { KSP: ['KSP1', 'KSP2'], PIC: ['PIC1', 'PIC2', 'PIC3', 'PIC4'], ITFM: ['ITFM1', 'ITFM2', 'ITFM3'] };
+const TR_FIELDS_2027 = { KSP: ['KSP1', 'KSP2'], PIC: ['PIC1', 'PIC2', 'PIC3', 'PIC4', 'PIC5'], ITFM: ['ITFM1', 'ITFM2', 'ITFM3', 'ITFM4'] };
+var TR_FIELDS = TR_FIELDS_OLD;
+var TR_SUBS = Object.values(TR_FIELDS).flat();
+var trNew = false;       // the Spring 2027 rules apply to this person
+var trEntryAsk = false;  // nothing before Spring 2027 in their courses, so the page asks
+// A course from before Spring 2027 settles it. Without one it is the answer
+// given on the page, else a student who has just started.
+function trRulesSync(){
+  const ranks = trCourses().map(noteSemesterOf).filter(Boolean).map(sm=> sm.rank);
+  trEntryAsk = !!ranks.length && Math.min(...ranks) >= clSemRank(2027, 'spring');
+  trNew = trEntryAsk && trPrefs.entered !== 'before-2027';
+  TR_FIELDS = trNew ? TR_FIELDS_2027 : TR_FIELDS_OLD;
+  TR_SUBS = Object.values(TR_FIELDS).flat();
+}
 const TR_TERMS = ['', 'spring', 'summer', 'fall', 'winter'];
 const TR_NEED = 4;
 var trGrades = null;     // course id -> { grade, projected, credits, counts_as }; null before the first read
@@ -92325,8 +92357,8 @@ async function trLoad(){
       (data || []).forEach(r=>{
         map[r.course_id] = { grade: r.grade || null, projected: r.projected || null, credits: r.credits == null ? 3 : +r.credits, counts_as: r.counts_as || null };
       });
-      const { data: p } = await Promise.resolve(supabaseClient.from('transcript_prefs').select('major_field,major_sub,minor_sub').eq('user_id', uid).maybeSingle());
-      if(p) prefs = { major_field: p.major_field || null, major_sub: p.major_sub || null, minor_sub: p.minor_sub || null };
+      const { data: p } = await Promise.resolve(supabaseClient.from('transcript_prefs').select('major_field,major_sub,minor_sub,entered').eq('user_id', uid).maybeSingle());
+      if(p) prefs = { major_field: p.major_field || null, major_sub: p.major_sub || null, minor_sub: p.minor_sub || null, entered: p.entered || null };
     }
     trGrades = map;
     trFor = uid;
@@ -92362,10 +92394,11 @@ function trListingFor(c, sm){
 }
 function trItems(){
   const g = trGrades || {};
+  trRulesSync();
   return trCourses().map(c=>{
     const sm = noteSemesterOf(c);
     const l = trListingFor(c, sm);
-    const codes = l ? clFieldCodes(l) : [];
+    const codes = l ? clFieldCodes(trNew ? { fields: (l.fields || []).filter(f=> f && !f.star) } : l) : [];
     const subs = codes.filter(x=> TR_SUBS.includes(x));
     const rec = g[c.id] || {};
     const grade = rec.grade || null;
@@ -92558,8 +92591,8 @@ function renderTranscript(){
   const liveIds = new Set(items.map(it=> it.c.id));
   [...trPicked].forEach(id=>{ if(!liveIds.has(id)) trPicked.delete(id); });
   const field = trPrefs.major_field;
-  const pinnedMajor = trPrefs.major_sub && (!field || trFieldOf(trPrefs.major_sub) === field) ? trPrefs.major_sub : null;
-  const pinnedMinor = trPrefs.minor_sub && trPrefs.minor_sub !== pinnedMajor ? trPrefs.minor_sub : null;
+  const pinnedMajor = TR_SUBS.includes(trPrefs.major_sub) && (!field || trFieldOf(trPrefs.major_sub) === field) ? trPrefs.major_sub : null;
+  const pinnedMinor = TR_SUBS.includes(trPrefs.minor_sub) && trPrefs.minor_sub !== pinnedMajor ? trPrefs.minor_sub : null;
   const best = trPairs(items, field, pinnedMajor, pinnedMinor)[0] || null;
   trAssign(items, best);
   const majorSub = pinnedMajor || (best && best.A) || null;
@@ -92586,6 +92619,8 @@ function renderTranscript(){
   const minorCnt = minorSub ? trCount(items, minorSub) : { done: 0, live: 0 };
   const majorChoices = field ? TR_FIELDS[field] : TR_SUBS;
   html += `<div class="tr-prog">`
+    + (trEntryAsk ? `<div class="tr-prog-row"><span class="tr-prog-lbl">${escapeHtml(t('trEntered'))}</span><select class="tr-sel" id="trEnteredSel" data-tr-focus="entered" aria-label="${escapeHtml(t('trEntered'))}">`
+      + `<option value="from-2027"${trNew ? ' selected' : ''}>${escapeHtml(t('trEnteredFrom'))}</option><option value="before-2027"${trNew ? '' : ' selected'}>${escapeHtml(t('trEnteredBefore'))}</option></select></div>` : '')
     + `<div class="tr-prog-row"><span class="tr-prog-lbl">${escapeHtml(t('trMajor'))}</span>`
     + `<select class="tr-sel" id="trFieldSel" data-tr-focus="field" aria-label="${escapeHtml(t('trMajor'))}"><option value="">${escapeHtml(t('trNotChosen'))}</option>`
     + Object.keys(TR_FIELDS).map(f=> `<option value="${f}"${f === field ? ' selected' : ''}>${f}</option>`).join('') + `</select>`
@@ -92613,10 +92648,11 @@ function renderTranscript(){
     html += `<div class="tr-field"><div class="tr-field-head"><span>${f}</span>${numHtml(total)}</div>`
       + subs.map(s=> `<div class="tr-field-sub${s === majorSub ? ' major' : s === minorSub ? ' minor' : ''}"><span>${trSubLabel(s)}</span>${numHtml(cnt(it=> it.sub === s))}</div>`).join('')
       + (f === 'KSP' ? `<div class="tr-field-sub"><span>${escapeHtml(t('trRequired'))}</span>${numHtml(cnt(it=> !it.sub && it.codes.includes('KSP R')))}</div>` : '')
+      + (f === 'ITFM' && trNew ? `<div class="tr-field-sub"><span>${escapeHtml(t('trFoundation'))}</span>${numHtml(cnt(it=> it.codes.includes('ITFM Foundation')))}</div>` : '')
       + `</div>`;
   });
   html += `<div class="tr-field"><div class="tr-field-head"><span>${escapeHtml(t('trCore'))}</span>${numHtml(cnt(it=> !it.sub && it.codes.includes('CORE')))}</div>`
-    + `<div class="tr-field-head"><span>${escapeHtml(t('trElective'))}</span>${numHtml(cnt(it=> !it.sub && it.codes.includes('ELECTIVE')))}</div></div>`;
+    + `<div class="tr-field-head"><span>${escapeHtml(t('trElective'))}</span>${numHtml(cnt(it=> !it.sub && it.codes.some(x=> x === 'ELECTIVE' || x === 'KSP ELECTIVE')))}</div></div>`;
   html += `</div>`;
   const unlisted = items.filter(it=> !it.l && !it.counts_as).length;
   if(unlisted && fieldsOpen) html += `<p class="hint tr-unlisted">${escapeHtml(tCount('trUnlisted', unlisted))}</p>`;
@@ -92723,6 +92759,7 @@ function renderTranscript(){
   body.innerHTML = html;
 
   const sel = (id)=> body.querySelector('#' + id);
+  if(sel('trEnteredSel')) sel('trEnteredSel').addEventListener('change', e=> trSavePrefs({ entered: e.target.value }));
   sel('trFieldSel').addEventListener('change', e=>{
     const f = e.target.value || null;
     const patch = { major_field: f };
